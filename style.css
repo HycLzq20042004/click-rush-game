@@ -235,6 +235,23 @@ input {
   gap: 8px;
 }
 
+.loadout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 9px 10px;
+}
+
+.menu-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
 .helper-text {
   color: #dbe5f2;
   font-size: 13px;
@@ -598,6 +615,69 @@ input {
   color: var(--muted);
 }
 
+.menu-panel {
+  width: min(760px, 100%);
+  max-height: min(760px, calc(100vh - 40px));
+  overflow: auto;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  padding: 20px;
+}
+
+.menu-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.menu-heading h2 {
+  margin: 2px 0 0;
+}
+
+.menu-coins {
+  margin-bottom: 12px;
+  color: var(--accent-dark);
+  font-weight: 700;
+}
+
+.menu-content,
+.weapon-list {
+  display: grid;
+  gap: 10px;
+}
+
+.weapon-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.weapon-card.equipped {
+  border-color: rgba(15, 159, 154, 0.48);
+  background: rgba(15, 159, 154, 0.08);
+}
+
+.weapon-card h3 {
+  margin: 0 0 4px;
+}
+
+.weapon-card p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.weapon-card button {
+  min-width: 96px;
+}
+
 @media (max-width: 620px) {
   body {
     padding: 14px;
@@ -623,6 +703,7 @@ input {
   .difficulty-picker,
   .avatar-picker,
   .skin-picker,
+  .menu-buttons,
   .pk-connect,
   .opponent-grid,
   .result-panel {
@@ -656,6 +737,10 @@ input {
   }
 
   .achievement-list {
+    grid-template-columns: 1fr;
+  }
+
+  .weapon-card {
     grid-template-columns: 1fr;
   }
 }

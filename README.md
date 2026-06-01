@@ -13,8 +13,12 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Enter a player name before starting.
 - Pick Easy, Normal, or Hard. Each difficulty has its own leaderboard.
 - Choose a shotgun skin and gun color before the round starts.
+- Earn coins after each run.
+- Use the shop to buy weapons with larger magazines or higher damage.
+- Use the bag to equip a weapon before starting.
 - A hunter stands near the bottom of the stage.
 - Each flock is made of moving birds with the current flock's bird style.
+- Later flocks have tougher birds that need 2 or 3 damage to knock down.
 - Click a bird to fire a bullet from the hunter's shotgun.
 - The shotgun has 2 shells and briefly reloads when empty.
 - Move the mouse over the stage to aim with the crosshair.

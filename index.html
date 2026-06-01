@@ -72,6 +72,18 @@
             </div>
           </div>
           <div class="field">
+            <span class="label">Weapon</span>
+            <div class="loadout-row">
+              <strong id="selectedWeaponName">Starter 2</strong>
+              <span id="coinBalance" class="helper-text">0 coins</span>
+            </div>
+            <div class="menu-buttons">
+              <button id="openShopButton" type="button">Shop</button>
+              <button id="openBagButton" class="ghost-button" type="button">Bag</button>
+              <button id="openAchievementsButton" class="ghost-button" type="button">Achievements</button>
+            </div>
+          </div>
+          <div class="field">
             <span class="label">Online PK</span>
             <div class="pk-connect">
               <input id="pkRoomInput" maxlength="12" placeholder="Room code">
@@ -198,6 +210,20 @@
           <li>Keep hitting without missing to build combo and unlock achievements.</li>
         </ul>
         <button id="tutorialCloseButton" type="button">Got It</button>
+      </div>
+    </div>
+
+    <div id="menuOverlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-label="game menu">
+      <div class="menu-panel">
+        <div class="menu-heading">
+          <div>
+            <span id="menuEyebrow" class="label">Loadout</span>
+            <h2 id="menuTitle">Shop</h2>
+          </div>
+          <button id="menuCloseButton" class="ghost-button" type="button">Close</button>
+        </div>
+        <div id="menuCoinBalance" class="menu-coins">0 coins</div>
+        <div id="menuContent" class="menu-content"></div>
       </div>
     </div>
   </main>

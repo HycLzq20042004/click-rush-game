@@ -46,6 +46,17 @@ const achievementList = document.querySelector("#achievementList");
 const achievementToast = document.querySelector("#achievementToast");
 const tutorialOverlay = document.querySelector("#tutorialOverlay");
 const tutorialCloseButton = document.querySelector("#tutorialCloseButton");
+const selectedWeaponName = document.querySelector("#selectedWeaponName");
+const coinBalance = document.querySelector("#coinBalance");
+const openShopButton = document.querySelector("#openShopButton");
+const openBagButton = document.querySelector("#openBagButton");
+const openAchievementsButton = document.querySelector("#openAchievementsButton");
+const menuOverlay = document.querySelector("#menuOverlay");
+const menuEyebrow = document.querySelector("#menuEyebrow");
+const menuTitle = document.querySelector("#menuTitle");
+const menuCloseButton = document.querySelector("#menuCloseButton");
+const menuCoinBalance = document.querySelector("#menuCoinBalance");
+const menuContent = document.querySelector("#menuContent");
 
 const supabaseUrl = "https://rsinnvatonswvvvaeila.supabase.co";
 const supabasePublishableKey = "sb_publishable_nevhagAJS7LcGshDxTK0Hw_Qare-apH";
@@ -86,6 +97,21 @@ const achievements = [
   { id: "sharpshooter", title: "Sharpshooter", description: "Hit 20 birds in one run." },
   { id: "normal-clear", title: "Field Champion", description: "Clear Normal difficulty." },
   { id: "hard-clear", title: "Sky Master", description: "Clear Hard difficulty." },
+];
+
+const weaponCatalog = [
+  { id: "starter-2", name: "Starter 2", magazine: 2, damage: 1, price: 0 },
+  { id: "mag-3", name: "Pocket 3", magazine: 3, damage: 1, price: 12 },
+  { id: "mag-4", name: "Field 4", magazine: 4, damage: 1, price: 18 },
+  { id: "mag-5", name: "Trail 5", magazine: 5, damage: 1, price: 24 },
+  { id: "mag-6", name: "Ranger 6", magazine: 6, damage: 1, price: 30 },
+  { id: "mag-7", name: "Hawk 7", magazine: 7, damage: 1, price: 36 },
+  { id: "mag-8", name: "Eagle 8", magazine: 8, damage: 1, price: 42 },
+  { id: "mag-9", name: "Storm 9", magazine: 9, damage: 1, price: 48 },
+  { id: "mag-10", name: "Sky 10", magazine: 10, damage: 1, price: 55 },
+  { id: "dmg-2", name: "Power 2", magazine: 3, damage: 2, price: 32 },
+  { id: "dmg-3", name: "Power 3", magazine: 3, damage: 3, price: 46 },
+  { id: "dmg-4", name: "Power 4", magazine: 3, damage: 4, price: 60 },
 ];
 
 const difficulties = {
@@ -156,6 +182,7 @@ const bossRosters = {
 const game = {
   running: false,
   score: 0,
+  coinsEarned: 0,
   timeLeft: difficulties.normal.duration,
   target: null,
   birds: [],
@@ -170,6 +197,8 @@ const game = {
   shake: 0,
   ammo: 2,
   maxAmmo: 2,
+  weaponId: "starter-2",
+  weaponDamage: 1,
   reloading: false,
   reloadEndsAt: 0,
   decoy: null,
@@ -204,6 +233,9 @@ const avatarKey = "click-rush-avatar";
 const skinKey = "click-rush-skin";
 const achievementKey = "bird-rush-achievements";
 const tutorialKey = "bird-rush-tutorial-seen";
+const coinKey = "bird-rush-coins";
+const inventoryKey = "bird-rush-inventory";
+const equippedWeaponKey = "bird-rush-equipped-weapon";
 
 function getDifficulty() {
   return difficulties[game.difficulty];
@@ -215,6 +247,10 @@ function getSkin() {
 
 function getAvatar() {
   return avatarOptions[game.avatar] || avatarOptions.classic;
+}
+
+function getWeapon(id = game.weaponId) {
+  return weaponCatalog.find((weapon) => weapon.id === id) || weaponCatalog[0];
 }
 
 function getBosses() {
@@ -235,11 +271,16 @@ function bossMaxHp(index = game.bossIndex) {
   return boss.baseFlock + getDifficulty().flockBonus + index;
 }
 
+function birdMaxHp(index = game.bossIndex) {
+  return Math.min(3, 1 + Math.floor(index / 2));
+}
+
 function updateHud() {
   scoreEl.textContent = game.score;
   timeEl.textContent = game.timeLeft;
   comboEl.textContent = `x${game.combo}`;
   powerStatusEl.textContent = getPowerStatus();
+  updateLoadoutDisplay();
 }
 
 function getPowerStatus() {
@@ -350,19 +391,20 @@ function saveUnlockedAchievements(ids) {
 }
 
 function renderAchievements() {
-  const unlocked = new Set(getUnlockedAchievements());
-  achievementList.innerHTML = "";
+  achievementList.innerHTML = achievementCardsMarkup();
+}
 
-  achievements.forEach((achievement) => {
-    const item = document.createElement("div");
+function achievementCardsMarkup() {
+  const unlocked = new Set(getUnlockedAchievements());
+  return achievements.map((achievement) => {
     const isUnlocked = unlocked.has(achievement.id);
-    item.className = `achievement-item ${isUnlocked ? "unlocked" : "locked"}`;
-    item.innerHTML = `
-      <strong>${isUnlocked ? achievement.title : "Locked"}</strong>
-      <span>${achievement.description}</span>
+    return `
+      <div class="achievement-item ${isUnlocked ? "unlocked" : "locked"}">
+        <strong>${isUnlocked ? achievement.title : "Locked"}</strong>
+        <span>${achievement.description}</span>
+      </div>
     `;
-    achievementList.appendChild(item);
-  });
+  }).join("");
 }
 
 function unlockAchievement(id) {
@@ -374,6 +416,7 @@ function unlockAchievement(id) {
   unlocked.add(id);
   saveUnlockedAchievements([...unlocked]);
   renderAchievements();
+  renderCurrentMenu();
   showAchievementToast(achievement.title);
 }
 
@@ -391,6 +434,141 @@ function checkRunAchievements(reason) {
   if (game.bestCombo >= 10) unlockAchievement("combo-10");
   if (reason === "cleared" && game.difficulty === "normal") unlockAchievement("normal-clear");
   if (reason === "cleared" && game.difficulty === "hard") unlockAchievement("hard-clear");
+}
+
+function getCoins() {
+  return Number(localStorage.getItem(coinKey) || 0);
+}
+
+function saveCoins(amount) {
+  localStorage.setItem(coinKey, String(Math.max(0, amount)));
+}
+
+function addCoins(amount) {
+  const earned = Math.max(0, Math.floor(amount));
+  if (earned === 0) return 0;
+  saveCoins(getCoins() + earned);
+  updateLoadoutDisplay();
+  return earned;
+}
+
+function getOwnedWeaponIds() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(inventoryKey)) || [];
+    return [...new Set(["starter-2", ...saved])];
+  } catch {
+    return ["starter-2"];
+  }
+}
+
+function saveOwnedWeaponIds(ids) {
+  localStorage.setItem(inventoryKey, JSON.stringify([...new Set(["starter-2", ...ids])]));
+}
+
+function ownsWeapon(id) {
+  return getOwnedWeaponIds().includes(id);
+}
+
+function equipWeapon(id) {
+  if (!ownsWeapon(id)) return;
+  const weapon = getWeapon(id);
+  game.weaponId = weapon.id;
+  game.maxAmmo = weapon.magazine;
+  game.weaponDamage = weapon.damage;
+  game.ammo = Math.min(game.ammo || weapon.magazine, weapon.magazine);
+  if (!game.running) game.ammo = weapon.magazine;
+  localStorage.setItem(equippedWeaponKey, weapon.id);
+  updateLoadoutDisplay();
+  renderCurrentMenu();
+}
+
+function buyWeapon(id) {
+  const weapon = getWeapon(id);
+  if (ownsWeapon(weapon.id)) {
+    equipWeapon(weapon.id);
+    return;
+  }
+
+  const coins = getCoins();
+  if (coins < weapon.price) {
+    showAchievementToast(`Need ${weapon.price - coins} more coins`);
+    return;
+  }
+
+  saveCoins(coins - weapon.price);
+  saveOwnedWeaponIds([...getOwnedWeaponIds(), weapon.id]);
+  equipWeapon(weapon.id);
+  showAchievementToast(`Purchased: ${weapon.name}`);
+}
+
+function updateLoadoutDisplay() {
+  const weapon = getWeapon();
+  selectedWeaponName.textContent = `${weapon.name} | ${weapon.magazine} shells | ${weapon.damage} dmg`;
+  coinBalance.textContent = `${getCoins()} coins`;
+  menuCoinBalance.textContent = `${getCoins()} coins`;
+}
+
+function weaponCard(weapon, mode) {
+  const owned = ownsWeapon(weapon.id);
+  const equipped = weapon.id === game.weaponId;
+  const action = equipped
+    ? "Equipped"
+    : owned
+      ? "Equip"
+      : `Buy ${weapon.price}`;
+  const disabled = equipped ? "disabled" : "";
+  const dataAttr = owned ? `data-equip="${weapon.id}"` : `data-buy="${weapon.id}"`;
+  const buttonClass = owned && !equipped ? "" : "ghost-button";
+  return `
+    <div class="weapon-card ${equipped ? "equipped" : ""}">
+      <div>
+        <h3>${weapon.name}</h3>
+        <p>${weapon.magazine} shells | ${weapon.damage} damage${owned ? " | Owned" : ` | ${weapon.price} coins`}</p>
+      </div>
+      <button class="${buttonClass}" type="button" ${dataAttr} ${disabled}>${action}</button>
+    </div>
+  `;
+}
+
+function renderShop() {
+  menuEyebrow.textContent = "Coins";
+  menuTitle.textContent = "Shop";
+  menuContent.innerHTML = `<div class="weapon-list">${weaponCatalog.map((weapon) => weaponCard(weapon, "shop")).join("")}</div>`;
+  updateLoadoutDisplay();
+  menuOverlay.dataset.menu = "shop";
+}
+
+function renderBag() {
+  const owned = getOwnedWeaponIds().map(getWeapon);
+  menuEyebrow.textContent = "Inventory";
+  menuTitle.textContent = "Bag";
+  menuContent.innerHTML = `<div class="weapon-list">${owned.map((weapon) => weaponCard(weapon, "bag")).join("")}</div>`;
+  updateLoadoutDisplay();
+  menuOverlay.dataset.menu = "bag";
+}
+
+function renderAchievementMenu() {
+  menuEyebrow.textContent = "Progress";
+  menuTitle.textContent = "Achievements";
+  menuContent.innerHTML = `<div class="achievement-list">${achievementCardsMarkup()}</div>`;
+  updateLoadoutDisplay();
+  menuOverlay.dataset.menu = "achievements";
+}
+
+function renderCurrentMenu() {
+  if (menuOverlay.classList.contains("hidden")) return;
+  if (menuOverlay.dataset.menu === "shop") renderShop();
+  if (menuOverlay.dataset.menu === "bag") renderBag();
+  if (menuOverlay.dataset.menu === "achievements") renderAchievementMenu();
+}
+
+function openMenu(renderFn) {
+  menuOverlay.classList.remove("hidden");
+  renderFn();
+}
+
+function closeMenu() {
+  menuOverlay.classList.add("hidden");
 }
 
 function formatTime(seconds) {
@@ -620,7 +798,7 @@ function renderBoss() {
   bossSkillText.textContent = game.bossIndex >= bosses.length ? "Pattern: cleared" : boss.skillText;
   bossHealthText.textContent = game.bossIndex >= bosses.length
     ? `${game.bossesDefeated} flocks cleared`
-    : `${total - remaining} / ${total} birds`;
+    : `${total - remaining} / ${total} birds | ${birdMaxHp()} HP`;
   bossHealthFill.style.width = `${Math.max(0, Math.min(100, progressPercent))}%`;
 }
 
@@ -673,6 +851,7 @@ function spawnFlock() {
   game.flockTotal = total;
   game.transition = null;
   game.flockMisses = 0;
+  const hp = birdMaxHp();
   game.birds = Array.from({ length: total }, (_, index) => {
     const radius = Math.max(16, Math.round(difficulty.radiusMin + Math.random() * difficulty.radiusRange * 0.35));
     const direction = Math.random() > 0.5 ? 1 : -1;
@@ -689,6 +868,9 @@ function spawnFlock() {
       phase: Math.random() * Math.PI * 2,
       flap: Math.random() * Math.PI * 2,
       color: birdColor(boss.className),
+      hp,
+      maxHp: hp,
+      hitFlash: 0,
       hit: false,
     };
   });
@@ -742,6 +924,7 @@ function updateBirds() {
     if (bird.direction > 0 && bird.x > width + bird.radius) bird.x = -bird.radius;
     if (bird.direction < 0 && bird.x < -bird.radius) bird.x = width + bird.radius;
     bird.y = Math.max(28, Math.min(height * 0.74, bird.y));
+    bird.hitFlash = Math.max(0, (bird.hitFlash || 0) - 1);
   });
 }
 
@@ -885,25 +1068,32 @@ function hitBird(bird) {
   fireBullet(bird);
   game.hitBursts.push({ x: bird.x, y: bird.y, radius: 4, life: 18, color: bird.color });
   createFeathers(bird);
-  game.fallingBirds.push({
-    ...bird,
-    vx: bird.direction * (1.4 + Math.random() * 1.2),
-    vy: -1.5 - Math.random() * 1.2,
-    gravity: 0.28,
-    rotation: 0,
-    spin: bird.direction * (0.16 + Math.random() * 0.1),
-    life: 90,
-  });
-  game.birds = game.birds.filter((item) => item !== bird);
+  bird.hp -= game.weaponDamage;
+  bird.hitFlash = 7;
   game.runHits += 1;
   game.combo += 1;
   game.bestCombo = Math.max(game.bestCombo, game.combo);
-  game.score += Math.round((35 + game.combo * 3 + game.bossIndex * 12) * getDifficulty().scoreMultiplier);
-  showBossDamage("Hit!");
+  game.score += Math.round((18 + game.combo * 2 + game.bossIndex * 6) * getDifficulty().scoreMultiplier);
+  showBossDamage(bird.hp > 0 ? `${Math.max(0, bird.hp)} HP` : "Down!");
   playSound("hit");
   unlockAchievement("first-shot");
   if (game.combo >= 10) unlockAchievement("combo-10");
   if (game.runHits >= 20) unlockAchievement("sharpshooter");
+
+  if (bird.hp <= 0) {
+    game.fallingBirds.push({
+      ...bird,
+      vx: bird.direction * (1.4 + Math.random() * 1.2),
+      vy: -1.5 - Math.random() * 1.2,
+      gravity: 0.28,
+      rotation: 0,
+      spin: bird.direction * (0.16 + Math.random() * 0.1),
+      life: 90,
+    });
+    game.birds = game.birds.filter((item) => item !== bird);
+    game.score += Math.round((25 + game.bossIndex * 8) * getDifficulty().scoreMultiplier);
+  }
+
   updateHud();
   renderBoss();
 
@@ -1048,6 +1238,7 @@ function startGame(options = {}) {
   readyPkButton.textContent = "Ready";
   game.playerName = getPlayerName();
   game.score = 0;
+  game.coinsEarned = 0;
   game.combo = 0;
   game.bestCombo = 0;
   game.runHits = 0;
@@ -1092,8 +1283,8 @@ function renderResults(rank, reason) {
     ? "Bird Rush Cleared"
     : rank === 1 ? "New Top Score" : "Time Up";
   overlay.querySelector("p").textContent = game.clearTime
-    ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)} and reached #${rank}.`
-    : `${game.playerName}, final score ${game.score}. You reached #${rank}.`;
+    ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)}, earned ${game.coinsEarned} coins, and reached #${rank}.`
+    : `${game.playerName}, final score ${game.score}. You earned ${game.coinsEarned} coins and reached #${rank}.`;
   startButton.textContent = "Play Again";
 }
 
@@ -1112,6 +1303,7 @@ function endGame(reason = "timeout") {
   if (game.score > best) {
     localStorage.setItem(bestStorageKey(), String(game.score));
   }
+  game.coinsEarned = addCoins(Math.max(2, Math.floor(game.score / 100) + game.bossesDefeated * 2 + (reason === "cleared" ? 5 : 0)));
   checkRunAchievements(reason);
   renderLeaderboard();
   renderResults(rank, reason);
@@ -1264,6 +1456,14 @@ function drawBird(bird) {
   ctx.fill();
   ctx.stroke();
 
+  if (bird.hitFlash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(0.72, bird.hitFlash / 9)})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bird.radius * 1.15, bird.radius * 0.68, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = bird.color;
+  }
+
   ctx.beginPath();
   ctx.arc(bird.radius * 0.72, -bird.radius * 0.12, bird.radius * 0.42, 0, Math.PI * 2);
   ctx.fill();
@@ -1285,6 +1485,16 @@ function drawBird(bird) {
   ctx.beginPath();
   ctx.arc(bird.radius * 0.84, -bird.radius * 0.22, 2.4, 0, Math.PI * 2);
   ctx.fill();
+
+  if (bird.maxHp > 1) {
+    const hpWidth = bird.radius * 1.75;
+    const hpLeft = -hpWidth / 2;
+    const hpTop = -bird.radius * 1.05;
+    ctx.fillStyle = "rgba(23,32,51,0.22)";
+    ctx.fillRect(hpLeft, hpTop, hpWidth, 4);
+    ctx.fillStyle = "#e23d52";
+    ctx.fillRect(hpLeft, hpTop, hpWidth * Math.max(0, bird.hp / bird.maxHp), 4);
+  }
   ctx.restore();
 }
 
@@ -1484,9 +1694,11 @@ function restoreSettings() {
   const savedSound = localStorage.getItem(soundKey);
   const savedAvatar = localStorage.getItem(avatarKey) || "classic";
   const savedSkin = localStorage.getItem(skinKey) || "coral";
+  const savedWeapon = localStorage.getItem(equippedWeaponKey) || "starter-2";
   setSoundEnabled(savedSound !== "false");
   setAvatar(avatarOptions[savedAvatar] ? savedAvatar : "classic");
   setSkin(savedSkin);
+  equipWeapon(ownsWeapon(savedWeapon) ? savedWeapon : "starter-2");
   setDifficulty(savedDifficulty);
 }
 
@@ -1523,6 +1735,19 @@ avatarButtons.forEach((button) => {
 });
 skinButtons.forEach((button) => {
   button.addEventListener("click", () => setSkin(button.dataset.skin));
+});
+openShopButton.addEventListener("click", () => openMenu(renderShop));
+openBagButton.addEventListener("click", () => openMenu(renderBag));
+openAchievementsButton.addEventListener("click", () => openMenu(renderAchievementMenu));
+menuCloseButton.addEventListener("click", closeMenu);
+menuOverlay.addEventListener("click", (event) => {
+  if (event.target === menuOverlay) closeMenu();
+});
+menuContent.addEventListener("click", (event) => {
+  const buyButton = event.target.closest("[data-buy]");
+  const equipButton = event.target.closest("[data-equip]");
+  if (buyButton) buyWeapon(buyButton.dataset.buy);
+  if (equipButton) equipWeapon(equipButton.dataset.equip);
 });
 tutorialCloseButton.addEventListener("click", closeTutorial);
 tutorialOverlay.addEventListener("click", (event) => {
