@@ -27,6 +27,7 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Hits also create feathers, muzzle flash, and a small screen shake.
 - Clearing a flock shows a short next-flock transition before the next wave arrives.
 - Clear every bird in the flock to move to the next bird type.
+- Use Quit during a run to end early and keep the coins earned from the current score.
 - Missing a bird breaks the combo and loses points.
 - Higher combo streaks increase your score.
 - First-time players see a short tutorial.

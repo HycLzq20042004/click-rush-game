@@ -8,6 +8,7 @@ const powerStatusEl = document.querySelector("#powerStatus");
 const overlay = document.querySelector("#overlay");
 const startButton = document.querySelector("#startButton");
 const restartButton = document.querySelector("#restartButton");
+const quitButton = document.querySelector("#quitButton");
 const leaderboardList = document.querySelector("#leaderboardList");
 const leaderboardTitle = document.querySelector("#leaderboardTitle");
 const clearLeaderboardButton = document.querySelector("#clearLeaderboardButton");
@@ -122,7 +123,7 @@ const weaponCatalog = [
 const difficulties = {
   easy: {
     label: "Easy",
-    duration: 80,
+    duration: 70,
     radiusMin: 24,
     radiusRange: 24,
     missPenalty: 1,
@@ -134,7 +135,7 @@ const difficulties = {
   },
   normal: {
     label: "Normal",
-    duration: 75,
+    duration: 65,
     radiusMin: 18,
     radiusRange: 30,
     missPenalty: 2,
@@ -146,7 +147,7 @@ const difficulties = {
   },
   hard: {
     label: "Hard",
-    duration: 70,
+    duration: 60,
     radiusMin: 14,
     radiusRange: 24,
     missPenalty: 4,
@@ -299,6 +300,7 @@ function updateHud() {
   timeEl.textContent = game.timeLeft;
   comboEl.textContent = `x${game.combo}`;
   powerStatusEl.textContent = getPowerStatus();
+  quitButton.disabled = !game.running;
   updateLoadoutDisplay();
 }
 
@@ -1439,11 +1441,18 @@ function renderResults(rank, reason) {
 
   overlay.querySelector("h1").textContent = reason === "cleared"
     ? "Bird Rush Cleared"
-    : rank === 1 ? "New Top Score" : "Time Up";
+    : reason === "quit" ? "Run Ended" : rank === 1 ? "New Top Score" : "Time Up";
   overlay.querySelector("p").textContent = game.clearTime
     ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)}, earned ${game.coinsEarned} coins, and reached #${rank}.`
+    : reason === "quit"
+      ? `${game.playerName}, you quit with ${game.score} points. You earned ${game.coinsEarned} coins and reached #${rank}.`
     : `${game.playerName}, final score ${game.score}. You earned ${game.coinsEarned} coins and reached #${rank}.`;
   startButton.textContent = "Play Again";
+}
+
+function quitGame() {
+  if (!game.running) return;
+  endGame("quit");
 }
 
 function endGame(reason = "timeout") {
@@ -1462,10 +1471,12 @@ function endGame(reason = "timeout") {
   if (game.score > best) {
     localStorage.setItem(bestStorageKey(), String(game.score));
   }
-  game.coinsEarned = addCoins(Math.max(2, Math.floor(game.score / 100) + game.bossesDefeated * 2 + (reason === "cleared" ? 5 : 0)));
+  const runCoins = Math.floor(game.score / 100) + game.bossesDefeated * 2 + (reason === "cleared" ? 5 : 0);
+  game.coinsEarned = addCoins(reason === "quit" ? Math.max(0, runCoins) : Math.max(2, runCoins));
   checkRunAchievements(reason);
   renderLeaderboard();
   renderResults(rank, reason);
+  updateHud();
   overlay.classList.remove("hidden");
   draw();
   sendPkState(true);
@@ -1876,6 +1887,7 @@ function restoreSettings() {
 
 startButton.addEventListener("click", startGame);
 restartButton.addEventListener("click", startGame);
+quitButton.addEventListener("click", quitGame);
 canvas.addEventListener("click", clickTarget);
 canvas.addEventListener("mousemove", moveCrosshair);
 canvas.addEventListener("mouseleave", () => {
