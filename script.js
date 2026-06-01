@@ -91,7 +91,7 @@ const achievements = [
 const difficulties = {
   easy: {
     label: "Easy",
-    duration: 35,
+    duration: 50,
     radiusMin: 24,
     radiusRange: 24,
     missPenalty: 1,
@@ -103,7 +103,7 @@ const difficulties = {
   },
   normal: {
     label: "Normal",
-    duration: 30,
+    duration: 45,
     radiusMin: 18,
     radiusRange: 30,
     missPenalty: 2,
@@ -115,7 +115,7 @@ const difficulties = {
   },
   hard: {
     label: "Hard",
-    duration: 25,
+    duration: 40,
     radiusMin: 14,
     radiusRange: 24,
     missPenalty: 4,
