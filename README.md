@@ -19,10 +19,13 @@ https://hyclzq20042004.github.io/click-rush-game/
 - The shotgun has 2 shells and briefly reloads when empty.
 - Move the mouse over the stage to aim with the crosshair.
 - Hit birds fall out of the sky instead of disappearing instantly.
+- Hits also create feathers, muzzle flash, and a small screen shake.
 - Clearing a flock shows a short next-flock transition before the next wave arrives.
 - Clear every bird in the flock to move to the next bird type.
 - Missing a bird breaks the combo and loses points.
 - Higher combo streaks increase your score.
+- First-time players see a short tutorial.
+- Achievements track milestones like first hit, 10 combo, clean flock, and difficulty clears.
 - Clearing every flock ends the run early and records the clear time.
 - Completed runs rank by clear time. Unfinished runs show final score.
 - Sound can be turned on or off.

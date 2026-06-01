@@ -42,6 +42,10 @@ const bossHealthFill = document.querySelector("#bossHealthFill");
 const bossDamageText = document.querySelector("#bossDamageText");
 const avatarButtons = [...document.querySelectorAll("[data-avatar]")];
 const skinButtons = [...document.querySelectorAll("[data-skin]")];
+const achievementList = document.querySelector("#achievementList");
+const achievementToast = document.querySelector("#achievementToast");
+const tutorialOverlay = document.querySelector("#tutorialOverlay");
+const tutorialCloseButton = document.querySelector("#tutorialCloseButton");
 
 const supabaseUrl = "https://rsinnvatonswvvvaeila.supabase.co";
 const supabasePublishableKey = "sb_publishable_nevhagAJS7LcGshDxTK0Hw_Qare-apH";
@@ -74,6 +78,15 @@ const skinOptions = {
   gold: { primary: "#f2b84b", secondary: "#e23d52", name: "Gold" },
   violet: { primary: "#7c5cff", secondary: "#0f9f9a", name: "Violet" },
 };
+
+const achievements = [
+  { id: "first-shot", title: "First Shot", description: "Hit your first bird." },
+  { id: "combo-10", title: "Hot Streak", description: "Reach a 10-hit combo." },
+  { id: "perfect-flock", title: "Clean Sweep", description: "Clear a flock without missing." },
+  { id: "sharpshooter", title: "Sharpshooter", description: "Hit 20 birds in one run." },
+  { id: "normal-clear", title: "Field Champion", description: "Clear Normal difficulty." },
+  { id: "hard-clear", title: "Sky Master", description: "Clear Hard difficulty." },
+];
 
 const difficulties = {
   easy: {
@@ -148,10 +161,13 @@ const game = {
   birds: [],
   bullets: [],
   fallingBirds: [],
+  feathers: [],
   hitBursts: [],
   flockTotal: 0,
   transition: null,
   crosshair: { x: 0, y: 0, visible: false, kick: 0 },
+  muzzleFlash: 0,
+  shake: 0,
   ammo: 2,
   maxAmmo: 2,
   reloading: false,
@@ -167,6 +183,9 @@ const game = {
   bossIndex: 0,
   bossHp: 0,
   bossesDefeated: 0,
+  runHits: 0,
+  runMisses: 0,
+  flockMisses: 0,
   startedAt: 0,
   clearTime: null,
   timerId: null,
@@ -183,6 +202,8 @@ const difficultyKey = "click-rush-difficulty";
 const soundKey = "click-rush-sound-enabled";
 const avatarKey = "click-rush-avatar";
 const skinKey = "click-rush-skin";
+const achievementKey = "bird-rush-achievements";
+const tutorialKey = "bird-rush-tutorial-seen";
 
 function getDifficulty() {
   return difficulties[game.difficulty];
@@ -314,6 +335,62 @@ function addLeaderboardEntry(score) {
   const entries = sortLeaderboard([...getLeaderboard(), entry]).slice(0, 5);
   saveLeaderboard(entries);
   return entries.findIndex((rankedEntry) => rankedEntry === entry) + 1;
+}
+
+function getUnlockedAchievements() {
+  try {
+    return JSON.parse(localStorage.getItem(achievementKey)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function saveUnlockedAchievements(ids) {
+  localStorage.setItem(achievementKey, JSON.stringify(ids));
+}
+
+function renderAchievements() {
+  const unlocked = new Set(getUnlockedAchievements());
+  achievementList.innerHTML = "";
+
+  achievements.forEach((achievement) => {
+    const item = document.createElement("div");
+    const isUnlocked = unlocked.has(achievement.id);
+    item.className = `achievement-item ${isUnlocked ? "unlocked" : "locked"}`;
+    item.innerHTML = `
+      <strong>${isUnlocked ? achievement.title : "Locked"}</strong>
+      <span>${achievement.description}</span>
+    `;
+    achievementList.appendChild(item);
+  });
+}
+
+function unlockAchievement(id) {
+  const achievement = achievements.find((item) => item.id === id);
+  if (!achievement) return;
+
+  const unlocked = new Set(getUnlockedAchievements());
+  if (unlocked.has(id)) return;
+  unlocked.add(id);
+  saveUnlockedAchievements([...unlocked]);
+  renderAchievements();
+  showAchievementToast(achievement.title);
+}
+
+function showAchievementToast(title) {
+  achievementToast.textContent = `Achievement unlocked: ${title}`;
+  achievementToast.classList.remove("hidden");
+  clearTimeout(showAchievementToast.timerId);
+  showAchievementToast.timerId = setTimeout(() => {
+    achievementToast.classList.add("hidden");
+  }, 2600);
+}
+
+function checkRunAchievements(reason) {
+  if (game.runHits >= 20) unlockAchievement("sharpshooter");
+  if (game.bestCombo >= 10) unlockAchievement("combo-10");
+  if (reason === "cleared" && game.difficulty === "normal") unlockAchievement("normal-clear");
+  if (reason === "cleared" && game.difficulty === "hard") unlockAchievement("hard-clear");
 }
 
 function formatTime(seconds) {
@@ -555,8 +632,11 @@ function resetBosses() {
   game.birds = [];
   game.bullets = [];
   game.fallingBirds = [];
+  game.feathers = [];
   game.hitBursts = [];
   game.transition = null;
+  game.muzzleFlash = 0;
+  game.shake = 0;
   game.ammo = game.maxAmmo;
   game.reloading = false;
   game.reloadEndsAt = 0;
@@ -592,6 +672,7 @@ function spawnFlock() {
 
   game.flockTotal = total;
   game.transition = null;
+  game.flockMisses = 0;
   game.birds = Array.from({ length: total }, (_, index) => {
     const radius = Math.max(16, Math.round(difficulty.radiusMin + Math.random() * difficulty.radiusRange * 0.35));
     const direction = Math.random() > 0.5 ? 1 : -1;
@@ -666,6 +747,8 @@ function updateBirds() {
 
 function fireBullet(target) {
   const start = hunterGunTip();
+  game.muzzleFlash = 7;
+  game.shake = Math.max(game.shake, 3.5);
   game.bullets.push({
     x: start.x,
     y: start.y,
@@ -676,6 +759,7 @@ function fireBullet(target) {
     progress: 0,
     color: getSkin().primary,
   });
+  playSound("shot");
 }
 
 function spendShell() {
@@ -755,9 +839,41 @@ function updateFallingBirds() {
   game.fallingBirds = game.fallingBirds.filter((bird) => bird.life > 0 && bird.y < height + bird.radius * 3);
 }
 
+function createFeathers(bird) {
+  for (let i = 0; i < 8; i += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.2 + Math.random() * 2.4;
+    game.feathers.push({
+      x: bird.x,
+      y: bird.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 0.8,
+      rotation: Math.random() * Math.PI,
+      spin: -0.12 + Math.random() * 0.24,
+      color: i % 2 === 0 ? bird.color : "rgba(255,255,255,0.92)",
+      life: 34 + Math.random() * 18,
+    });
+  }
+}
+
+function updateFeathers() {
+  game.feathers.forEach((feather) => {
+    feather.x += feather.vx;
+    feather.y += feather.vy;
+    feather.vy += 0.045;
+    feather.vx *= 0.985;
+    feather.rotation += feather.spin;
+    feather.life -= 1;
+  });
+  game.feathers = game.feathers.filter((feather) => feather.life > 0);
+}
+
 function updateCrosshair() {
   game.crosshair.kick *= 0.78;
   if (game.crosshair.kick < 0.2) game.crosshair.kick = 0;
+  game.shake *= 0.82;
+  if (game.shake < 0.1) game.shake = 0;
+  game.muzzleFlash = Math.max(0, game.muzzleFlash - 1);
 }
 
 function updateTransition() {
@@ -768,6 +884,7 @@ function updateTransition() {
 function hitBird(bird) {
   fireBullet(bird);
   game.hitBursts.push({ x: bird.x, y: bird.y, radius: 4, life: 18, color: bird.color });
+  createFeathers(bird);
   game.fallingBirds.push({
     ...bird,
     vx: bird.direction * (1.4 + Math.random() * 1.2),
@@ -778,11 +895,15 @@ function hitBird(bird) {
     life: 90,
   });
   game.birds = game.birds.filter((item) => item !== bird);
+  game.runHits += 1;
   game.combo += 1;
   game.bestCombo = Math.max(game.bestCombo, game.combo);
   game.score += Math.round((35 + game.combo * 3 + game.bossIndex * 12) * getDifficulty().scoreMultiplier);
   showBossDamage("Hit!");
   playSound("hit");
+  unlockAchievement("first-shot");
+  if (game.combo >= 10) unlockAchievement("combo-10");
+  if (game.runHits >= 20) unlockAchievement("sharpshooter");
   updateHud();
   renderBoss();
 
@@ -793,6 +914,7 @@ function hitBird(bird) {
 
 function advanceFlock() {
   const bosses = getBosses();
+  if (game.flockMisses === 0) unlockAchievement("perfect-flock");
   game.bossesDefeated += 1;
   game.score += 120 + game.bossIndex * 80;
   game.bossIndex += 1;
@@ -886,6 +1008,7 @@ function playSound(type) {
     miss: { frequency: 160, duration: 0.08, gain: 0.035 },
     boss: { frequency: 760, duration: 0.16, gain: 0.055 },
     start: { frequency: 420, duration: 0.1, gain: 0.04 },
+    shot: { frequency: 96, duration: 0.055, gain: 0.05 },
   }[type];
 
   const oscillator = game.audioContext.createOscillator();
@@ -927,6 +1050,9 @@ function startGame(options = {}) {
   game.score = 0;
   game.combo = 0;
   game.bestCombo = 0;
+  game.runHits = 0;
+  game.runMisses = 0;
+  game.flockMisses = 0;
   game.timeLeft = getDifficulty().duration;
   game.startedAt = Date.now();
   game.clearTime = null;
@@ -986,6 +1112,7 @@ function endGame(reason = "timeout") {
   if (game.score > best) {
     localStorage.setItem(bestStorageKey(), String(game.score));
   }
+  checkRunAchievements(reason);
   renderLeaderboard();
   renderResults(rank, reason);
   overlay.classList.remove("hidden");
@@ -1059,13 +1186,21 @@ function drawPowerUp() {
 
 function draw() {
   const rect = canvas.getBoundingClientRect();
+  const shakeX = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+  const shakeY = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+
   drawBackground(rect.width, rect.height);
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
   drawCombo();
   drawBirds();
   drawFallingBirds();
+  drawFeathers();
   drawBullets();
   drawHitBursts();
   drawHunter();
+  drawMuzzleFlash();
+  ctx.restore();
   drawTransition();
   drawCrosshair();
 }
@@ -1078,6 +1213,7 @@ function loop() {
   updateBirds();
   updateBullets();
   updateFallingBirds();
+  updateFeathers();
   draw();
   game.animationId = requestAnimationFrame(loop);
 }
@@ -1094,6 +1230,20 @@ function drawFallingBirds() {
     ctx.rotate(bird.rotation);
     ctx.translate(-bird.x, -bird.y);
     drawBird(bird);
+    ctx.restore();
+  });
+}
+
+function drawFeathers() {
+  game.feathers.forEach((feather) => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, feather.life / 52);
+    ctx.translate(feather.x, feather.y);
+    ctx.rotate(feather.rotation);
+    ctx.fillStyle = feather.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 7, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   });
 }
@@ -1209,6 +1359,27 @@ function drawHunter() {
   ctx.restore();
 }
 
+function drawMuzzleFlash() {
+  if (game.muzzleFlash <= 0) return;
+  const tip = hunterGunTip();
+  const size = 10 + game.muzzleFlash * 2;
+  ctx.save();
+  ctx.translate(tip.x + 4, tip.y - 1);
+  ctx.fillStyle = "rgba(255,247,153,0.92)";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(size, -size * 0.35);
+  ctx.lineTo(size * 0.74, 0);
+  ctx.lineTo(size, size * 0.35);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(226,61,82,0.65)";
+  ctx.beginPath();
+  ctx.arc(2, 0, size * 0.36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawTransition() {
   if (!game.transition) return;
   const rect = canvas.getBoundingClientRect();
@@ -1277,6 +1448,9 @@ function clickTarget(event) {
 }
 
 function handleMiss() {
+  game.runMisses += 1;
+  game.flockMisses += 1;
+  game.shake = Math.max(game.shake, 1.8);
   game.combo = 0;
   game.score = Math.max(0, game.score - getDifficulty().missPenalty);
   game.timeLeft = Math.max(0, game.timeLeft - (game.difficulty === "hard" ? 1 : 0));
@@ -1292,6 +1466,16 @@ function moveCrosshair(event) {
   game.crosshair.y = event.clientY - rect.top;
   game.crosshair.visible = true;
   if (!game.running) draw();
+}
+
+function showTutorialIfNeeded() {
+  if (localStorage.getItem(tutorialKey) === "true") return;
+  tutorialOverlay.classList.remove("hidden");
+}
+
+function closeTutorial() {
+  localStorage.setItem(tutorialKey, "true");
+  tutorialOverlay.classList.add("hidden");
 }
 
 function restoreSettings() {
@@ -1340,10 +1524,16 @@ avatarButtons.forEach((button) => {
 skinButtons.forEach((button) => {
   button.addEventListener("click", () => setSkin(button.dataset.skin));
 });
+tutorialCloseButton.addEventListener("click", closeTutorial);
+tutorialOverlay.addEventListener("click", (event) => {
+  if (event.target === tutorialOverlay) closeTutorial();
+});
 
 restoreSettings();
 updateHud();
 renderLeaderboard();
+renderAchievements();
 renderBoss();
 renderOpponent();
 resizeCanvas();
+showTutorialIfNeeded();
