@@ -21,6 +21,14 @@
         <span class="label">Best</span>
         <strong id="best">0</strong>
       </div>
+      <div>
+        <span class="label">Combo</span>
+        <strong id="combo">x0</strong>
+      </div>
+      <div>
+        <span class="label">Power</span>
+        <strong id="powerStatus">Ready</strong>
+      </div>
     </section>
 
     <section class="stage-wrap">
@@ -46,11 +54,30 @@
             <span>Sound effects</span>
           </label>
           <div class="field">
+            <span class="label">Avatar</span>
+            <div class="avatar-picker" aria-label="avatar selector">
+              <button class="avatar-button active" type="button" data-avatar="spark">S</button>
+              <button class="avatar-button" type="button" data-avatar="bolt">B</button>
+              <button class="avatar-button" type="button" data-avatar="leaf">L</button>
+              <button class="avatar-button" type="button" data-avatar="star">A</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label">Hit Color</span>
+            <div class="skin-picker" aria-label="hit color selector">
+              <button class="skin-button active" type="button" data-skin="coral" aria-label="coral"></button>
+              <button class="skin-button" type="button" data-skin="teal" aria-label="teal"></button>
+              <button class="skin-button" type="button" data-skin="gold" aria-label="gold"></button>
+              <button class="skin-button" type="button" data-skin="violet" aria-label="violet"></button>
+            </div>
+          </div>
+          <div class="field">
             <span class="label">Online PK</span>
             <div class="pk-connect">
               <input id="pkRoomInput" maxlength="12" placeholder="Room code">
               <button id="connectPkButton" type="button">Connect</button>
               <button id="leavePkButton" class="ghost-button" type="button">Leave</button>
+              <button id="readyPkButton" class="ghost-button" type="button">Ready</button>
             </div>
             <span id="pkStatus" class="helper-text">Enter the same room code on two devices.</span>
           </div>
@@ -124,8 +151,9 @@
       <div class="boss-info">
         <div class="boss-heading">
           <div>
-            <span id="bossStage" class="label">Boss 1 / 3</span>
+          <span id="bossStage" class="label">Boss 1 / 3</span>
             <h2 id="bossName">Scarlet Fox</h2>
+            <p id="bossSkillText" class="boss-skill">Skill: none</p>
           </div>
           <strong id="bossHealthText">420 / 420 HP</strong>
         </div>

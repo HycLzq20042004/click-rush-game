@@ -52,7 +52,7 @@ button:hover {
 
 .hud {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
   margin-bottom: 14px;
 }
@@ -77,6 +77,10 @@ button:hover {
 .hud strong {
   font-size: 30px;
   line-height: 1;
+}
+
+#powerStatus {
+  font-size: 18px;
 }
 
 .stage-wrap {
@@ -107,6 +111,7 @@ canvas {
   text-align: center;
   background: rgba(11, 18, 32, 0.82);
   color: #fff;
+  overflow: auto;
 }
 
 .overlay.hidden {
@@ -179,9 +184,53 @@ input {
   min-height: 18px;
 }
 
+.avatar-picker,
+.skin-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.avatar-button {
+  min-height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.avatar-button.active {
+  background: var(--teal);
+}
+
+.skin-button {
+  min-height: 34px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  padding: 0;
+}
+
+.skin-button[data-skin="coral"] {
+  background: #e23d52;
+}
+
+.skin-button[data-skin="teal"] {
+  background: #0f9f9a;
+}
+
+.skin-button[data-skin="gold"] {
+  background: #f2b84b;
+}
+
+.skin-button[data-skin="violet"] {
+  background: #7c5cff;
+}
+
+.skin-button.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+
 .pk-connect {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto auto auto;
   gap: 8px;
 }
 
@@ -347,6 +396,12 @@ input {
   font-size: 24px;
 }
 
+.boss-skill {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
 .boss-heading strong {
   color: var(--accent-dark);
   white-space: nowrap;
@@ -465,7 +520,11 @@ input {
   }
 
   .hud {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .hud > div:last-child {
+    grid-column: span 2;
   }
 
   .hud > div {
@@ -478,6 +537,8 @@ input {
   }
 
   .difficulty-picker,
+  .avatar-picker,
+  .skin-picker,
   .pk-connect,
   .opponent-grid,
   .result-panel {
