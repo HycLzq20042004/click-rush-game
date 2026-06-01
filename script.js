@@ -147,8 +147,15 @@ const game = {
   target: null,
   birds: [],
   bullets: [],
+  fallingBirds: [],
   hitBursts: [],
   flockTotal: 0,
+  transition: null,
+  crosshair: { x: 0, y: 0, visible: false, kick: 0 },
+  ammo: 2,
+  maxAmmo: 2,
+  reloading: false,
+  reloadEndsAt: 0,
   decoy: null,
   powerUp: null,
   avatar: "classic",
@@ -216,7 +223,8 @@ function updateHud() {
 
 function getPowerStatus() {
   if (!game.running) return "Ready";
-  return `${game.birds.length}/${game.flockTotal}`;
+  if (game.reloading) return "Reload";
+  return `${game.ammo}/${game.maxAmmo}`;
 }
 
 function comboScoreMultiplier() {
@@ -546,7 +554,12 @@ function resetBosses() {
   game.flockTotal = 0;
   game.birds = [];
   game.bullets = [];
+  game.fallingBirds = [];
   game.hitBursts = [];
+  game.transition = null;
+  game.ammo = game.maxAmmo;
+  game.reloading = false;
+  game.reloadEndsAt = 0;
   game.decoy = null;
   game.powerUp = null;
   game.doubleDamageUntil = 0;
@@ -578,6 +591,7 @@ function spawnFlock() {
   const difficulty = getDifficulty();
 
   game.flockTotal = total;
+  game.transition = null;
   game.birds = Array.from({ length: total }, (_, index) => {
     const radius = Math.max(16, Math.round(difficulty.radiusMin + Math.random() * difficulty.radiusRange * 0.35));
     const direction = Math.random() > 0.5 ? 1 : -1;
@@ -664,6 +678,37 @@ function fireBullet(target) {
   });
 }
 
+function spendShell() {
+  if (game.reloading) return false;
+  if (game.ammo <= 0) {
+    startReload();
+    return false;
+  }
+
+  game.ammo -= 1;
+  game.crosshair.kick = 9;
+  if (game.ammo === 0) startReload();
+  updateHud();
+  return true;
+}
+
+function startReload() {
+  if (game.reloading) return;
+  game.reloading = true;
+  game.reloadEndsAt = Date.now() + 820;
+  bossDamageText.textContent = "Reloading";
+  bossDamageText.classList.remove("pop");
+  requestAnimationFrame(() => bossDamageText.classList.add("pop"));
+  updateHud();
+}
+
+function updateReload() {
+  if (!game.reloading || Date.now() < game.reloadEndsAt) return;
+  game.reloading = false;
+  game.ammo = game.maxAmmo;
+  updateHud();
+}
+
 function hunterGunTip() {
   const rect = canvas.getBoundingClientRect();
   const hunter = hunterPosition();
@@ -696,9 +741,42 @@ function updateBullets() {
   game.hitBursts = game.hitBursts.filter((burst) => burst.life > 0);
 }
 
+function updateFallingBirds() {
+  const rect = canvas.getBoundingClientRect();
+  const height = rect.height || 480;
+  game.fallingBirds.forEach((bird) => {
+    bird.x += bird.vx;
+    bird.y += bird.vy;
+    bird.vy += bird.gravity;
+    bird.rotation += bird.spin;
+    bird.flap += 0.26;
+    bird.life -= 1;
+  });
+  game.fallingBirds = game.fallingBirds.filter((bird) => bird.life > 0 && bird.y < height + bird.radius * 3);
+}
+
+function updateCrosshair() {
+  game.crosshair.kick *= 0.78;
+  if (game.crosshair.kick < 0.2) game.crosshair.kick = 0;
+}
+
+function updateTransition() {
+  if (!game.transition || Date.now() < game.transition.endsAt || game.birds.length === 0) return;
+  game.transition = null;
+}
+
 function hitBird(bird) {
   fireBullet(bird);
   game.hitBursts.push({ x: bird.x, y: bird.y, radius: 4, life: 18, color: bird.color });
+  game.fallingBirds.push({
+    ...bird,
+    vx: bird.direction * (1.4 + Math.random() * 1.2),
+    vy: -1.5 - Math.random() * 1.2,
+    gravity: 0.28,
+    rotation: 0,
+    spin: bird.direction * (0.16 + Math.random() * 0.1),
+    life: 90,
+  });
   game.birds = game.birds.filter((item) => item !== bird);
   game.combo += 1;
   game.bestCombo = Math.max(game.bestCombo, game.combo);
@@ -719,6 +797,8 @@ function advanceFlock() {
   game.score += 120 + game.bossIndex * 80;
   game.bossIndex += 1;
   game.combo += 2;
+  game.birds = [];
+  game.flockTotal = game.bossIndex < bosses.length ? bossMaxHp() : game.flockTotal;
   playSound("boss");
 
   if (game.bossIndex >= bosses.length) {
@@ -727,7 +807,19 @@ function advanceFlock() {
     return;
   }
 
-  spawnFlock();
+  const nextBoss = currentBoss();
+  game.transition = {
+    title: `Next Flock: ${nextBoss.name}`,
+    subtitle: nextBoss.skillText,
+    endsAt: Date.now() + 1150,
+  };
+  setTimeout(() => {
+    if (!game.running || !game.transition) return;
+    spawnFlock();
+    renderBoss();
+    updateHud();
+    sendPkState(true);
+  }, 1150);
   renderBoss();
   updateHud();
 }
@@ -970,21 +1062,40 @@ function draw() {
   drawBackground(rect.width, rect.height);
   drawCombo();
   drawBirds();
+  drawFallingBirds();
   drawBullets();
   drawHitBursts();
   drawHunter();
+  drawTransition();
+  drawCrosshair();
 }
 
 function loop() {
   if (!game.running) return;
+  updateReload();
+  updateCrosshair();
+  updateTransition();
   updateBirds();
   updateBullets();
+  updateFallingBirds();
   draw();
   game.animationId = requestAnimationFrame(loop);
 }
 
 function drawBirds() {
   game.birds.forEach((bird) => drawBird(bird));
+}
+
+function drawFallingBirds() {
+  game.fallingBirds.forEach((bird) => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.2, bird.life / 90);
+    ctx.translate(bird.x, bird.y);
+    ctx.rotate(bird.rotation);
+    ctx.translate(-bird.x, -bird.y);
+    drawBird(bird);
+    ctx.restore();
+  });
 }
 
 function drawBird(bird) {
@@ -1098,12 +1209,59 @@ function drawHunter() {
   ctx.restore();
 }
 
+function drawTransition() {
+  if (!game.transition) return;
+  const rect = canvas.getBoundingClientRect();
+  ctx.save();
+  ctx.fillStyle = "rgba(11,18,32,0.58)";
+  ctx.fillRect(0, 0, rect.width, rect.height);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.font = "700 34px Arial";
+  ctx.fillText(game.transition.title, rect.width / 2, rect.height * 0.42);
+  ctx.font = "700 16px Arial";
+  ctx.fillStyle = "#dbe5f2";
+  ctx.fillText(game.transition.subtitle, rect.width / 2, rect.height * 0.5);
+  ctx.restore();
+}
+
+function drawCrosshair() {
+  if (!game.crosshair.visible || !game.running) return;
+  const { x, y, kick } = game.crosshair;
+  const gap = 8 + kick;
+  const length = 14 + kick * 0.4;
+
+  ctx.save();
+  ctx.strokeStyle = game.reloading ? "rgba(226,61,82,0.75)" : getSkin().primary;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - gap - length, y);
+  ctx.lineTo(x - gap, y);
+  ctx.moveTo(x + gap, y);
+  ctx.lineTo(x + gap + length, y);
+  ctx.moveTo(x, y - gap - length);
+  ctx.lineTo(x, y - gap);
+  ctx.moveTo(x, y + gap);
+  ctx.lineTo(x, y + gap + length);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(x, y, 5 + kick * 0.12, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function clickTarget(event) {
-  if (!game.running) return;
+  if (!game.running || game.transition) return;
 
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
+  game.crosshair.x = x;
+  game.crosshair.y = y;
+  game.crosshair.visible = true;
+
+  if (!spendShell()) return;
 
   const hit = [...game.birds]
     .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
@@ -1113,6 +1271,7 @@ function clickTarget(event) {
     hitBird(hit);
     sendPkState(true);
   } else {
+    fireBullet({ x, y });
     handleMiss();
   }
 }
@@ -1125,6 +1284,14 @@ function handleMiss() {
   playSound("miss");
   sendPkState();
   if (game.timeLeft <= 0) endGame();
+}
+
+function moveCrosshair(event) {
+  const rect = canvas.getBoundingClientRect();
+  game.crosshair.x = event.clientX - rect.left;
+  game.crosshair.y = event.clientY - rect.top;
+  game.crosshair.visible = true;
+  if (!game.running) draw();
 }
 
 function restoreSettings() {
@@ -1142,6 +1309,11 @@ function restoreSettings() {
 startButton.addEventListener("click", startGame);
 restartButton.addEventListener("click", startGame);
 canvas.addEventListener("click", clickTarget);
+canvas.addEventListener("mousemove", moveCrosshair);
+canvas.addEventListener("mouseleave", () => {
+  game.crosshair.visible = false;
+  draw();
+});
 window.addEventListener("resize", resizeCanvas);
 clearLeaderboardButton.addEventListener("click", () => {
   localStorage.removeItem(leaderboardStorageKey());

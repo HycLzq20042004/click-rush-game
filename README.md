@@ -16,6 +16,10 @@ https://hyclzq20042004.github.io/click-rush-game/
 - A hunter stands near the bottom of the stage.
 - Each flock is made of moving birds with the current flock's bird style.
 - Click a bird to fire a bullet from the hunter's shotgun.
+- The shotgun has 2 shells and briefly reloads when empty.
+- Move the mouse over the stage to aim with the crosshair.
+- Hit birds fall out of the sky instead of disappearing instantly.
+- Clearing a flock shows a short next-flock transition before the next wave arrives.
 - Clear every bird in the flock to move to the next bird type.
 - Missing a bird breaks the combo and loses points.
 - Higher combo streaks increase your score.
