@@ -12,8 +12,6 @@ const leaderboardList = document.querySelector("#leaderboardList");
 const leaderboardTitle = document.querySelector("#leaderboardTitle");
 const clearLeaderboardButton = document.querySelector("#clearLeaderboardButton");
 const playerNameInput = document.querySelector("#playerNameInput");
-const soundToggle = document.querySelector("#soundToggle");
-const soundButton = document.querySelector("#soundButton");
 const pkRoomInput = document.querySelector("#pkRoomInput");
 const connectPkButton = document.querySelector("#connectPkButton");
 const leavePkButton = document.querySelector("#leavePkButton");
@@ -40,17 +38,18 @@ const bossSkillText = document.querySelector("#bossSkillText");
 const bossHealthText = document.querySelector("#bossHealthText");
 const bossHealthFill = document.querySelector("#bossHealthFill");
 const bossDamageText = document.querySelector("#bossDamageText");
-const avatarButtons = [...document.querySelectorAll("[data-avatar]")];
-const skinButtons = [...document.querySelectorAll("[data-skin]")];
 const achievementList = document.querySelector("#achievementList");
 const achievementToast = document.querySelector("#achievementToast");
 const tutorialOverlay = document.querySelector("#tutorialOverlay");
 const tutorialCloseButton = document.querySelector("#tutorialCloseButton");
+const appearanceSummary = document.querySelector("#appearanceSummary");
+const openAppearanceButton = document.querySelector("#openAppearanceButton");
 const selectedWeaponName = document.querySelector("#selectedWeaponName");
 const coinBalance = document.querySelector("#coinBalance");
 const openShopButton = document.querySelector("#openShopButton");
 const openBagButton = document.querySelector("#openBagButton");
 const openAchievementsButton = document.querySelector("#openAchievementsButton");
+const openSettingsButton = document.querySelector("#openSettingsButton");
 const menuOverlay = document.querySelector("#menuOverlay");
 const menuEyebrow = document.querySelector("#menuEyebrow");
 const menuTitle = document.querySelector("#menuTitle");
@@ -76,11 +75,16 @@ const pk = {
   lastSentAt: 0,
 };
 
+const genderOptions = {
+  male: { label: "Male", name: "Male", hair: "#263241", shoulder: 36 },
+  female: { label: "Female", name: "Female", hair: "#5a3825", shoulder: 32 },
+};
+
 const avatarOptions = {
-  classic: { label: "Classic", stock: "#8b5a2b", barrel: "#d7dee8", name: "Classic" },
-  ranger: { label: "Ranger", stock: "#365243", barrel: "#cbd5e1", name: "Ranger" },
-  gold: { label: "Gold", stock: "#f2b84b", barrel: "#fee9a6", name: "Gold" },
-  night: { label: "Night", stock: "#172033", barrel: "#94a3b8", name: "Night" },
+  classic: { label: "Classic", stock: "#8b5a2b", shirt: "#365243", accent: "#d7dee8", name: "Classic" },
+  ranger: { label: "Ranger", stock: "#365243", shirt: "#2f5f4e", accent: "#cbd5e1", name: "Ranger" },
+  gold: { label: "Gold", stock: "#f2b84b", shirt: "#b7791f", accent: "#fee9a6", name: "Gold" },
+  night: { label: "Night", stock: "#172033", shirt: "#263241", accent: "#94a3b8", name: "Night" },
 };
 
 const skinOptions = {
@@ -112,12 +116,13 @@ const weaponCatalog = [
   { id: "dmg-2", name: "Power 2", magazine: 3, damage: 2, price: 32 },
   { id: "dmg-3", name: "Power 3", magazine: 3, damage: 3, price: 46 },
   { id: "dmg-4", name: "Power 4", magazine: 3, damage: 4, price: 60 },
+  { id: "legend-10", name: "Legend 10", magazine: 10, damage: 10, price: 90 },
 ];
 
 const difficulties = {
   easy: {
     label: "Easy",
-    duration: 50,
+    duration: 80,
     radiusMin: 24,
     radiusRange: 24,
     missPenalty: 1,
@@ -129,7 +134,7 @@ const difficulties = {
   },
   normal: {
     label: "Normal",
-    duration: 45,
+    duration: 75,
     radiusMin: 18,
     radiusRange: 30,
     missPenalty: 2,
@@ -141,7 +146,7 @@ const difficulties = {
   },
   hard: {
     label: "Hard",
-    duration: 40,
+    duration: 70,
     radiusMin: 14,
     radiusRange: 24,
     missPenalty: 4,
@@ -203,8 +208,12 @@ const game = {
   reloadEndsAt: 0,
   decoy: null,
   powerUp: null,
+  gender: "male",
   avatar: "classic",
   skin: "coral",
+  musicEnabled: true,
+  hitSoundEnabled: true,
+  brightness: 1,
   difficulty: "normal",
   playerName: "Player",
   combo: 0,
@@ -220,6 +229,8 @@ const game = {
   timerId: null,
   animationId: null,
   audioContext: null,
+  musicTimer: null,
+  musicStep: 0,
   doubleDamageUntil: 0,
   shieldHits: 0,
 };
@@ -229,6 +240,10 @@ const leaderboardKey = "click-rush-leaderboard";
 const playerNameKey = "click-rush-player-name";
 const difficultyKey = "click-rush-difficulty";
 const soundKey = "click-rush-sound-enabled";
+const musicKey = "click-rush-music-enabled";
+const hitSoundKey = "click-rush-hit-sound-enabled";
+const brightnessKey = "click-rush-brightness";
+const genderKey = "click-rush-gender";
 const avatarKey = "click-rush-avatar";
 const skinKey = "click-rush-skin";
 const achievementKey = "bird-rush-achievements";
@@ -243,6 +258,10 @@ function getDifficulty() {
 
 function getSkin() {
   return skinOptions[game.skin] || skinOptions.coral;
+}
+
+function getGender() {
+  return genderOptions[game.gender] || genderOptions.male;
 }
 
 function getAvatar() {
@@ -506,6 +525,7 @@ function updateLoadoutDisplay() {
   selectedWeaponName.textContent = `${weapon.name} | ${weapon.magazine} shells | ${weapon.damage} dmg`;
   coinBalance.textContent = `${getCoins()} coins`;
   menuCoinBalance.textContent = `${getCoins()} coins`;
+  appearanceSummary.textContent = `${getGender().name} | ${getAvatar().name} | ${getSkin().name}`;
 }
 
 function weaponCard(weapon, mode) {
@@ -555,11 +575,82 @@ function renderAchievementMenu() {
   menuOverlay.dataset.menu = "achievements";
 }
 
+function optionButtons(options, current, dataName, className = "choice-button") {
+  return Object.entries(options).map(([id, option]) => `
+    <button class="${className} ${id === current ? "active" : ""}" type="button" data-${dataName}="${id}">
+      ${option.label}
+    </button>
+  `).join("");
+}
+
+function skinButtonsMarkup() {
+  return Object.entries(skinOptions).map(([id, skin]) => `
+    <button class="skin-button ${id === game.skin ? "active" : ""}" type="button" data-skin="${id}" aria-label="${skin.name}"></button>
+  `).join("");
+}
+
+function renderAppearanceMenu() {
+  menuEyebrow.textContent = "Style";
+  menuTitle.textContent = "Appearance";
+  menuContent.innerHTML = `
+    <div class="settings-list">
+      <div class="setting-group">
+        <span class="label">Gender</span>
+        <div class="choice-grid two">${optionButtons(genderOptions, game.gender, "gender")}</div>
+      </div>
+      <div class="setting-group">
+        <span class="label">Character Color</span>
+        <div class="choice-grid">${optionButtons(avatarOptions, game.avatar, "avatar")}</div>
+      </div>
+      <div class="setting-group">
+        <span class="label">Weapon Color</span>
+        <div class="skin-picker menu-skin-picker">${skinButtonsMarkup()}</div>
+      </div>
+    </div>
+  `;
+  updateLoadoutDisplay();
+  menuOverlay.dataset.menu = "appearance";
+}
+
+function renderSettingsMenu() {
+  menuEyebrow.textContent = "Options";
+  menuTitle.textContent = "Settings";
+  menuContent.innerHTML = `
+    <div class="settings-list">
+      <label class="setting-row">
+        <span>
+          <strong>Game Music</strong>
+          <small>Soft background music during a run.</small>
+        </span>
+        <input type="checkbox" data-setting="music" ${game.musicEnabled ? "checked" : ""}>
+      </label>
+      <label class="setting-row">
+        <span>
+          <strong>Hit Sounds</strong>
+          <small>Shots, hits, misses, and flock clear sounds.</small>
+        </span>
+        <input type="checkbox" data-setting="hitSound" ${game.hitSoundEnabled ? "checked" : ""}>
+      </label>
+      <label class="setting-row range-row">
+        <span>
+          <strong>Brightness</strong>
+          <small data-brightness-value>${Math.round(game.brightness * 100)}%</small>
+        </span>
+        <input type="range" min="80" max="130" value="${Math.round(game.brightness * 100)}" data-brightness>
+      </label>
+    </div>
+  `;
+  updateLoadoutDisplay();
+  menuOverlay.dataset.menu = "settings";
+}
+
 function renderCurrentMenu() {
   if (menuOverlay.classList.contains("hidden")) return;
   if (menuOverlay.dataset.menu === "shop") renderShop();
   if (menuOverlay.dataset.menu === "bag") renderBag();
   if (menuOverlay.dataset.menu === "achievements") renderAchievementMenu();
+  if (menuOverlay.dataset.menu === "appearance") renderAppearanceMenu();
+  if (menuOverlay.dataset.menu === "settings") renderSettingsMenu();
 }
 
 function openMenu(renderFn) {
@@ -602,6 +693,7 @@ function localPkState() {
     timeLeft: game.timeLeft,
     clearTime: game.clearTime,
     ready: pk.ready,
+    gender: getGender().name,
     avatar: getAvatar().name,
     skin: getSkin().name,
     phase: game.running ? "playing" : pk.ready ? "ready" : game.startedAt ? "ended" : "ready",
@@ -1158,19 +1250,22 @@ function setDifficulty(difficulty) {
   }
 }
 
-function setSoundEnabled(enabled) {
-  soundToggle.checked = enabled;
-  soundButton.textContent = enabled ? "Sound On" : "Sound Off";
-  localStorage.setItem(soundKey, enabled ? "true" : "false");
+function setGender(gender) {
+  if (!genderOptions[gender]) return;
+  game.gender = gender;
+  localStorage.setItem(genderKey, gender);
+  updateLoadoutDisplay();
+  renderCurrentMenu();
+  draw();
+  sendPkState(true);
 }
 
 function setAvatar(avatar) {
   if (!avatarOptions[avatar]) return;
   game.avatar = avatar;
   localStorage.setItem(avatarKey, avatar);
-  avatarButtons.forEach((button) => {
-    button.classList.toggle("active", button.dataset.avatar === avatar);
-  });
+  updateLoadoutDisplay();
+  renderCurrentMenu();
   draw();
   sendPkState(true);
 }
@@ -1179,19 +1274,49 @@ function setSkin(skin) {
   if (!skinOptions[skin]) return;
   game.skin = skin;
   localStorage.setItem(skinKey, skin);
-  skinButtons.forEach((button) => {
-    button.classList.toggle("active", button.dataset.skin === skin);
-  });
+  updateLoadoutDisplay();
+  renderCurrentMenu();
   draw();
   sendPkState(true);
 }
 
-function playSound(type) {
-  if (!soundToggle.checked) return;
+function setMusicEnabled(enabled) {
+  game.musicEnabled = enabled;
+  localStorage.setItem(musicKey, enabled ? "true" : "false");
+  if (enabled && game.running) startMusic();
+  if (!enabled) stopMusic();
+  renderCurrentMenu();
+}
 
+function setHitSoundEnabled(enabled) {
+  game.hitSoundEnabled = enabled;
+  localStorage.setItem(hitSoundKey, enabled ? "true" : "false");
+  localStorage.setItem(soundKey, enabled ? "true" : "false");
+  renderCurrentMenu();
+}
+
+function setBrightness(value) {
+  const brightness = Math.min(1.3, Math.max(0.8, Number(value) || 1));
+  game.brightness = brightness;
+  document.documentElement.style.setProperty("--game-brightness", String(brightness));
+  localStorage.setItem(brightnessKey, String(brightness));
+  const brightnessValue = menuContent.querySelector("[data-brightness-value]");
+  if (brightnessValue) brightnessValue.textContent = `${Math.round(brightness * 100)}%`;
+}
+
+function ensureAudioContext() {
   const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContext) return;
+  if (!AudioContext) return null;
   if (!game.audioContext) game.audioContext = new AudioContext();
+  if (game.audioContext.state === "suspended") game.audioContext.resume();
+  return game.audioContext;
+}
+
+function playSound(type) {
+  if (!game.hitSoundEnabled) return;
+
+  const audioContext = ensureAudioContext();
+  if (!audioContext) return;
 
   const settings = {
     hit: { frequency: 520, duration: 0.05, gain: 0.045 },
@@ -1200,17 +1325,49 @@ function playSound(type) {
     start: { frequency: 420, duration: 0.1, gain: 0.04 },
     shot: { frequency: 96, duration: 0.055, gain: 0.05 },
   }[type];
+  if (!settings) return;
 
-  const oscillator = game.audioContext.createOscillator();
-  const gainNode = game.audioContext.createGain();
+  const oscillator = audioContext.createOscillator();
+  const gainNode = audioContext.createGain();
   oscillator.type = "triangle";
   oscillator.frequency.value = settings.frequency;
-  gainNode.gain.setValueAtTime(settings.gain, game.audioContext.currentTime);
-  gainNode.gain.exponentialRampToValueAtTime(0.001, game.audioContext.currentTime + settings.duration);
+  gainNode.gain.setValueAtTime(settings.gain, audioContext.currentTime);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + settings.duration);
   oscillator.connect(gainNode);
-  gainNode.connect(game.audioContext.destination);
+  gainNode.connect(audioContext.destination);
   oscillator.start();
-  oscillator.stop(game.audioContext.currentTime + settings.duration);
+  oscillator.stop(audioContext.currentTime + settings.duration);
+}
+
+function playMusicNote() {
+  if (!game.musicEnabled || !game.running) return;
+  const audioContext = ensureAudioContext();
+  if (!audioContext) return;
+  const notes = [220, 277, 330, 370, 330, 277];
+  const frequency = notes[game.musicStep % notes.length];
+  game.musicStep += 1;
+
+  const oscillator = audioContext.createOscillator();
+  const gainNode = audioContext.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.value = frequency;
+  gainNode.gain.setValueAtTime(0.018, audioContext.currentTime);
+  gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.55);
+  oscillator.connect(gainNode);
+  gainNode.connect(audioContext.destination);
+  oscillator.start();
+  oscillator.stop(audioContext.currentTime + 0.58);
+}
+
+function startMusic() {
+  if (game.musicTimer || !game.musicEnabled) return;
+  playMusicNote();
+  game.musicTimer = setInterval(playMusicNote, 900);
+}
+
+function stopMusic() {
+  clearInterval(game.musicTimer);
+  game.musicTimer = null;
 }
 
 function resizeCanvas() {
@@ -1258,6 +1415,7 @@ function startGame(options = {}) {
     pkStatus.textContent = "PK match started.";
   }
   sendPkState(true);
+  startMusic();
 
   game.timerId = setInterval(() => {
     game.timeLeft -= 1;
@@ -1293,6 +1451,7 @@ function endGame(reason = "timeout") {
   game.running = false;
   clearInterval(game.timerId);
   cancelAnimationFrame(game.animationId);
+  stopMusic();
 
   if (reason === "cleared") {
     game.clearTime = Number(((Date.now() - game.startedAt) / 1000).toFixed(1));
@@ -1530,24 +1689,30 @@ function drawHitBursts() {
 function drawHunter() {
   const hunter = hunterPosition();
   const skin = getSkin();
-  const shotgun = getAvatar();
+  const character = getAvatar();
+  const gender = getGender();
 
   ctx.save();
   ctx.translate(hunter.x, hunter.y);
+
+  ctx.fillStyle = gender.hair;
+  ctx.beginPath();
+  ctx.arc(0, -58, 19, Math.PI, Math.PI * 2);
+  ctx.fill();
 
   ctx.fillStyle = "#f4c7a1";
   ctx.beginPath();
   ctx.arc(0, -54, 16, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = shotgun.stock;
-  ctx.fillRect(-18, -38, 36, 42);
+  ctx.fillStyle = character.shirt;
+  ctx.fillRect(-gender.shoulder / 2, -38, gender.shoulder, 42);
 
-  ctx.fillStyle = "#263241";
+  ctx.fillStyle = character.stock;
   ctx.fillRect(-22, -70, 44, 10);
   ctx.fillRect(-10, -82, 20, 14);
 
-  ctx.strokeStyle = shotgun.barrel;
+  ctx.strokeStyle = character.accent;
   ctx.lineWidth = 8;
   ctx.lineCap = "round";
   ctx.beginPath();
@@ -1692,10 +1857,17 @@ function restoreSettings() {
   playerNameInput.value = localStorage.getItem(playerNameKey) || "";
   const savedDifficulty = localStorage.getItem(difficultyKey) || "normal";
   const savedSound = localStorage.getItem(soundKey);
+  const savedMusic = localStorage.getItem(musicKey);
+  const savedHitSound = localStorage.getItem(hitSoundKey);
+  const savedBrightness = localStorage.getItem(brightnessKey);
+  const savedGender = localStorage.getItem(genderKey) || "male";
   const savedAvatar = localStorage.getItem(avatarKey) || "classic";
   const savedSkin = localStorage.getItem(skinKey) || "coral";
   const savedWeapon = localStorage.getItem(equippedWeaponKey) || "starter-2";
-  setSoundEnabled(savedSound !== "false");
+  setMusicEnabled(savedMusic !== "false");
+  setHitSoundEnabled(savedHitSound === null ? savedSound !== "false" : savedHitSound !== "false");
+  setBrightness(savedBrightness || 1);
+  setGender(genderOptions[savedGender] ? savedGender : "male");
   setAvatar(avatarOptions[savedAvatar] ? savedAvatar : "classic");
   setSkin(savedSkin);
   equipWeapon(ownsWeapon(savedWeapon) ? savedWeapon : "starter-2");
@@ -1716,8 +1888,6 @@ clearLeaderboardButton.addEventListener("click", () => {
   localStorage.removeItem(bestStorageKey());
   renderLeaderboard();
 });
-soundToggle.addEventListener("change", () => setSoundEnabled(soundToggle.checked));
-soundButton.addEventListener("click", () => setSoundEnabled(!soundToggle.checked));
 difficultyButtons.forEach((button) => {
   button.addEventListener("click", () => setDifficulty(button.dataset.difficulty));
 });
@@ -1730,15 +1900,11 @@ pkRoomInput.addEventListener("keydown", (event) => {
 pkRoomInput.addEventListener("input", () => {
   pkRoomInput.value = pkRoomInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
 });
-avatarButtons.forEach((button) => {
-  button.addEventListener("click", () => setAvatar(button.dataset.avatar));
-});
-skinButtons.forEach((button) => {
-  button.addEventListener("click", () => setSkin(button.dataset.skin));
-});
+openAppearanceButton.addEventListener("click", () => openMenu(renderAppearanceMenu));
 openShopButton.addEventListener("click", () => openMenu(renderShop));
 openBagButton.addEventListener("click", () => openMenu(renderBag));
 openAchievementsButton.addEventListener("click", () => openMenu(renderAchievementMenu));
+openSettingsButton.addEventListener("click", () => openMenu(renderSettingsMenu));
 menuCloseButton.addEventListener("click", closeMenu);
 menuOverlay.addEventListener("click", (event) => {
   if (event.target === menuOverlay) closeMenu();
@@ -1746,8 +1912,21 @@ menuOverlay.addEventListener("click", (event) => {
 menuContent.addEventListener("click", (event) => {
   const buyButton = event.target.closest("[data-buy]");
   const equipButton = event.target.closest("[data-equip]");
+  const genderButton = event.target.closest("[data-gender]");
+  const avatarButton = event.target.closest("[data-avatar]");
+  const skinButton = event.target.closest("[data-skin]");
   if (buyButton) buyWeapon(buyButton.dataset.buy);
   if (equipButton) equipWeapon(equipButton.dataset.equip);
+  if (genderButton) setGender(genderButton.dataset.gender);
+  if (avatarButton) setAvatar(avatarButton.dataset.avatar);
+  if (skinButton) setSkin(skinButton.dataset.skin);
+});
+menuContent.addEventListener("change", (event) => {
+  if (event.target.matches("[data-setting='music']")) setMusicEnabled(event.target.checked);
+  if (event.target.matches("[data-setting='hitSound']")) setHitSoundEnabled(event.target.checked);
+});
+menuContent.addEventListener("input", (event) => {
+  if (event.target.matches("[data-brightness]")) setBrightness(Number(event.target.value) / 100);
 });
 tutorialCloseButton.addEventListener("click", closeTutorial);
 tutorialOverlay.addEventListener("click", (event) => {

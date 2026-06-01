@@ -12,7 +12,8 @@ https://hyclzq20042004.github.io/click-rush-game/
 
 - Enter a player name before starting.
 - Pick Easy, Normal, or Hard. Each difficulty has its own leaderboard.
-- Choose a shotgun skin and gun color before the round starts.
+- Open Appearance to choose hunter gender, character color, and weapon color.
+- Open Settings to adjust game music, hit sounds, and stage brightness.
 - Earn coins after each run.
 - Use the shop to buy weapons with larger magazines or higher damage.
 - Use the bag to equip a weapon before starting.
@@ -20,7 +21,7 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Each flock is made of moving birds with the current flock's bird style.
 - Later flocks have tougher birds that need 2 or 3 damage to knock down.
 - Click a bird to fire a bullet from the hunter's shotgun.
-- The shotgun has 2 shells and briefly reloads when empty.
+- The equipped weapon controls magazine size and damage, then briefly reloads when empty.
 - Move the mouse over the stage to aim with the crosshair.
 - Hit birds fall out of the sky instead of disappearing instantly.
 - Hits also create feathers, muzzle flash, and a small screen shake.
@@ -32,7 +33,7 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Achievements track milestones like first hit, 10 combo, clean flock, and difficulty clears.
 - Clearing every flock ends the run early and records the clear time.
 - Completed runs rank by clear time. Unfinished runs show final score.
-- Sound can be turned on or off.
+- The shop includes small-price weapons up to 10 shells and 10 damage.
 
 ## Online PK
 
@@ -48,6 +49,8 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Flock size: edit `baseFlock` in `bossRosters`.
 - Bird movement: edit `skill` and `skillText` in `bossRosters`.
 - Difficulty behavior: edit `difficulties` in `script.js`.
-- Gun colors: edit `skinOptions` in `script.js`.
-- Shotgun skins: edit `avatarOptions` in `script.js`.
+- Weapon colors: edit `skinOptions` in `script.js`.
+- Character colors: edit `avatarOptions` in `script.js`.
+- Gender options: edit `genderOptions` in `script.js`.
+- Settings defaults: edit `musicEnabled`, `hitSoundEnabled`, and `brightness` in `script.js`.
 - Page text: edit `index.html`.
