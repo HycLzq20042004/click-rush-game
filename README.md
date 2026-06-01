@@ -1,4 +1,4 @@
-# Click Rush
+# Bird Rush
 
 A small browser game that runs directly from `index.html` or GitHub Pages.
 
@@ -12,14 +12,14 @@ https://hyclzq20042004.github.io/click-rush-game/
 
 - Enter a player name before starting.
 - Pick Easy, Normal, or Hard. Each difficulty has its own leaderboard.
-- Click the glowing target to score points and damage the current boss.
-- Missing the target loses points and breaks the combo.
-- Bosses show hit feedback, damage numbers, and health.
-- Bosses have simple skills, such as drifting targets, fake targets, armor, time pressure, and low-HP enrage.
-- Combo streaks increase score and damage.
-- Power-ups can appear during a run: double damage, extra time, shield, and burst damage.
-- Player avatar and hit color can be changed before starting.
-- Clearing every boss ends the run early and records the clear time.
+- Choose a shotgun skin and gun color before the round starts.
+- A hunter stands near the bottom of the stage.
+- Each flock is made of moving birds with the current flock's bird style.
+- Click a bird to fire a bullet from the hunter's shotgun.
+- Clear every bird in the flock to move to the next bird type.
+- Missing a bird breaks the combo and loses points.
+- Higher combo streaks increase your score.
+- Clearing every flock ends the run early and records the clear time.
 - Completed runs rank by clear time. Unfinished runs show final score.
 - Sound can be turned on or off.
 
@@ -28,15 +28,15 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Type the same room code on two devices or browser windows.
 - Press `Connect` on both sides.
 - Press `Ready` on both sides to start a shared countdown.
-- Start a run and both players will see the opponent's name, score, boss progress, and result.
+- Both players can see the opponent's name, score, flock progress, and result.
 - If the room code is left empty, the game creates one for you to share.
 
 ## Simple Tuning Points
 
 - Game time: edit `duration` in `script.js`.
-- Boss HP: edit `bossRosters` in `script.js`.
-- Boss skills: edit the `skill` and `skillText` fields in `bossRosters`.
-- Power-up behavior: edit `powerUpTypes` and `activatePowerUp` in `script.js`.
+- Flock size: edit `baseFlock` in `bossRosters`.
+- Bird movement: edit `skill` and `skillText` in `bossRosters`.
 - Difficulty behavior: edit `difficulties` in `script.js`.
-- Colors: edit CSS variables in `style.css`.
+- Gun colors: edit `skinOptions` in `script.js`.
+- Shotgun skins: edit `avatarOptions` in `script.js`.
 - Page text: edit `index.html`.

@@ -62,10 +62,10 @@ const pk = {
 };
 
 const avatarOptions = {
-  spark: { label: "S", mark: "+", name: "Spark" },
-  bolt: { label: "B", mark: ">", name: "Bolt" },
-  leaf: { label: "L", mark: "*", name: "Leaf" },
-  star: { label: "A", mark: "A", name: "Star" },
+  classic: { label: "Classic", stock: "#8b5a2b", barrel: "#d7dee8", name: "Classic" },
+  ranger: { label: "Ranger", stock: "#365243", barrel: "#cbd5e1", name: "Ranger" },
+  gold: { label: "Gold", stock: "#f2b84b", barrel: "#fee9a6", name: "Gold" },
+  night: { label: "Night", stock: "#172033", barrel: "#94a3b8", name: "Night" },
 };
 
 const skinOptions = {
@@ -75,13 +75,6 @@ const skinOptions = {
   violet: { primary: "#7c5cff", secondary: "#0f9f9a", name: "Violet" },
 };
 
-const powerUpTypes = [
-  { type: "double", label: "2x DMG", color: "#7c5cff" },
-  { type: "time", label: "+5s", color: "#0f9f9a" },
-  { type: "shield", label: "Shield", color: "#f2b84b" },
-  { type: "burst", label: "Burst", color: "#e23d52" },
-];
-
 const difficulties = {
   easy: {
     label: "Easy",
@@ -89,6 +82,8 @@ const difficulties = {
     radiusMin: 24,
     radiusRange: 24,
     missPenalty: 1,
+    flockBonus: 1,
+    speedMultiplier: 0.82,
     hpMultiplier: 0.75,
     damageMultiplier: 2.15,
     scoreMultiplier: 0.9,
@@ -99,6 +94,8 @@ const difficulties = {
     radiusMin: 18,
     radiusRange: 30,
     missPenalty: 2,
+    flockBonus: 2,
+    speedMultiplier: 1,
     hpMultiplier: 1,
     damageMultiplier: 1.8,
     scoreMultiplier: 1,
@@ -109,6 +106,8 @@ const difficulties = {
     radiusMin: 14,
     radiusRange: 24,
     missPenalty: 4,
+    flockBonus: 3,
+    speedMultiplier: 1.18,
     hpMultiplier: 1.25,
     damageMultiplier: 1.55,
     scoreMultiplier: 1.25,
@@ -117,27 +116,27 @@ const difficulties = {
 
 const bossRosters = {
   easy: [
-    { name: "Swift Rabbit", icon: "\u{1F430}", baseHp: 240, className: "rabbit", skill: "drift", skillText: "Target drifts while you aim" },
-    { name: "Scarlet Fox", icon: "\u{1F98A}", baseHp: 300, className: "fox", skill: "decoy", skillText: "Fake target can appear" },
-    { name: "Moss Bear", icon: "\u{1F43B}", baseHp: 420, className: "bear", skill: "armor", skillText: "Takes reduced damage" },
-    { name: "Moon Panda", icon: "\u{1F43C}", baseHp: 520, className: "panda", skill: "calm", skillText: "Power-ups spawn a little less" },
-    { name: "Thunder Tiger", icon: "\u{1F42F}", baseHp: 650, className: "tiger", skill: "pressure", skillText: "Misses also cost time" },
+    { name: "Garden Sparrow", icon: "\u{1F426}", baseFlock: 5, className: "sparrow", skill: "steady", skillText: "Pattern: steady flight" },
+    { name: "Blue Jay", icon: "\u{1F426}", baseFlock: 6, className: "jay", skill: "zigzag", skillText: "Pattern: small zigzags" },
+    { name: "Red Cardinal", icon: "\u{1F426}", baseFlock: 7, className: "cardinal", skill: "dash", skillText: "Pattern: short speed bursts" },
+    { name: "Night Owl", icon: "\u{1F989}", baseFlock: 7, className: "owl", skill: "swoop", skillText: "Pattern: slow swoops" },
+    { name: "Sky Falcon", icon: "\u{1F985}", baseFlock: 8, className: "falcon", skill: "fast", skillText: "Pattern: fast crossing" },
   ],
   normal: [
-    { name: "Scarlet Fox", icon: "\u{1F98A}", baseHp: 360, className: "fox", skill: "decoy", skillText: "Fake target can appear" },
-    { name: "Moss Bear", icon: "\u{1F43B}", baseHp: 560, className: "bear", skill: "armor", skillText: "Takes reduced damage" },
-    { name: "Moon Panda", icon: "\u{1F43C}", baseHp: 720, className: "panda", skill: "calm", skillText: "Power-ups spawn a little less" },
-    { name: "Thunder Tiger", icon: "\u{1F42F}", baseHp: 900, className: "tiger", skill: "pressure", skillText: "Misses also cost time" },
-    { name: "Jungle Monkey", icon: "\u{1F435}", baseHp: 1060, className: "monkey", skill: "jump", skillText: "Target jumps after combo hits" },
-    { name: "Crown Lion", icon: "\u{1F981}", baseHp: 1250, className: "lion", skill: "enrage", skillText: "Low HP makes targets smaller" },
+    { name: "Garden Sparrow", icon: "\u{1F426}", baseFlock: 6, className: "sparrow", skill: "steady", skillText: "Pattern: steady flight" },
+    { name: "Blue Jay", icon: "\u{1F426}", baseFlock: 7, className: "jay", skill: "zigzag", skillText: "Pattern: small zigzags" },
+    { name: "Red Cardinal", icon: "\u{1F426}", baseFlock: 8, className: "cardinal", skill: "dash", skillText: "Pattern: short speed bursts" },
+    { name: "Night Owl", icon: "\u{1F989}", baseFlock: 8, className: "owl", skill: "swoop", skillText: "Pattern: slow swoops" },
+    { name: "Sky Falcon", icon: "\u{1F985}", baseFlock: 9, className: "falcon", skill: "fast", skillText: "Pattern: fast crossing" },
+    { name: "Storm Eagle", icon: "\u{1F985}", baseFlock: 10, className: "eagle", skill: "storm", skillText: "Pattern: layered flight paths" },
   ],
   hard: [
-    { name: "Scarlet Fox", icon: "\u{1F98A}", baseHp: 450, className: "fox", skill: "decoy", skillText: "Fake target can appear" },
-    { name: "Moss Bear", icon: "\u{1F43B}", baseHp: 700, className: "bear", skill: "armor", skillText: "Takes reduced damage" },
-    { name: "Thunder Tiger", icon: "\u{1F42F}", baseHp: 980, className: "tiger", skill: "pressure", skillText: "Misses also cost time" },
-    { name: "Jungle Monkey", icon: "\u{1F435}", baseHp: 1180, className: "monkey", skill: "jump", skillText: "Target jumps after combo hits" },
-    { name: "Crown Lion", icon: "\u{1F981}", baseHp: 1420, className: "lion", skill: "enrage", skillText: "Low HP makes targets smaller" },
-    { name: "Moon Panda", icon: "\u{1F43C}", baseHp: 1680, className: "panda", skill: "calm", skillText: "Power-ups spawn a little less" },
+    { name: "Blue Jay", icon: "\u{1F426}", baseFlock: 8, className: "jay", skill: "zigzag", skillText: "Pattern: small zigzags" },
+    { name: "Red Cardinal", icon: "\u{1F426}", baseFlock: 9, className: "cardinal", skill: "dash", skillText: "Pattern: short speed bursts" },
+    { name: "Night Owl", icon: "\u{1F989}", baseFlock: 9, className: "owl", skill: "swoop", skillText: "Pattern: slow swoops" },
+    { name: "Sky Falcon", icon: "\u{1F985}", baseFlock: 10, className: "falcon", skill: "fast", skillText: "Pattern: fast crossing" },
+    { name: "Storm Eagle", icon: "\u{1F985}", baseFlock: 11, className: "eagle", skill: "storm", skillText: "Pattern: layered flight paths" },
+    { name: "Crimson Kite", icon: "\u{1F985}", baseFlock: 12, className: "kite", skill: "dive", skillText: "Pattern: diving attacks" },
   ],
 };
 
@@ -146,9 +145,13 @@ const game = {
   score: 0,
   timeLeft: difficulties.normal.duration,
   target: null,
+  birds: [],
+  bullets: [],
+  hitBursts: [],
+  flockTotal: 0,
   decoy: null,
   powerUp: null,
-  avatar: "spark",
+  avatar: "classic",
   skin: "coral",
   difficulty: "normal",
   playerName: "Player",
@@ -183,7 +186,7 @@ function getSkin() {
 }
 
 function getAvatar() {
-  return avatarOptions[game.avatar] || avatarOptions.spark;
+  return avatarOptions[game.avatar] || avatarOptions.classic;
 }
 
 function getBosses() {
@@ -201,7 +204,7 @@ function leaderboardStorageKey() {
 function bossMaxHp(index = game.bossIndex) {
   const bosses = getBosses();
   const boss = bosses[Math.min(index, bosses.length - 1)];
-  return Math.round(boss.baseHp * getDifficulty().hpMultiplier);
+  return boss.baseFlock + getDifficulty().flockBonus + index;
 }
 
 function updateHud() {
@@ -212,11 +215,8 @@ function updateHud() {
 }
 
 function getPowerStatus() {
-  const active = [];
-  if (Date.now() < game.doubleDamageUntil) active.push("2x");
-  if (game.shieldHits > 0) active.push("Shield");
-  if (game.powerUp) active.push(game.powerUp.label);
-  return active.join(" ") || "Ready";
+  if (!game.running) return "Ready";
+  return `${game.birds.length}/${game.flockTotal}`;
 }
 
 function comboScoreMultiplier() {
@@ -522,37 +522,42 @@ function currentBoss() {
 function renderBoss() {
   const bosses = getBosses();
   const boss = currentBoss();
-  const hp = Math.max(0, game.bossHp);
-  const maxHp = bossMaxHp();
-  const hpPercent = boss ? (hp / maxHp) * 100 : 0;
+  const remaining = game.birds.length;
+  const total = Math.max(1, game.flockTotal || bossMaxHp());
+  const progressPercent = game.bossIndex >= bosses.length ? 100 : ((total - remaining) / total) * 100;
 
   bossIcon.className = `boss-icon ${game.bossIndex >= bosses.length ? "cleared" : boss.className}`;
   bossIcon.textContent = game.bossIndex >= bosses.length ? "KO" : boss.icon;
   bossStage.textContent = game.bossIndex >= bosses.length
     ? "All clear"
-    : `Boss ${game.bossIndex + 1} / ${bosses.length}`;
-  bossName.textContent = game.bossIndex >= bosses.length ? "Boss Rush Cleared" : boss.name;
-  bossSkillText.textContent = game.bossIndex >= bosses.length ? "Skill: cleared" : `Skill: ${boss.skillText}`;
+    : `Flock ${game.bossIndex + 1} / ${bosses.length}`;
+  bossName.textContent = game.bossIndex >= bosses.length ? "Bird Rush Cleared" : boss.name;
+  bossSkillText.textContent = game.bossIndex >= bosses.length ? "Pattern: cleared" : boss.skillText;
   bossHealthText.textContent = game.bossIndex >= bosses.length
-    ? `${game.bossesDefeated} defeated`
-    : `${hp} / ${maxHp} HP`;
-  bossHealthFill.style.width = `${Math.max(0, Math.min(100, hpPercent))}%`;
+    ? `${game.bossesDefeated} flocks cleared`
+    : `${total - remaining} / ${total} birds`;
+  bossHealthFill.style.width = `${Math.max(0, Math.min(100, progressPercent))}%`;
 }
 
 function resetBosses() {
   game.bossIndex = 0;
   game.bossesDefeated = 0;
-  game.bossHp = bossMaxHp(0);
+  game.bossHp = 0;
+  game.flockTotal = 0;
+  game.birds = [];
+  game.bullets = [];
+  game.hitBursts = [];
   game.decoy = null;
   game.powerUp = null;
   game.doubleDamageUntil = 0;
   game.shieldHits = 0;
   bossDamageText.textContent = "";
+  spawnFlock();
   renderBoss();
 }
 
 function showBossDamage(damage) {
-  bossDamageText.textContent = `-${damage} HP`;
+  bossDamageText.textContent = damage;
   bossDamageText.classList.remove("pop");
   bossIcon.classList.add("hit");
   bossHealthFill.classList.add("hit");
@@ -564,40 +569,167 @@ function showBossDamage(damage) {
   }, 160);
 }
 
-function damageBoss(points) {
-  const bosses = getBosses();
-  if (game.bossIndex >= bosses.length) return false;
-
+function spawnFlock() {
   const boss = currentBoss();
-  const powerBoost = Date.now() < game.doubleDamageUntil ? 2 : 1;
-  const armorPenalty = boss.skill === "armor" ? 0.82 : 1;
-  const damage = Math.max(
-    12,
-    Math.round(points * getDifficulty().damageMultiplier * comboDamageMultiplier() * powerBoost * armorPenalty)
-  );
-  game.bossHp = Math.max(0, game.bossHp - damage);
-  showBossDamage(damage);
-  playSound("hit");
+  const total = bossMaxHp();
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(320, rect.width || 720);
+  const height = Math.max(220, rect.height || 480);
+  const difficulty = getDifficulty();
 
-  if (game.bossHp === 0) {
-    game.bossesDefeated += 1;
-    game.score += 75 + game.bossIndex * 50;
-    updateHud();
-    game.bossIndex += 1;
-    playSound("boss");
+  game.flockTotal = total;
+  game.birds = Array.from({ length: total }, (_, index) => {
+    const radius = Math.max(16, Math.round(difficulty.radiusMin + Math.random() * difficulty.radiusRange * 0.35));
+    const direction = Math.random() > 0.5 ? 1 : -1;
+    const speedBase = (0.75 + Math.random() * 0.75 + game.bossIndex * 0.08) * difficulty.speedMultiplier;
+    const skillBoost = boss.skill === "fast" ? 0.7 : boss.skill === "storm" ? 0.35 : boss.skill === "dive" ? 0.45 : 0;
+    return {
+      id: `${game.bossIndex}-${index}-${Date.now()}`,
+      x: direction > 0 ? -radius - Math.random() * width : width + radius + Math.random() * width,
+      y: 44 + Math.random() * (height * 0.58),
+      startY: 44 + Math.random() * (height * 0.58),
+      radius,
+      direction,
+      speed: speedBase + skillBoost,
+      phase: Math.random() * Math.PI * 2,
+      flap: Math.random() * Math.PI * 2,
+      color: birdColor(boss.className),
+      hit: false,
+    };
+  });
+  updateHud();
+}
 
-    if (game.bossIndex < bosses.length) {
-      game.bossHp = bossMaxHp(game.bossIndex);
-      game.decoy = null;
-    } else {
-      renderBoss();
-      endGame("cleared");
-      return true;
-    }
+function birdColor(className) {
+  return {
+    sparrow: "#b7791f",
+    jay: "#3282d8",
+    cardinal: "#d92d43",
+    owl: "#8d6e63",
+    falcon: "#64748b",
+    eagle: "#7c4a24",
+    kite: "#b8324a",
+  }[className] || "#94a3b8";
+}
+
+function birdMotion(bird, boss) {
+  const time = Date.now() / 1000;
+  let wave = Math.sin(time * 2 + bird.phase) * 0.7;
+  let vertical = Math.sin(time * 1.7 + bird.phase) * 0.55;
+
+  if (boss.skill === "zigzag") {
+    wave *= 2.2;
+    vertical *= 1.4;
+  } else if (boss.skill === "dash") {
+    wave += Math.sin(time * 5 + bird.phase) * 1.1;
+  } else if (boss.skill === "swoop") {
+    vertical += Math.sin(time * 1.1 + bird.phase) * 1.8;
+  } else if (boss.skill === "storm") {
+    wave += Math.cos(time * 3.2 + bird.phase) * 1.4;
+    vertical += Math.sin(time * 2.8 + bird.phase) * 1.2;
+  } else if (boss.skill === "dive") {
+    vertical += Math.max(0, Math.sin(time * 2.4 + bird.phase)) * 2.1;
   }
 
+  bird.x += bird.direction * (bird.speed + Math.max(0, wave * 0.3));
+  bird.y = bird.startY + vertical * bird.radius * 0.85;
+  bird.flap += 0.22 + bird.speed * 0.02;
+}
+
+function updateBirds() {
+  const rect = canvas.getBoundingClientRect();
+  const width = rect.width || 720;
+  const height = rect.height || 480;
+  const boss = currentBoss();
+
+  game.birds.forEach((bird) => {
+    birdMotion(bird, boss);
+    if (bird.direction > 0 && bird.x > width + bird.radius) bird.x = -bird.radius;
+    if (bird.direction < 0 && bird.x < -bird.radius) bird.x = width + bird.radius;
+    bird.y = Math.max(28, Math.min(height * 0.74, bird.y));
+  });
+}
+
+function fireBullet(target) {
+  const start = hunterGunTip();
+  game.bullets.push({
+    x: start.x,
+    y: start.y,
+    fromX: start.x,
+    fromY: start.y,
+    toX: target.x,
+    toY: target.y,
+    progress: 0,
+    color: getSkin().primary,
+  });
+}
+
+function hunterGunTip() {
+  const rect = canvas.getBoundingClientRect();
+  const hunter = hunterPosition();
+  return {
+    x: hunter.x + 48,
+    y: hunter.y - 35,
+  };
+}
+
+function hunterPosition() {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(70, rect.width * 0.17),
+    y: rect.height - 46,
+  };
+}
+
+function updateBullets() {
+  game.bullets.forEach((bullet) => {
+    bullet.progress += 0.22;
+    const eased = Math.min(1, bullet.progress);
+    bullet.x = bullet.fromX + (bullet.toX - bullet.fromX) * eased;
+    bullet.y = bullet.fromY + (bullet.toY - bullet.fromY) * eased;
+  });
+  game.bullets = game.bullets.filter((bullet) => bullet.progress < 1);
+  game.hitBursts.forEach((burst) => {
+    burst.life -= 1;
+    burst.radius += 1.4;
+  });
+  game.hitBursts = game.hitBursts.filter((burst) => burst.life > 0);
+}
+
+function hitBird(bird) {
+  fireBullet(bird);
+  game.hitBursts.push({ x: bird.x, y: bird.y, radius: 4, life: 18, color: bird.color });
+  game.birds = game.birds.filter((item) => item !== bird);
+  game.combo += 1;
+  game.bestCombo = Math.max(game.bestCombo, game.combo);
+  game.score += Math.round((35 + game.combo * 3 + game.bossIndex * 12) * getDifficulty().scoreMultiplier);
+  showBossDamage("Hit!");
+  playSound("hit");
+  updateHud();
   renderBoss();
-  return false;
+
+  if (game.birds.length === 0) {
+    advanceFlock();
+  }
+}
+
+function advanceFlock() {
+  const bosses = getBosses();
+  game.bossesDefeated += 1;
+  game.score += 120 + game.bossIndex * 80;
+  game.bossIndex += 1;
+  game.combo += 2;
+  playSound("boss");
+
+  if (game.bossIndex >= bosses.length) {
+    renderBoss();
+    endGame("cleared");
+    return;
+  }
+
+  spawnFlock();
+  renderBoss();
+  updateHud();
 }
 
 function getPlayerName() {
@@ -690,86 +822,6 @@ function pointInside(circle, x, y) {
   return Math.hypot(x - circle.x, y - circle.y) <= circle.radius;
 }
 
-function keepInsideStage(circle) {
-  const rect = canvas.getBoundingClientRect();
-  circle.x = Math.max(circle.radius, Math.min(rect.width - circle.radius, circle.x));
-  circle.y = Math.max(circle.radius, Math.min(rect.height - circle.radius, circle.y));
-}
-
-function maybeCreateDecoy(target) {
-  if (currentBoss().skill !== "decoy") return null;
-  const rect = canvas.getBoundingClientRect();
-  const radius = Math.max(14, target.radius * 0.92);
-  return {
-    x: radius + Math.random() * (rect.width - radius * 2),
-    y: radius + Math.random() * (rect.height - radius * 2),
-    radius,
-  };
-}
-
-function maybeSpawnPowerUp() {
-  if (game.powerUp || currentBoss().skill === "calm" && Math.random() < 0.5) return;
-  if (Math.random() > 0.24) return;
-
-  const rect = canvas.getBoundingClientRect();
-  const option = powerUpTypes[Math.floor(Math.random() * powerUpTypes.length)];
-  const radius = 22;
-  game.powerUp = {
-    ...option,
-    x: radius + Math.random() * (rect.width - radius * 2),
-    y: radius + Math.random() * (rect.height - radius * 2),
-    radius,
-    expiresAt: Date.now() + 5200,
-    pulse: 0,
-  };
-  updateHud();
-}
-
-function activatePowerUp() {
-  if (!game.powerUp) return;
-  const type = game.powerUp.type;
-  game.powerUp = null;
-
-  if (type === "double") {
-    game.doubleDamageUntil = Date.now() + 6500;
-  } else if (type === "time") {
-    game.timeLeft += 5;
-  } else if (type === "shield") {
-    game.shieldHits = Math.min(2, game.shieldHits + 1);
-  } else if (type === "burst") {
-    damageBoss(80);
-  }
-
-  playSound("boss");
-  updateHud();
-  sendPkState(true);
-}
-
-function applyBossMotion() {
-  if (!game.target || currentBoss().skill !== "drift") return;
-  game.target.x += Math.sin(Date.now() / 360) * 0.8;
-  game.target.y += Math.cos(Date.now() / 420) * 0.55;
-  keepInsideStage(game.target);
-}
-
-function randomTarget() {
-  const rect = canvas.getBoundingClientRect();
-  const difficulty = getDifficulty();
-  let radius = Math.floor(difficulty.radiusMin + Math.random() * difficulty.radiusRange);
-  if (currentBoss().skill === "enrage" && game.bossHp < bossMaxHp() * 0.4) {
-    radius = Math.max(10, Math.round(radius * 0.78));
-  }
-  const target = {
-    x: radius + Math.random() * (rect.width - radius * 2),
-    y: radius + Math.random() * (rect.height - radius * 2),
-    radius,
-    pulse: 0,
-    color: Math.random() > 0.45 ? getSkin().primary : getSkin().secondary,
-  };
-  game.decoy = maybeCreateDecoy(target);
-  return target;
-}
-
 function startGame(options = {}) {
   clearInterval(game.timerId);
   cancelAnimationFrame(game.animationId);
@@ -788,7 +840,7 @@ function startGame(options = {}) {
   game.clearTime = null;
   localStorage.setItem(playerNameKey, game.playerName);
   resetBosses();
-  game.target = randomTarget();
+  game.target = null;
   updateHud();
   resultPanel.classList.add("hidden");
   overlay.classList.add("hidden");
@@ -819,10 +871,10 @@ function renderResults(rank, reason) {
   resultPanel.classList.remove("hidden");
 
   overlay.querySelector("h1").textContent = reason === "cleared"
-    ? "Boss Rush Cleared"
+    ? "Bird Rush Cleared"
     : rank === 1 ? "New Top Score" : "Time Up";
   overlay.querySelector("p").textContent = game.clearTime
-    ? `${game.playerName}, cleared in ${formatTime(game.clearTime)} and reached #${rank}.`
+    ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)} and reached #${rank}.`
     : `${game.playerName}, final score ${game.score}. You reached #${rank}.`;
   startButton.textContent = "Play Again";
 }
@@ -851,23 +903,27 @@ function endGame(reason = "timeout") {
 }
 
 function drawBackground(width, height) {
-  ctx.fillStyle = "#0b1220";
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, "#7fc7ff");
+  sky.addColorStop(0.62, "#d7f0ff");
+  sky.addColorStop(1, "#d8f3c8");
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, height);
 
-  ctx.strokeStyle = "rgba(255,255,255,0.08)";
-  ctx.lineWidth = 1;
-  for (let x = 0; x < width; x += 36) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
-    ctx.stroke();
-  }
-  for (let y = 0; y < height; y += 36) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
+  ctx.fillStyle = "rgba(255,255,255,0.58)";
+  drawCloud(width * 0.18, height * 0.18, 42);
+  drawCloud(width * 0.68, height * 0.24, 52);
+
+  ctx.fillStyle = "#7aa55a";
+  ctx.fillRect(0, height - 38, width, 38);
+}
+
+function drawCloud(x, y, size) {
+  ctx.beginPath();
+  ctx.arc(x, y, size * 0.48, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.42, y - size * 0.14, size * 0.58, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.92, y, size * 0.42, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawCombo() {
@@ -884,21 +940,7 @@ function drawCombo() {
 }
 
 function drawDecoy() {
-  if (!game.decoy) return;
-  ctx.save();
-  ctx.globalAlpha = 0.62;
-  ctx.shadowBlur = 16;
-  ctx.shadowColor = "#94a3b8";
-  ctx.fillStyle = "#94a3b8";
-  ctx.beginPath();
-  ctx.arc(game.decoy.x, game.decoy.y, game.decoy.radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = "rgba(255,255,255,0.62)";
-  ctx.setLineDash([5, 5]);
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.restore();
+  return;
 }
 
 function drawPowerUp() {
@@ -927,99 +969,158 @@ function draw() {
   const rect = canvas.getBoundingClientRect();
   drawBackground(rect.width, rect.height);
   drawCombo();
-  drawPowerUp();
-  drawDecoy();
-
-  if (!game.target) return;
-
-  const target = game.target;
-  const glow = 8 + Math.sin(target.pulse) * 4;
-  ctx.shadowBlur = 24 + glow;
-  ctx.shadowColor = target.color;
-  ctx.fillStyle = target.color;
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "rgba(255,255,255,0.85)";
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, Math.max(6, target.radius - 8), 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "700 14px Arial";
-  ctx.textAlign = "center";
-  ctx.fillText(getAvatar().mark, target.x, target.y + 5);
-  ctx.textAlign = "start";
+  drawBirds();
+  drawBullets();
+  drawHitBursts();
+  drawHunter();
 }
 
 function loop() {
   if (!game.running) return;
-  applyBossMotion();
-  if (game.powerUp && Date.now() > game.powerUp.expiresAt) {
-    game.powerUp = null;
-    updateHud();
-  }
-  game.target.pulse += 0.08;
+  updateBirds();
+  updateBullets();
   draw();
   game.animationId = requestAnimationFrame(loop);
 }
 
+function drawBirds() {
+  game.birds.forEach((bird) => drawBird(bird));
+}
+
+function drawBird(bird) {
+  const wing = Math.sin(bird.flap) * bird.radius * 0.38;
+  const direction = bird.direction;
+
+  ctx.save();
+  ctx.translate(bird.x, bird.y);
+  ctx.scale(direction, 1);
+  ctx.fillStyle = bird.color;
+  ctx.strokeStyle = "rgba(23,32,51,0.28)";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.ellipse(0, 0, bird.radius * 1.08, bird.radius * 0.62, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(bird.radius * 0.72, -bird.radius * 0.12, bird.radius * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#f2b84b";
+  ctx.beginPath();
+  ctx.moveTo(bird.radius * 1.08, -bird.radius * 0.1);
+  ctx.lineTo(bird.radius * 1.48, 0);
+  ctx.lineTo(bird.radius * 1.08, bird.radius * 0.12);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.beginPath();
+  ctx.ellipse(-bird.radius * 0.2, -bird.radius * 0.08, bird.radius * 0.9, Math.max(5, Math.abs(wing)), -0.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#172033";
+  ctx.beginPath();
+  ctx.arc(bird.radius * 0.84, -bird.radius * 0.22, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBullets() {
+  game.bullets.forEach((bullet) => {
+    ctx.strokeStyle = bullet.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(bullet.fromX, bullet.fromY);
+    ctx.lineTo(bullet.x, bullet.y);
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff7cc";
+    ctx.beginPath();
+    ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawHitBursts() {
+  game.hitBursts.forEach((burst) => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, burst.life / 18);
+    ctx.strokeStyle = burst.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(burst.x, burst.y, burst.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawHunter() {
+  const hunter = hunterPosition();
+  const skin = getSkin();
+  const shotgun = getAvatar();
+
+  ctx.save();
+  ctx.translate(hunter.x, hunter.y);
+
+  ctx.fillStyle = "#f4c7a1";
+  ctx.beginPath();
+  ctx.arc(0, -54, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = shotgun.stock;
+  ctx.fillRect(-18, -38, 36, 42);
+
+  ctx.fillStyle = "#263241";
+  ctx.fillRect(-22, -70, 44, 10);
+  ctx.fillRect(-10, -82, 20, 14);
+
+  ctx.strokeStyle = shotgun.barrel;
+  ctx.lineWidth = 8;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(16, -38);
+  ctx.lineTo(58, -50);
+  ctx.stroke();
+
+  ctx.strokeStyle = skin.primary;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(18, -36);
+  ctx.lineTo(58, -48);
+  ctx.stroke();
+
+  ctx.fillStyle = "#1f2937";
+  ctx.fillRect(-15, 4, 11, 36);
+  ctx.fillRect(6, 4, 11, 36);
+
+  ctx.restore();
+}
+
 function clickTarget(event) {
-  if (!game.running || !game.target) return;
+  if (!game.running) return;
 
   const rect = canvas.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
 
-  if (pointInside(game.powerUp, x, y)) {
-    activatePowerUp();
-    return;
-  }
+  const hit = [...game.birds]
+    .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
+    .find((bird) => pointInside(bird, x, y));
 
-  if (pointInside(game.decoy, x, y)) {
-    handleMiss();
-    return;
-  }
-
-  if (pointInside(game.target, x, y)) {
-    const difficulty = getDifficulty();
-    const basePoints = Math.max(1, Math.round(55 - game.target.radius));
-    game.combo += 1;
-    game.bestCombo = Math.max(game.bestCombo, game.combo);
-    const points = Math.round(basePoints * difficulty.scoreMultiplier * comboScoreMultiplier());
-    game.score += points;
-    const cleared = damageBoss(points);
-    if (cleared) {
-      updateHud();
-      sendPkState(true);
-      return;
-    }
-    maybeSpawnPowerUp();
-    updateHud();
-    sendPkState();
-    game.target = randomTarget();
+  if (hit) {
+    hitBird(hit);
+    sendPkState(true);
   } else {
     handleMiss();
   }
 }
 
 function handleMiss() {
-  if (game.shieldHits > 0) {
-    game.shieldHits -= 1;
-    playSound("boss");
-    updateHud();
-    sendPkState();
-    return;
-  }
-
   game.combo = 0;
   game.score = Math.max(0, game.score - getDifficulty().missPenalty);
-  if (currentBoss().skill === "pressure") {
-    game.timeLeft = Math.max(0, game.timeLeft - 1);
-  }
+  game.timeLeft = Math.max(0, game.timeLeft - (game.difficulty === "hard" ? 1 : 0));
   updateHud();
   playSound("miss");
   sendPkState();
@@ -1030,10 +1131,10 @@ function restoreSettings() {
   playerNameInput.value = localStorage.getItem(playerNameKey) || "";
   const savedDifficulty = localStorage.getItem(difficultyKey) || "normal";
   const savedSound = localStorage.getItem(soundKey);
-  const savedAvatar = localStorage.getItem(avatarKey) || "spark";
+  const savedAvatar = localStorage.getItem(avatarKey) || "classic";
   const savedSkin = localStorage.getItem(skinKey) || "coral";
   setSoundEnabled(savedSound !== "false");
-  setAvatar(savedAvatar);
+  setAvatar(avatarOptions[savedAvatar] ? savedAvatar : "classic");
   setSkin(savedSkin);
   setDifficulty(savedDifficulty);
 }

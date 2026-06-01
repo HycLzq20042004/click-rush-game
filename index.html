@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Click Rush</title>
+  <title>Bird Rush</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,16 +26,16 @@
         <strong id="combo">x0</strong>
       </div>
       <div>
-        <span class="label">Power</span>
+        <span class="label">Birds</span>
         <strong id="powerStatus">Ready</strong>
       </div>
     </section>
 
     <section class="stage-wrap">
-      <canvas id="game" width="720" height="480" aria-label="Click Rush game area"></canvas>
+      <canvas id="game" width="720" height="480" aria-label="Bird Rush game area"></canvas>
       <div id="overlay" class="overlay">
-        <h1>Click Rush</h1>
-        <p>Pick a difficulty, enter your name, and knock down as many bosses as you can.</p>
+        <h1>Bird Rush</h1>
+        <p>Pick a difficulty, choose a shotgun skin, and clear every flying flock.</p>
         <div class="setup-panel" aria-label="game setup">
           <label class="field">
             <span class="label">Player</span>
@@ -54,17 +54,17 @@
             <span>Sound effects</span>
           </label>
           <div class="field">
-            <span class="label">Avatar</span>
-            <div class="avatar-picker" aria-label="avatar selector">
-              <button class="avatar-button active" type="button" data-avatar="spark">S</button>
-              <button class="avatar-button" type="button" data-avatar="bolt">B</button>
-              <button class="avatar-button" type="button" data-avatar="leaf">L</button>
-              <button class="avatar-button" type="button" data-avatar="star">A</button>
+            <span class="label">Shotgun</span>
+            <div class="avatar-picker" aria-label="shotgun skin selector">
+              <button class="avatar-button active" type="button" data-avatar="classic">Classic</button>
+              <button class="avatar-button" type="button" data-avatar="ranger">Ranger</button>
+              <button class="avatar-button" type="button" data-avatar="gold">Gold</button>
+              <button class="avatar-button" type="button" data-avatar="night">Night</button>
             </div>
           </div>
           <div class="field">
-            <span class="label">Hit Color</span>
-            <div class="skin-picker" aria-label="hit color selector">
+            <span class="label">Gun Color</span>
+            <div class="skin-picker" aria-label="gun color selector">
               <button class="skin-button active" type="button" data-skin="coral" aria-label="coral"></button>
               <button class="skin-button" type="button" data-skin="teal" aria-label="teal"></button>
               <button class="skin-button" type="button" data-skin="gold" aria-label="gold"></button>
@@ -92,7 +92,7 @@
             <strong id="resultScore">0</strong>
           </div>
           <div>
-            <span class="label">Bosses</span>
+            <span class="label">Flocks</span>
             <strong id="resultBosses">0 / 3</strong>
           </div>
           <div>
@@ -115,7 +115,7 @@
     <section class="controls" aria-label="game controls">
       <button id="restartButton" type="button">Restart</button>
       <button id="soundButton" class="ghost-button" type="button">Sound On</button>
-      <p>Tip: smaller targets are worth more points.</p>
+      <p>Tip: lead the moving birds and keep your combo alive.</p>
     </section>
 
     <section id="opponentPanel" class="opponent-panel" aria-label="online opponent">
@@ -136,7 +136,7 @@
           <strong id="opponentScore">0</strong>
         </div>
         <div>
-          <span class="label">Bosses</span>
+          <span class="label">Flocks</span>
           <strong id="opponentBosses">0 / 0</strong>
         </div>
         <div>
@@ -146,18 +146,18 @@
       </div>
     </section>
 
-    <section class="boss-panel" aria-label="boss battle">
+    <section class="boss-panel" aria-label="bird flock">
       <div id="bossIcon" class="boss-icon" aria-hidden="true"></div>
       <div class="boss-info">
         <div class="boss-heading">
           <div>
-          <span id="bossStage" class="label">Boss 1 / 3</span>
-            <h2 id="bossName">Scarlet Fox</h2>
-            <p id="bossSkillText" class="boss-skill">Skill: none</p>
+          <span id="bossStage" class="label">Flock 1 / 3</span>
+            <h2 id="bossName">Garden Sparrow</h2>
+            <p id="bossSkillText" class="boss-skill">Pattern: steady flight</p>
           </div>
-          <strong id="bossHealthText">420 / 420 HP</strong>
+          <strong id="bossHealthText">0 / 0 birds</strong>
         </div>
-        <div class="boss-health" aria-label="boss health">
+        <div class="boss-health" aria-label="flock progress">
           <div id="bossHealthFill" class="boss-health-fill"></div>
         </div>
         <div id="bossDamageText" class="boss-damage" aria-live="polite"></div>

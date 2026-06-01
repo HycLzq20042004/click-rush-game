@@ -343,32 +343,26 @@ input {
   transition: transform 120ms ease;
 }
 
-.boss-icon.fox {
-  color: #9f2f18;
-}
-
-.boss-icon.bear {
-  color: #365243;
-}
-
-.boss-icon.rabbit {
-  color: #9a5573;
-}
-
-.boss-icon.panda {
-  color: #172033;
-}
-
-.boss-icon.tiger {
-  color: #a34b12;
-}
-
-.boss-icon.monkey {
-  color: #8d5a25;
-}
-
-.boss-icon.lion {
+.boss-icon.sparrow {
   color: #b7791f;
+}
+
+.boss-icon.jay {
+  color: #3282d8;
+}
+
+.boss-icon.cardinal {
+  color: #d92d43;
+}
+
+.boss-icon.owl {
+  color: #8d6e63;
+}
+
+.boss-icon.falcon,
+.boss-icon.eagle,
+.boss-icon.kite {
+  color: #64748b;
 }
 
 .boss-icon.cleared {
