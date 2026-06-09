@@ -44,13 +44,20 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Type the same room code on two devices or browser windows.
 - Press `Connect` on both sides.
 - Press `Ready` on both sides to start a shared countdown.
-- Both players can see the opponent's name, score, flock progress, and result.
+- Two Player PK starts a 60-second shared-bird match.
+- Player 1 hosts the shared bird state and adjudicates hits.
+- Both players see the same birds. The first player to finish a bird claims it.
+- Normal birds score 1 point, golden birds score 5 points, and bomb birds score -3 points.
+- The last 10 seconds are Frenzy Time: birds spawn faster, golden birds are more common, and scores are doubled.
+- Both players can see Player 1 score, Player 2 score, role, timer, Frenzy state, and result.
 - If the room code is left empty, the game creates one for you to share.
+- Farm Defense is shown as a future mode and is not implemented yet.
 
 ## Simple Tuning Points
 
 - Game time: edit `duration` in `script.js`.
 - Daily bonus and task rewards: edit `claimDailyReward` and `dailyTasks` in `script.js`.
+- PK total time, Frenzy timing, spawn speed, golden/bomb probability, score multiplier, and PK bird HP: edit `pkConfig` in `script.js`.
 - Flock size: edit `baseFlock` in `bossRosters`.
 - Bird movement: edit `skill` and `skillText` in `bossRosters`.
 - Difficulty behavior: edit `difficulties` in `script.js`.

@@ -42,6 +42,14 @@
             <input id="playerNameInput" maxlength="14" placeholder="Player" autocomplete="off">
           </label>
           <div class="field">
+            <span class="label">Mode</span>
+            <div class="mode-picker" aria-label="mode selector">
+              <button class="mode-button active" type="button" data-mode="hunting">Hunting</button>
+              <button class="mode-button" type="button" data-mode="pk">Two Player PK</button>
+              <button class="mode-button" type="button" data-mode="farm">Farm Defense</button>
+            </div>
+          </div>
+          <div class="field">
             <span class="label">Difficulty</span>
             <div class="difficulty-picker" aria-label="difficulty selector">
               <button class="difficulty-button" type="button" data-difficulty="easy">Easy</button>
@@ -115,6 +123,10 @@
           </div>
         </div>
         <button id="startButton" type="button">Start</button>
+        <div id="pkResultActions" class="pk-result-actions hidden">
+          <button id="restartPkButton" type="button">Restart PK</button>
+          <button id="backToMenuButton" class="ghost-button" type="button">Back to Menu</button>
+        </div>
       </div>
     </section>
 
@@ -148,6 +160,22 @@
         <div>
           <span class="label">Time</span>
           <strong id="opponentTime">-</strong>
+        </div>
+        <div>
+          <span class="label">Player 1</span>
+          <strong><span id="pkPlayerOneName">Waiting</span> <span id="pkPlayerOneScore">0</span></strong>
+        </div>
+        <div>
+          <span class="label">Player 2</span>
+          <strong><span id="pkPlayerTwoName">Waiting</span> <span id="pkPlayerTwoScore">0</span></strong>
+        </div>
+        <div>
+          <span class="label">You Are</span>
+          <strong id="pkRoleLabel">Not joined</strong>
+        </div>
+        <div>
+          <span class="label">Frenzy</span>
+          <strong id="pkFrenzyLabel">Off</strong>
         </div>
       </div>
     </section>

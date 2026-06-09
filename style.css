@@ -170,19 +170,22 @@ input {
   padding: 0 12px;
 }
 
-.difficulty-picker {
+.difficulty-picker,
+.mode-picker {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
-.difficulty-button {
+.difficulty-button,
+.mode-button {
   min-height: 38px;
   border: 1px solid rgba(255, 255, 255, 0.26);
   background: rgba(255, 255, 255, 0.14);
 }
 
-.difficulty-button.active {
+.difficulty-button.active,
+.mode-button.active {
   background: var(--teal);
 }
 
@@ -332,6 +335,20 @@ input {
   border-radius: 8px;
   background: #f8fafc;
   padding: 10px 12px;
+}
+
+#pkFrenzyLabel {
+  color: var(--accent);
+}
+
+.pk-result-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.pk-result-actions.hidden {
+  display: none;
 }
 
 .boss-panel {
@@ -828,6 +845,7 @@ input {
   }
 
   .difficulty-picker,
+  .mode-picker,
   .avatar-picker,
   .skin-picker,
   .choice-grid,

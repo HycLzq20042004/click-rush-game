@@ -7,6 +7,9 @@ const comboEl = document.querySelector("#combo");
 const powerStatusEl = document.querySelector("#powerStatus");
 const overlay = document.querySelector("#overlay");
 const startButton = document.querySelector("#startButton");
+const restartPkButton = document.querySelector("#restartPkButton");
+const backToMenuButton = document.querySelector("#backToMenuButton");
+const pkResultActions = document.querySelector("#pkResultActions");
 const restartButton = document.querySelector("#restartButton");
 const quitButton = document.querySelector("#quitButton");
 const leaderboardList = document.querySelector("#leaderboardList");
@@ -24,6 +27,13 @@ const opponentName = document.querySelector("#opponentName");
 const opponentScore = document.querySelector("#opponentScore");
 const opponentBosses = document.querySelector("#opponentBosses");
 const opponentTime = document.querySelector("#opponentTime");
+const pkPlayerOneName = document.querySelector("#pkPlayerOneName");
+const pkPlayerOneScore = document.querySelector("#pkPlayerOneScore");
+const pkPlayerTwoName = document.querySelector("#pkPlayerTwoName");
+const pkPlayerTwoScore = document.querySelector("#pkPlayerTwoScore");
+const pkRoleLabel = document.querySelector("#pkRoleLabel");
+const pkFrenzyLabel = document.querySelector("#pkFrenzyLabel");
+const modeButtons = [...document.querySelectorAll("[data-mode]")];
 const difficultyButtons = [...document.querySelectorAll("[data-difficulty]")];
 const resultPanel = document.querySelector("#resultPanel");
 const resultPlayer = document.querySelector("#resultPlayer");
@@ -79,6 +89,49 @@ const pk = {
   ready: false,
   countdownId: null,
   lastSentAt: 0,
+  syncSentAt: 0,
+  role: null,
+  mode: "hunting",
+  match: {
+    active: false,
+    phase: "idle",
+    startedAt: 0,
+    endsAt: 0,
+    timeLeft: 60,
+    frenzy: false,
+    birds: [],
+    scores: { player1: 0, player2: 0 },
+    players: { player1: "Player 1", player2: "Player 2" },
+    stats: {
+      normal: { player1: 0, player2: 0 },
+      golden: { player1: 0, player2: 0 },
+      bomb: { player1: 0, player2: 0 },
+    },
+    nextBirdId: 1,
+    nextSpawnAt: 0,
+    endingStartedAt: 0,
+    winner: "Draw",
+  },
+};
+
+const pkConfig = {
+  duration: 60,
+  frenzyAt: 10,
+  normalSpawnMs: 1050,
+  frenzySpawnMs: 520,
+  normalMaxBirds: 8,
+  frenzyMaxBirds: 12,
+  goldChance: 0.12,
+  frenzyGoldChance: 0.3,
+  bombChance: 0.14,
+  scoreMultiplier: 2,
+  syncMs: 240,
+  resultDelayMs: 1000,
+  birdHp: {
+    normal: 1,
+    golden: 1,
+    bomb: 1,
+  },
 };
 
 const genderOptions = {
@@ -250,6 +303,7 @@ const game = {
   hitSoundEnabled: true,
   brightness: 1,
   difficulty: "normal",
+  selectedMode: "hunting",
   playerName: "Player",
   combo: 0,
   bestCombo: 0,
@@ -331,6 +385,17 @@ function birdMaxHp(index = game.bossIndex) {
 }
 
 function updateHud() {
+  if (pk.match.active) {
+    scoreEl.textContent = pk.match.scores[pk.role] || 0;
+    timeEl.textContent = pk.match.timeLeft;
+    comboEl.textContent = pk.match.frenzy ? "Frenzy" : "PK";
+    powerStatusEl.textContent = getPowerStatus();
+    quitButton.disabled = true;
+    updateLoadoutDisplay();
+    updatePkPanel();
+    return;
+  }
+
   scoreEl.textContent = game.score;
   timeEl.textContent = game.timeLeft;
   comboEl.textContent = `x${game.combo}`;
@@ -820,6 +885,469 @@ function normalizeRoomCode(value) {
   return cleaned || Math.random().toString(36).slice(2, 8).toUpperCase();
 }
 
+function setMode(mode) {
+  if (mode === "farm") {
+    pkStatus.textContent = "Farm Defense is coming soon.";
+    showAchievementToast("Farm Defense coming soon", "");
+    return;
+  }
+
+  game.selectedMode = mode;
+  modeButtons.forEach((button) => {
+    button.classList.toggle("active", button.dataset.mode === mode);
+  });
+
+  startButton.textContent = mode === "pk" ? "Ready for PK" : "Start";
+  pkStatus.textContent = mode === "pk"
+    ? "Connect to a room, then both players press Ready."
+    : "Enter the same room code on two devices.";
+}
+
+function pkPlayers() {
+  const localName = getPlayerName();
+  const opponentNameValue = pk.opponent?.name || "Waiting";
+  const localIsPlayerOne = pk.role === "player1";
+  return {
+    player1: localIsPlayerOne ? localName : opponentNameValue,
+    player2: localIsPlayerOne ? opponentNameValue : localName,
+  };
+}
+
+function resolvePkRole() {
+  if (!pk.opponent?.clientId) {
+    pk.role = "player1";
+    return pk.role;
+  }
+
+  pk.role = pk.clientId < pk.opponent.clientId ? "player1" : "player2";
+  return pk.role;
+}
+
+function isPkHost() {
+  return resolvePkRole() === "player1";
+}
+
+function sendPkEvent(event, payload = {}) {
+  if (!pk.connected || !pk.channel) return;
+  pk.channel.send({
+    type: "broadcast",
+    event,
+    payload: {
+      roomCode: pk.roomCode,
+      clientId: pk.clientId,
+      ...payload,
+    },
+  });
+}
+
+function resetPkMatchState() {
+  pk.match = {
+    active: false,
+    phase: "idle",
+    startedAt: 0,
+    endsAt: 0,
+    timeLeft: pkConfig.duration,
+    frenzy: false,
+    birds: [],
+    scores: { player1: 0, player2: 0 },
+    players: pkPlayers(),
+    stats: {
+      normal: { player1: 0, player2: 0 },
+      golden: { player1: 0, player2: 0 },
+      bomb: { player1: 0, player2: 0 },
+    },
+    nextBirdId: 1,
+    nextSpawnAt: 0,
+    endingStartedAt: 0,
+    winner: "Draw",
+  };
+}
+
+function pkBirdColor(type) {
+  return {
+    normal: "#3282d8",
+    golden: "#f2b84b",
+    bomb: "#172033",
+  }[type] || "#3282d8";
+}
+
+function pickPkBirdType() {
+  const frenzy = pk.match.frenzy;
+  const goldChance = frenzy ? pkConfig.frenzyGoldChance : pkConfig.goldChance;
+  const roll = Math.random();
+  if (roll < pkConfig.bombChance) return "bomb";
+  if (roll < pkConfig.bombChance + goldChance) return "golden";
+  return "normal";
+}
+
+function pkBirdScore(type) {
+  return {
+    normal: 1,
+    golden: 5,
+    bomb: -3,
+  }[type] || 1;
+}
+
+function makePkBird(type = pickPkBirdType()) {
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(320, rect.width || 720);
+  const height = Math.max(220, rect.height || 480);
+  const radius = type === "golden" ? 20 : type === "bomb" ? 18 : 19;
+  const direction = Math.random() > 0.5 ? 1 : -1;
+  const speed = (type === "golden" ? 1.55 : type === "bomb" ? 1.18 : 1.32) + Math.random() * 0.7;
+
+  return {
+    id: `pk-${pk.roomCode}-${pk.match.nextBirdId++}`,
+    x: direction > 0 ? -radius - Math.random() * width : width + radius + Math.random() * width,
+    y: 46 + Math.random() * (height * 0.58),
+    startY: 46 + Math.random() * (height * 0.58),
+    type,
+    hp: pkConfig.birdHp[type] || 1,
+    maxHp: pkConfig.birdHp[type] || 1,
+    scoreValue: pkBirdScore(type),
+    alive: true,
+    claimedBy: null,
+    removedAt: null,
+    radius,
+    direction,
+    speed,
+    phase: Math.random() * Math.PI * 2,
+    flap: Math.random() * Math.PI * 2,
+    color: pkBirdColor(type),
+    hitFlash: 0,
+  };
+}
+
+function serializePkMatch() {
+  return {
+    phase: pk.match.phase,
+    startedAt: pk.match.startedAt,
+    endsAt: pk.match.endsAt,
+    timeLeft: pk.match.timeLeft,
+    frenzy: pk.match.frenzy,
+    birds: pk.match.birds,
+    scores: pk.match.scores,
+    players: pk.match.players,
+    stats: pk.match.stats,
+    nextBirdId: pk.match.nextBirdId,
+    endingStartedAt: pk.match.endingStartedAt,
+    winner: pk.match.winner,
+  };
+}
+
+function applyPkSync(matchState) {
+  if (!matchState) return;
+  const previous = new Map(pk.match.birds.map((bird) => [bird.id, bird]));
+  pk.match.active = true;
+  pk.match.phase = matchState.phase;
+  pk.match.startedAt = matchState.startedAt;
+  pk.match.endsAt = matchState.endsAt;
+  pk.match.timeLeft = matchState.timeLeft;
+  pk.match.frenzy = matchState.frenzy;
+  pk.match.scores = matchState.scores || pk.match.scores;
+  pk.match.players = matchState.players || pk.match.players;
+  pk.match.stats = matchState.stats || pk.match.stats;
+  pk.match.nextBirdId = matchState.nextBirdId || pk.match.nextBirdId;
+  pk.match.endingStartedAt = matchState.endingStartedAt || 0;
+  pk.match.winner = matchState.winner || "Draw";
+  pk.match.birds = (matchState.birds || []).map((bird) => {
+    const oldBird = previous.get(bird.id);
+    if (oldBird?.alive && !bird.alive) {
+      createPkKillVisual(bird);
+      createFeathers(bird);
+    }
+    return { ...oldBird, ...bird };
+  });
+  updateHud();
+}
+
+function sendPkSync(force = false) {
+  if (!isPkHost()) return;
+  const now = Date.now();
+  if (!force && now - pk.syncSentAt < pkConfig.syncMs) return;
+  pk.syncSentAt = now;
+  sendPkEvent("pk-sync", { match: serializePkMatch() });
+}
+
+function startPkMatch(options = {}) {
+  if (!pk.connected) {
+    pkStatus.textContent = "Connect to a room before starting PK.";
+    return;
+  }
+
+  resolvePkRole();
+  clearInterval(game.timerId);
+  cancelAnimationFrame(game.animationId);
+  clearInterval(pk.countdownId);
+  pk.countdownId = null;
+
+  const now = Date.now();
+  resetPkMatchState();
+  pk.match.active = true;
+  pk.match.phase = "playing";
+  pk.match.startedAt = options.startedAt || now;
+  pk.match.endsAt = options.endsAt || now + pkConfig.duration * 1000;
+  pk.match.timeLeft = pkConfig.duration;
+  pk.match.players = options.players || pkPlayers();
+  pk.match.nextSpawnAt = now;
+
+  game.running = true;
+  game.score = 0;
+  game.combo = 0;
+  game.bestCombo = 0;
+  game.runHits = 0;
+  game.runMisses = 0;
+  game.bullets = [];
+  game.fallingBirds = [];
+  game.feathers = [];
+  game.hitBursts = [];
+  game.crosshair.visible = false;
+  game.ammo = game.maxAmmo;
+  game.reloading = false;
+  game.reloadEndsAt = 0;
+  game.transition = null;
+  overlay.classList.add("hidden");
+  resultPanel.classList.add("hidden");
+  pkResultActions.classList.add("hidden");
+  startButton.classList.remove("hidden");
+  pkStatus.textContent = `${pk.role === "player1" ? "You are Player 1" : "You are Player 2"}. PK started.`;
+  playSound("start");
+  startMusic();
+
+  if (isPkHost()) {
+    for (let i = 0; i < 5; i += 1) pk.match.birds.push(makePkBird());
+    sendPkEvent("pk-start", {
+      startedAt: pk.match.startedAt,
+      endsAt: pk.match.endsAt,
+      players: pk.match.players,
+    });
+    sendPkSync(true);
+  }
+
+  updateHud();
+  game.animationId = requestAnimationFrame(pkLoop);
+}
+
+function pkLoop() {
+  if (!pk.match.active) return;
+  updateReload();
+  updateCrosshair();
+  updatePkMatch();
+  updateBullets();
+  updateFallingBirds();
+  updateFeathers();
+  draw();
+  game.animationId = requestAnimationFrame(pkLoop);
+}
+
+function updatePkMatch() {
+  const now = Date.now();
+  pk.match.timeLeft = Math.max(0, Math.ceil((pk.match.endsAt - now) / 1000));
+  pk.match.frenzy = pk.match.timeLeft <= pkConfig.frenzyAt && pk.match.phase === "playing";
+
+  if (pk.match.phase === "playing") {
+    updatePkBirds();
+    if (isPkHost()) {
+      maybeSpawnPkBird(now);
+      sendPkSync();
+      if (pk.match.timeLeft <= 0) {
+        pk.match.phase = "ending";
+        pk.match.endingStartedAt = now;
+        pk.match.birds = pk.match.birds.map((bird) => ({ ...bird, alive: false, removedAt: now }));
+        sendPkSync(true);
+      }
+    }
+  } else if (pk.match.phase === "ending") {
+    if (isPkHost() && now - pk.match.endingStartedAt >= pkConfig.resultDelayMs) {
+      finishPkMatch();
+    }
+  }
+
+  updateHud();
+}
+
+function maybeSpawnPkBird(now) {
+  const aliveCount = pk.match.birds.filter((bird) => bird.alive).length;
+  const maxBirds = pk.match.frenzy ? pkConfig.frenzyMaxBirds : pkConfig.normalMaxBirds;
+  if (aliveCount >= maxBirds || now < pk.match.nextSpawnAt) return;
+
+  pk.match.birds.push(makePkBird());
+  pk.match.nextSpawnAt = now + (pk.match.frenzy ? pkConfig.frenzySpawnMs : pkConfig.normalSpawnMs);
+}
+
+function updatePkBirds() {
+  const rect = canvas.getBoundingClientRect();
+  const width = rect.width || 720;
+  const height = rect.height || 480;
+  const now = Date.now();
+
+  pk.match.birds.forEach((bird) => {
+    if (!bird.alive) return;
+    birdMotion(bird, { skill: bird.type === "golden" ? "dash" : bird.type === "bomb" ? "swoop" : "zigzag" });
+    if (bird.direction > 0 && bird.x > width + bird.radius) bird.x = -bird.radius;
+    if (bird.direction < 0 && bird.x < -bird.radius) bird.x = width + bird.radius;
+    bird.y = Math.max(28, Math.min(height * 0.74, bird.y));
+    bird.hitFlash = Math.max(0, (bird.hitFlash || 0) - 1);
+  });
+
+  if (isPkHost()) {
+    pk.match.birds = pk.match.birds.filter((bird) => bird.alive || !bird.removedAt || now - bird.removedAt < 650);
+  }
+}
+
+function clickPkTarget(event) {
+  if (!pk.match.active || pk.match.phase !== "playing") return;
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  game.crosshair.x = x;
+  game.crosshair.y = y;
+  game.crosshair.visible = true;
+
+  if (!spendShell()) return;
+
+  const hit = [...pk.match.birds]
+    .filter((bird) => bird.alive)
+    .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
+    .find((bird) => pointInside(bird, x, y));
+
+  fireBullet({ x, y });
+  if (!hit) {
+    game.runMisses += 1;
+    return;
+  }
+
+  game.runHits += 1;
+  if (isPkHost()) {
+    applyPkHit(hit.id, pk.role);
+    sendPkSync(true);
+  } else {
+    hit.hitFlash = 5;
+    sendPkEvent("pk-hit", { birdId: hit.id, playerRole: pk.role });
+  }
+}
+
+function applyPkHit(birdId, playerRole) {
+  const bird = pk.match.birds.find((item) => item.id === birdId);
+  if (!bird || !bird.alive) return false;
+
+  bird.hitFlash = 7;
+  bird.hp -= 1;
+  if (bird.type === "bomb") bird.hp = 0;
+  if (bird.hp > 0) return true;
+
+  bird.alive = false;
+  bird.claimedBy = playerRole;
+  bird.removedAt = Date.now();
+  const multiplier = pk.match.frenzy ? pkConfig.scoreMultiplier : 1;
+  const value = bird.scoreValue * multiplier;
+  pk.match.scores[playerRole] = (pk.match.scores[playerRole] || 0) + value;
+  pk.match.stats[bird.type][playerRole] = (pk.match.stats[bird.type][playerRole] || 0) + 1;
+  createPkKillVisual(bird);
+  createFeathers(bird);
+  game.hitBursts.push({ x: bird.x, y: bird.y, radius: 8, life: 18, color: bird.type === "bomb" ? "#e23d52" : pkBirdColor(bird.type) });
+  playSound(bird.type === "bomb" ? "miss" : "hit");
+  return true;
+}
+
+function createPkKillVisual(bird) {
+  if (!bird || bird.visualized) return;
+  bird.visualized = true;
+  game.fallingBirds.push({
+    ...bird,
+    vx: -bird.direction * (1 + Math.random() * 1.8),
+    vy: -2.2 - Math.random() * 1.6,
+    gravity: 0.18,
+    rotation: 0,
+    spin: -0.12 + Math.random() * 0.24,
+    life: 90,
+  });
+}
+
+function handlePkHitRequest(payload) {
+  if (!payload || payload.clientId === pk.clientId || !isPkHost()) return;
+  if (payload.roomCode !== pk.roomCode || pk.match.phase !== "playing") return;
+  if (payload.playerRole !== "player1" && payload.playerRole !== "player2") return;
+  applyPkHit(payload.birdId, payload.playerRole);
+  sendPkSync(true);
+}
+
+function finishPkMatch() {
+  if (pk.match.phase === "ended") return;
+  pk.match.phase = "ended";
+  pk.match.active = false;
+  pk.match.timeLeft = 0;
+  game.running = false;
+  stopMusic();
+
+  const p1Score = pk.match.scores.player1 || 0;
+  const p2Score = pk.match.scores.player2 || 0;
+  pk.match.winner = p1Score > p2Score ? "Player 1 Wins" : p2Score > p1Score ? "Player 2 Wins" : "Draw";
+  sendPkEvent("pk-finish", { match: serializePkMatch() });
+  showPkResults();
+}
+
+function showPkResults(matchState = null) {
+  if (matchState) applyPkSync(matchState);
+  pk.match.phase = "ended";
+  pk.match.active = false;
+  game.running = false;
+  stopMusic();
+  const stats = pk.match.stats;
+  const p1Score = pk.match.scores.player1 || 0;
+  const p2Score = pk.match.scores.player2 || 0;
+  const winner = p1Score > p2Score ? "Player 1 Wins" : p2Score > p1Score ? "Player 2 Wins" : "Draw";
+  pk.match.winner = winner;
+
+  resultPanel.classList.add("hidden");
+  startButton.classList.add("hidden");
+  pkResultActions.classList.remove("hidden");
+  overlay.querySelector("h1").textContent = winner;
+  overlay.querySelector("p").textContent =
+    `${pk.match.players.player1}: ${p1Score} | ${pk.match.players.player2}: ${p2Score}. ` +
+    `Normal birds ${stats.normal.player1 + stats.normal.player2}, golden birds ${stats.golden.player1 + stats.golden.player2}, bomb birds ${stats.bomb.player1 + stats.bomb.player2}.`;
+  overlay.classList.remove("hidden");
+  updateHud();
+  updatePkPanel();
+}
+
+function backToMenu() {
+  pk.match.active = false;
+  pk.match.phase = "idle";
+  game.running = false;
+  cancelAnimationFrame(game.animationId);
+  stopMusic();
+  pkResultActions.classList.add("hidden");
+  startButton.classList.remove("hidden");
+  startButton.textContent = game.selectedMode === "pk" ? "Ready for PK" : "Start";
+  overlay.querySelector("h1").textContent = "Bird Rush";
+  overlay.querySelector("p").textContent = "Pick a difficulty, tune your hunter, and clear every flying flock.";
+  overlay.classList.remove("hidden");
+  renderBoss();
+  updateHud();
+  draw();
+}
+
+function updatePkPanel() {
+  const players = pk.match.players || pkPlayers();
+  const aliveCount = pk.match.birds.filter((bird) => bird.alive).length;
+  pkPlayerOneName.textContent = players.player1 || "Player 1";
+  pkPlayerTwoName.textContent = players.player2 || "Player 2";
+  pkPlayerOneScore.textContent = pk.match.scores.player1 || 0;
+  pkPlayerTwoScore.textContent = pk.match.scores.player2 || 0;
+  pkRoleLabel.textContent = pk.connected ? `You are ${pk.role === "player2" ? "Player 2" : "Player 1"}` : "Not joined";
+  pkFrenzyLabel.textContent = pk.match.frenzy ? "Frenzy Time" : "Off";
+  if (pk.match.active || pk.match.phase === "ended") {
+    bossIcon.className = `boss-icon ${pk.match.frenzy ? "cardinal" : "jay"}`;
+    bossIcon.textContent = pk.match.frenzy ? "PK!" : "PK";
+    bossStage.textContent = `Room ${pk.roomCode || "-"}`;
+    bossName.textContent = "Two Player PK";
+    bossSkillText.textContent = pk.match.frenzy ? "Last 10 seconds: score is doubled" : "Shared birds: first hit claims the score";
+    bossHealthText.textContent = `${aliveCount} shared birds`;
+    bossHealthFill.style.width = `${pk.match.phase === "ended" ? 100 : Math.max(0, Math.min(100, (pkConfig.duration - pk.match.timeLeft) / pkConfig.duration * 100))}%`;
+  }
+}
+
 function phaseLabel(state) {
   if (!state) return "-";
   if (state.clearTime) return formatTime(state.clearTime);
@@ -830,6 +1358,7 @@ function phaseLabel(state) {
 
 function localPkState() {
   const bosses = getBosses();
+  resolvePkRole();
   return {
     clientId: pk.clientId,
     roomCode: pk.roomCode,
@@ -845,7 +1374,11 @@ function localPkState() {
     gender: getGender().name,
     avatar: getAvatar().name,
     skin: getSkin().name,
-    phase: game.running ? "playing" : pk.ready ? "ready" : game.startedAt ? "ended" : "ready",
+    pkMode: true,
+    role: pk.role,
+    pkScore: pk.match.scores[pk.role] || 0,
+    pkPhase: pk.match.phase,
+    phase: pk.match.phase === "playing" ? "playing" : pk.ready ? "ready" : game.running ? "playing" : game.startedAt ? "ended" : "ready",
     updatedAt: Date.now(),
   };
 }
@@ -885,6 +1418,7 @@ function renderOpponent() {
     opponentScore.textContent = "0";
     opponentBosses.textContent = "0 / 0";
     opponentTime.textContent = "-";
+    updatePkPanel();
     return;
   }
 
@@ -895,14 +1429,20 @@ function renderOpponent() {
     opponentScore.textContent = "0";
     opponentBosses.textContent = "0 / 0";
     opponentTime.textContent = "-";
+    updatePkPanel();
     return;
   }
 
   opponentName.textContent = opponent.name || "Opponent";
-  opponentScore.textContent = opponent.score || 0;
+  opponentScore.textContent = pk.match.active || pk.match.phase === "ended" ? opponent.pkScore || 0 : opponent.score || 0;
   opponentBosses.textContent = `${opponent.bossesDefeated || 0} / ${opponent.totalBosses || 0}`;
-  opponentTime.textContent = opponent.ready && opponent.phase === "ready" ? "Ready" : phaseLabel(opponent);
-  pkOutcome.textContent = comparePkResults(localPkState(), opponent);
+  opponentTime.textContent = pk.match.active
+    ? `${pk.match.timeLeft}s`
+    : opponent.ready && opponent.phase === "ready" ? "Ready" : phaseLabel(opponent);
+  pkOutcome.textContent = pk.match.active || pk.match.phase === "ended"
+    ? pk.match.winner || "Live PK"
+    : comparePkResults(localPkState(), opponent);
+  updatePkPanel();
   if (pk.countdownId && (!pk.ready || !opponent.ready || opponent.phase !== "ready")) {
     cancelPkCountdown("Countdown canceled. Waiting for both players.");
   }
@@ -933,6 +1473,11 @@ async function leavePkRoom() {
   pk.opponent = null;
   pk.roomCode = "";
   pk.ready = false;
+  pk.role = null;
+  resetPkMatchState();
+  game.running = false;
+  cancelAnimationFrame(game.animationId);
+  stopMusic();
   clearInterval(pk.countdownId);
   pk.countdownId = null;
   readyPkButton.textContent = "Ready";
@@ -959,7 +1504,31 @@ async function connectPkRoom() {
   pk.channel.on("broadcast", { event: "state" }, ({ payload }) => {
     if (!payload || payload.clientId === pk.clientId) return;
     pk.opponent = payload;
+    resolvePkRole();
     renderOpponent();
+  });
+
+  pk.channel.on("broadcast", { event: "pk-start" }, ({ payload }) => {
+    if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+    startPkMatch({
+      startedAt: payload.startedAt,
+      endsAt: payload.endsAt,
+      players: payload.players,
+    });
+  });
+
+  pk.channel.on("broadcast", { event: "pk-sync" }, ({ payload }) => {
+    if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+    if (!isPkHost()) applyPkSync(payload.match);
+  });
+
+  pk.channel.on("broadcast", { event: "pk-hit" }, ({ payload }) => {
+    handlePkHitRequest(payload);
+  });
+
+  pk.channel.on("broadcast", { event: "pk-finish" }, ({ payload }) => {
+    if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+    showPkResults(payload.match);
   });
 
   pk.channel.subscribe((status) => {
@@ -982,6 +1551,7 @@ function togglePkReady() {
     return;
   }
   if (game.running) return;
+  setMode("pk");
   pk.ready = !pk.ready;
   readyPkButton.textContent = pk.ready ? "Cancel" : "Ready";
   pkStatus.textContent = pk.ready ? "Ready. Waiting for opponent..." : "Ready canceled.";
@@ -1014,7 +1584,7 @@ function maybeStartPkCountdown() {
     pk.ready = false;
     readyPkButton.textContent = "Ready";
     pkStatus.textContent = "Go!";
-    startGame({ fromPk: true });
+    startPkMatch();
   }, 1000);
 }
 
@@ -1560,6 +2130,8 @@ function startGame(options = {}) {
   game.target = null;
   updateHud();
   resultPanel.classList.add("hidden");
+  pkResultActions.classList.add("hidden");
+  startButton.classList.remove("hidden");
   overlay.classList.add("hidden");
   playSound("start");
   if (options.fromPk) {
@@ -1606,6 +2178,7 @@ function renderResults(rank, reason) {
 }
 
 function quitGame() {
+  if (pk.match.active) return;
   if (!game.running) return;
   endGame("quit");
 }
@@ -1704,6 +2277,11 @@ function drawPowerUp() {
 }
 
 function draw() {
+  if (pk.match.active || pk.match.phase === "ended") {
+    drawPk();
+    return;
+  }
+
   const rect = canvas.getBoundingClientRect();
   const shakeX = game.shake ? (Math.random() - 0.5) * game.shake : 0;
   const shakeY = game.shake ? (Math.random() - 0.5) * game.shake : 0;
@@ -1721,6 +2299,50 @@ function draw() {
   drawMuzzleFlash();
   ctx.restore();
   drawTransition();
+  drawCrosshair();
+}
+
+function drawPk() {
+  const rect = canvas.getBoundingClientRect();
+  const shakeX = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+  const shakeY = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+
+  drawBackground(rect.width, rect.height);
+  if (pk.match.frenzy) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(242,184,75,0.88)";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, rect.width - 8, rect.height - 8);
+    ctx.fillStyle = "rgba(226,61,82,0.16)";
+    ctx.fillRect(0, 0, rect.width, rect.height);
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+  pk.match.birds.filter((bird) => bird.alive).forEach((bird) => drawBird(bird));
+  drawFallingBirds();
+  drawFeathers();
+  drawBullets();
+  drawHitBursts();
+  drawHunter();
+  drawMuzzleFlash();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.94)";
+  ctx.font = "700 18px Arial";
+  ctx.fillText(`${pk.match.players.player1}: ${pk.match.scores.player1}`, 18, 32);
+  ctx.fillText(`${pk.match.players.player2}: ${pk.match.scores.player2}`, 18, 56);
+  ctx.textAlign = "right";
+  ctx.fillText(`${pk.match.timeLeft}s`, rect.width - 18, 32);
+  if (pk.match.frenzy) {
+    ctx.fillStyle = "#f2b84b";
+    ctx.font = "800 26px Arial";
+    ctx.fillText("FRENZY TIME", rect.width - 18, 64);
+  }
+  ctx.restore();
+
   drawCrosshair();
 }
 
@@ -1812,6 +2434,14 @@ function drawBird(bird) {
   ctx.beginPath();
   ctx.arc(bird.radius * 0.84, -bird.radius * 0.22, 2.4, 0, Math.PI * 2);
   ctx.fill();
+
+  if (bird.type === "golden" || bird.type === "bomb") {
+    ctx.fillStyle = bird.type === "golden" ? "#ffffff" : "#f2b84b";
+    ctx.font = `700 ${Math.max(11, bird.radius * 0.7)}px Arial`;
+    ctx.textAlign = "center";
+    ctx.fillText(bird.type === "golden" ? "+5" : "-3", -bird.radius * 0.08, bird.radius * 0.22);
+    ctx.textAlign = "start";
+  }
 
   if (bird.maxHp > 1) {
     const hpWidth = bird.radius * 1.75;
@@ -1966,6 +2596,11 @@ function drawCrosshair() {
 }
 
 function clickTarget(event) {
+  if (pk.match.active) {
+    clickPkTarget(event);
+    return;
+  }
+
   if (!game.running || game.transition) return;
 
   const rect = canvas.getBoundingClientRect();
@@ -2042,8 +2677,39 @@ function restoreSettings() {
   setDifficulty(savedDifficulty);
 }
 
-startButton.addEventListener("click", startGame);
-restartButton.addEventListener("click", startGame);
+function handleStartButton() {
+  if (game.selectedMode === "pk") {
+    pkStatus.textContent = pk.connected
+      ? "Press Ready. PK starts when both players are ready."
+      : "Connect to a room before starting Two Player PK.";
+    return;
+  }
+
+  if (game.selectedMode === "farm") {
+    showAchievementToast("Farm Defense coming soon", "");
+    return;
+  }
+
+  startGame();
+}
+
+startButton.addEventListener("click", handleStartButton);
+restartPkButton.addEventListener("click", () => {
+  pkResultActions.classList.add("hidden");
+  startButton.classList.remove("hidden");
+  pk.ready = true;
+  readyPkButton.textContent = "Cancel";
+  sendPkState(true);
+  maybeStartPkCountdown();
+});
+backToMenuButton.addEventListener("click", backToMenu);
+restartButton.addEventListener("click", () => {
+  if (pk.match.active || game.selectedMode === "pk") {
+    pkStatus.textContent = "Use Restart PK or Back to Menu for PK rounds.";
+    return;
+  }
+  startGame();
+});
 quitButton.addEventListener("click", quitGame);
 canvas.addEventListener("click", clickTarget);
 canvas.addEventListener("mousemove", moveCrosshair);
@@ -2058,6 +2724,9 @@ clearLeaderboardButton.addEventListener("click", () => {
   renderLeaderboard();
 });
 claimDailyButton.addEventListener("click", claimDailyReward);
+modeButtons.forEach((button) => {
+  button.addEventListener("click", () => setMode(button.dataset.mode));
+});
 difficultyButtons.forEach((button) => {
   button.addEventListener("click", () => setDifficulty(button.dataset.difficulty));
 });
