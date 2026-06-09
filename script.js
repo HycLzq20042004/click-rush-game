@@ -32,6 +32,8 @@ const resultBosses = document.querySelector("#resultBosses");
 const resultCombo = document.querySelector("#resultCombo");
 const resultTime = document.querySelector("#resultTime");
 const resultDifficulty = document.querySelector("#resultDifficulty");
+const resultCoins = document.querySelector("#resultCoins");
+const resultAccuracy = document.querySelector("#resultAccuracy");
 const bossIcon = document.querySelector("#bossIcon");
 const bossStage = document.querySelector("#bossStage");
 const bossName = document.querySelector("#bossName");
@@ -41,6 +43,9 @@ const bossHealthFill = document.querySelector("#bossHealthFill");
 const bossDamageText = document.querySelector("#bossDamageText");
 const achievementList = document.querySelector("#achievementList");
 const achievementToast = document.querySelector("#achievementToast");
+const claimDailyButton = document.querySelector("#claimDailyButton");
+const dailyRewardText = document.querySelector("#dailyRewardText");
+const taskList = document.querySelector("#taskList");
 const tutorialOverlay = document.querySelector("#tutorialOverlay");
 const tutorialCloseButton = document.querySelector("#tutorialCloseButton");
 const appearanceSummary = document.querySelector("#appearanceSummary");
@@ -102,6 +107,33 @@ const achievements = [
   { id: "sharpshooter", title: "Sharpshooter", description: "Hit 20 birds in one run." },
   { id: "normal-clear", title: "Field Champion", description: "Clear Normal difficulty." },
   { id: "hard-clear", title: "Sky Master", description: "Clear Hard difficulty." },
+];
+
+const dailyTasks = [
+  {
+    id: "hits-20",
+    title: "Steady Hunter",
+    description: "Hit 20 birds in one run.",
+    target: 20,
+    reward: 8,
+    progress: () => game.runHits,
+  },
+  {
+    id: "combo-10",
+    title: "Keep The Streak",
+    description: "Reach a 10-hit combo.",
+    target: 10,
+    reward: 10,
+    progress: () => game.bestCombo,
+  },
+  {
+    id: "flocks-2",
+    title: "Flock Cleaner",
+    description: "Clear 2 flocks in one run.",
+    target: 2,
+    reward: 12,
+    progress: () => game.bossesDefeated,
+  },
 ];
 
 const weaponCatalog = [
@@ -189,6 +221,8 @@ const game = {
   running: false,
   score: 0,
   coinsEarned: 0,
+  runCoinsEarned: 0,
+  taskCoinsEarned: 0,
   timeLeft: difficulties.normal.duration,
   target: null,
   birds: [],
@@ -250,6 +284,7 @@ const skinKey = "click-rush-skin";
 const achievementKey = "bird-rush-achievements";
 const tutorialKey = "bird-rush-tutorial-seen";
 const coinKey = "bird-rush-coins";
+const dailyStateKey = "bird-rush-daily-state";
 const inventoryKey = "bird-rush-inventory";
 const equippedWeaponKey = "bird-rush-equipped-weapon";
 
@@ -302,6 +337,7 @@ function updateHud() {
   powerStatusEl.textContent = getPowerStatus();
   quitButton.disabled = !game.running;
   updateLoadoutDisplay();
+  renderTasks();
 }
 
 function getPowerStatus() {
@@ -441,8 +477,8 @@ function unlockAchievement(id) {
   showAchievementToast(achievement.title);
 }
 
-function showAchievementToast(title) {
-  achievementToast.textContent = `Achievement unlocked: ${title}`;
+function showAchievementToast(title, prefix = "Achievement unlocked") {
+  achievementToast.textContent = prefix ? `${prefix}: ${title}` : title;
   achievementToast.classList.remove("hidden");
   clearTimeout(showAchievementToast.timerId);
   showAchievementToast.timerId = setTimeout(() => {
@@ -471,6 +507,117 @@ function addCoins(amount) {
   saveCoins(getCoins() + earned);
   updateLoadoutDisplay();
   return earned;
+}
+
+function todayId() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function freshDailyState() {
+  return {
+    date: todayId(),
+    rewardClaimed: false,
+    completedTasks: [],
+  };
+}
+
+function getDailyState() {
+  try {
+    const state = JSON.parse(localStorage.getItem(dailyStateKey)) || freshDailyState();
+    if (state.date !== todayId()) return freshDailyState();
+    return {
+      date: state.date,
+      rewardClaimed: Boolean(state.rewardClaimed),
+      completedTasks: Array.isArray(state.completedTasks) ? state.completedTasks : [],
+    };
+  } catch {
+    return freshDailyState();
+  }
+}
+
+function saveDailyState(state) {
+  localStorage.setItem(dailyStateKey, JSON.stringify(state));
+}
+
+function claimDailyReward() {
+  const state = getDailyState();
+  if (state.rewardClaimed) {
+    showAchievementToast("Daily bonus already claimed", "");
+    return;
+  }
+
+  state.rewardClaimed = true;
+  saveDailyState(state);
+  addCoins(20);
+  renderDailyReward();
+  showAchievementToast("Daily bonus +20 coins", "");
+}
+
+function completedTaskIds(state = getDailyState()) {
+  return new Set(state.completedTasks);
+}
+
+function taskProgress(task) {
+  return Math.min(task.target, Math.max(0, task.progress()));
+}
+
+function taskIsComplete(task) {
+  return taskProgress(task) >= task.target;
+}
+
+function claimCompletedTasks() {
+  const state = getDailyState();
+  const completed = completedTaskIds(state);
+  let earned = 0;
+
+  dailyTasks.forEach((task) => {
+    if (completed.has(task.id) || !taskIsComplete(task)) return;
+    completed.add(task.id);
+    earned += task.reward;
+  });
+
+  if (earned > 0) {
+    state.completedTasks = [...completed];
+    saveDailyState(state);
+    addCoins(earned);
+    showAchievementToast(`Daily tasks +${earned} coins`, "");
+  }
+
+  renderTasks();
+  return earned;
+}
+
+function renderDailyReward() {
+  const state = getDailyState();
+  claimDailyButton.disabled = state.rewardClaimed;
+  claimDailyButton.textContent = state.rewardClaimed ? "Claimed" : "Claim +20";
+  dailyRewardText.textContent = state.rewardClaimed
+    ? "Daily bonus claimed. New bonus arrives tomorrow."
+    : "Claim today's login bonus before starting a run.";
+}
+
+function renderTasks() {
+  const completed = completedTaskIds();
+  taskList.innerHTML = dailyTasks.map((task) => {
+    const progress = taskProgress(task);
+    const isClaimed = completed.has(task.id);
+    const isReady = !isClaimed && progress >= task.target;
+    return `
+      <div class="task-item ${isClaimed ? "done" : isReady ? "ready" : ""}">
+        <div>
+          <strong>${task.title}</strong>
+          <span>${task.description}</span>
+        </div>
+        <div class="task-progress">
+          <span>${isClaimed ? "Done" : `${progress} / ${task.target}`}</span>
+          <small>+${task.reward} coins</small>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
 function getOwnedWeaponIds() {
@@ -512,14 +659,14 @@ function buyWeapon(id) {
 
   const coins = getCoins();
   if (coins < weapon.price) {
-    showAchievementToast(`Need ${weapon.price - coins} more coins`);
+    showAchievementToast(`Need ${weapon.price - coins} more coins`, "");
     return;
   }
 
   saveCoins(coins - weapon.price);
   saveOwnedWeaponIds([...getOwnedWeaponIds(), weapon.id]);
   equipWeapon(weapon.id);
-  showAchievementToast(`Purchased: ${weapon.name}`);
+  showAchievementToast(`Purchased: ${weapon.name}`, "");
 }
 
 function updateLoadoutDisplay() {
@@ -1398,6 +1545,8 @@ function startGame(options = {}) {
   game.playerName = getPlayerName();
   game.score = 0;
   game.coinsEarned = 0;
+  game.runCoinsEarned = 0;
+  game.taskCoinsEarned = 0;
   game.combo = 0;
   game.bestCombo = 0;
   game.runHits = 0;
@@ -1431,22 +1580,28 @@ function startGame(options = {}) {
 
 function renderResults(rank, reason) {
   const bosses = getBosses();
+  const totalShots = game.runHits + game.runMisses;
+  const accuracy = totalShots > 0 ? Math.round((game.runHits / totalShots) * 100) : 0;
+  const taskText = game.taskCoinsEarned > 0 ? `, daily tasks +${game.taskCoinsEarned}` : "";
+  const coinBreakdown = `run +${game.runCoinsEarned}${taskText}`;
   resultPlayer.textContent = game.playerName;
   resultScore.textContent = game.score;
   resultBosses.textContent = `${game.bossesDefeated} / ${bosses.length}`;
   resultCombo.textContent = `x${game.bestCombo}`;
   resultTime.textContent = game.clearTime ? formatTime(game.clearTime) : "Not cleared";
   resultDifficulty.textContent = getDifficulty().label;
+  resultCoins.textContent = `+${game.coinsEarned}`;
+  resultAccuracy.textContent = `${accuracy}%`;
   resultPanel.classList.remove("hidden");
 
   overlay.querySelector("h1").textContent = reason === "cleared"
     ? "Bird Rush Cleared"
     : reason === "quit" ? "Run Ended" : rank === 1 ? "New Top Score" : "Time Up";
   overlay.querySelector("p").textContent = game.clearTime
-    ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)}, earned ${game.coinsEarned} coins, and reached #${rank}.`
+    ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)}, earned ${game.coinsEarned} coins (${coinBreakdown}), and reached #${rank}.`
     : reason === "quit"
-      ? `${game.playerName}, you quit with ${game.score} points. You earned ${game.coinsEarned} coins and reached #${rank}.`
-    : `${game.playerName}, final score ${game.score}. You earned ${game.coinsEarned} coins and reached #${rank}.`;
+      ? `${game.playerName}, you quit with ${game.score} points. You earned ${game.coinsEarned} coins (${coinBreakdown}) and reached #${rank}.`
+    : `${game.playerName}, final score ${game.score}. You earned ${game.coinsEarned} coins (${coinBreakdown}) and reached #${rank}.`;
   startButton.textContent = "Play Again";
 }
 
@@ -1472,7 +1627,9 @@ function endGame(reason = "timeout") {
     localStorage.setItem(bestStorageKey(), String(game.score));
   }
   const runCoins = Math.floor(game.score / 100) + game.bossesDefeated * 2 + (reason === "cleared" ? 5 : 0);
-  game.coinsEarned = addCoins(reason === "quit" ? Math.max(0, runCoins) : Math.max(2, runCoins));
+  game.runCoinsEarned = addCoins(reason === "quit" ? Math.max(0, runCoins) : Math.max(2, runCoins));
+  game.taskCoinsEarned = claimCompletedTasks();
+  game.coinsEarned = game.runCoinsEarned + game.taskCoinsEarned;
   checkRunAchievements(reason);
   renderLeaderboard();
   renderResults(rank, reason);
@@ -1900,6 +2057,7 @@ clearLeaderboardButton.addEventListener("click", () => {
   localStorage.removeItem(bestStorageKey());
   renderLeaderboard();
 });
+claimDailyButton.addEventListener("click", claimDailyReward);
 difficultyButtons.forEach((button) => {
   button.addEventListener("click", () => setDifficulty(button.dataset.difficulty));
 });
@@ -1949,6 +2107,8 @@ restoreSettings();
 updateHud();
 renderLeaderboard();
 renderAchievements();
+renderDailyReward();
+renderTasks();
 renderBoss();
 renderOpponent();
 resizeCanvas();

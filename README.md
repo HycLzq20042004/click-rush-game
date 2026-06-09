@@ -15,6 +15,8 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Open Appearance to choose hunter gender, character color, and weapon color.
 - Open Settings to adjust game music, hit sounds, and stage brightness.
 - Earn coins after each run.
+- Claim a daily coin bonus once per day.
+- Complete daily tasks for extra coins after a run.
 - Use the shop to buy weapons with larger magazines or higher damage.
 - Use the bag to equip a weapon before starting.
 - A hunter stands near the bottom of the stage.
@@ -34,6 +36,7 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Achievements track milestones like first hit, 10 combo, clean flock, and difficulty clears.
 - Clearing every flock ends the run early and records the clear time.
 - Completed runs rank by clear time. Unfinished runs show final score.
+- The result panel shows coins earned and shot accuracy.
 - The shop includes small-price weapons up to 10 shells and 10 damage.
 
 ## Online PK
@@ -47,6 +50,7 @@ https://hyclzq20042004.github.io/click-rush-game/
 ## Simple Tuning Points
 
 - Game time: edit `duration` in `script.js`.
+- Daily bonus and task rewards: edit `claimDailyReward` and `dailyTasks` in `script.js`.
 - Flock size: edit `baseFlock` in `bossRosters`.
 - Bird movement: edit `skill` and `skillText` in `bossRosters`.
 - Difficulty behavior: edit `difficulties` in `script.js`.

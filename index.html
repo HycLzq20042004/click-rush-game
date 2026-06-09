@@ -99,11 +99,19 @@
           </div>
           <div>
             <span class="label">Time</span>
-            <strong id="resultTime">30.0s</strong>
+            <strong id="resultTime">65.0s</strong>
           </div>
           <div>
             <span class="label">Difficulty</span>
             <strong id="resultDifficulty">Normal</strong>
+          </div>
+          <div>
+            <span class="label">Coins</span>
+            <strong id="resultCoins">+0</strong>
+          </div>
+          <div>
+            <span class="label">Accuracy</span>
+            <strong id="resultAccuracy">0%</strong>
           </div>
         </div>
         <button id="startButton" type="button">Start</button>
@@ -181,6 +189,18 @@
         </div>
       </div>
       <div id="achievementList" class="achievement-list"></div>
+    </section>
+
+    <section class="tasks" aria-label="daily tasks">
+      <div class="leaderboard-heading">
+        <div>
+          <span class="label">Daily</span>
+          <h2>Tasks</h2>
+        </div>
+        <button id="claimDailyButton" class="ghost-button" type="button">Claim +20</button>
+      </div>
+      <p id="dailyRewardText" class="helper-dark">Come back each day for a coin bonus.</p>
+      <div id="taskList" class="task-list"></div>
     </section>
 
     <div id="achievementToast" class="achievement-toast hidden" role="status" aria-live="polite"></div>
