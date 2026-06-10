@@ -137,6 +137,37 @@ const pkConfig = {
   },
 };
 
+const farmConfig = {
+  FARM_ROUND_TIME: 60,
+  FARM_PLOT_COUNT: 5,
+  CARROT_GROW_TIME: 30,
+  CARROT_HP: 3,
+  CARROT_SELL_PRICE: 5,
+  FARM_BIRD_SPAWN_INTERVAL: 2400,
+  FARM_BIRD_SPEED: 1.45,
+  FARM_BIRD_DAMAGE: 1,
+};
+
+const farm = {
+  active: false,
+  phase: "idle",
+  timeLeft: farmConfig.FARM_ROUND_TIME,
+  startedAt: 0,
+  plots: [],
+  birds: [],
+  nextCropId: 1,
+  nextBirdId: 1,
+  nextSpawnAt: 0,
+  harvestedCarrot: 0,
+  lostCrops: 0,
+  birdsDefeated: 0,
+  runHits: 0,
+  runMisses: 0,
+  bestCombo: 0,
+  combo: 0,
+  addedToBag: false,
+};
+
 const genderOptions = {
   male: { label: "Male", name: "Male", hair: "#263241", shoulder: 36 },
   female: { label: "Female", name: "Female", hair: "#5a3825", shoulder: 32 },
@@ -199,6 +230,7 @@ const marketItems = [
   { itemId: "golden_bird", name: "Golden Bird", type: "bird", category: "hunt", sellPrice: 5, sellable: true },
   { itemId: "tough_bird", name: "Tough Bird", type: "bird", category: "hunt", sellPrice: 3, sellable: true },
   { itemId: "bomb_bird", name: "Bomb Bird", type: "bird", category: "hunt", sellPrice: 0, sellable: false },
+  { itemId: "carrot", name: "Carrot", type: "crop", category: "crop", sellPrice: 5, sellable: true },
 ];
 
 const weaponCatalog = [
@@ -398,6 +430,16 @@ function birdMaxHp(index = game.bossIndex) {
 }
 
 function updateHud() {
+  if (farm.active) {
+    scoreEl.textContent = farm.birdsDefeated;
+    timeEl.textContent = farm.timeLeft;
+    comboEl.textContent = `x${farm.combo}`;
+    powerStatusEl.textContent = getPowerStatus();
+    quitButton.disabled = true;
+    updateLoadoutDisplay();
+    return;
+  }
+
   if (pk.match.active) {
     scoreEl.textContent = pk.match.scores[pk.role] || 0;
     timeEl.textContent = pk.match.timeLeft;
@@ -1045,21 +1087,17 @@ function normalizeRoomCode(value) {
 }
 
 function setMode(mode) {
-  if (mode === "farm") {
-    pkStatus.textContent = "Farm Defense is coming soon.";
-    showAchievementToast("Farm Defense coming soon", "");
-    return;
-  }
-
   game.selectedMode = mode;
   modeButtons.forEach((button) => {
     button.classList.toggle("active", button.dataset.mode === mode);
   });
 
-  startButton.textContent = mode === "pk" ? "Ready for PK" : "Start";
+  startButton.textContent = mode === "pk" ? "Ready for PK" : mode === "farm" ? "Start Farm" : "Start";
   pkStatus.textContent = mode === "pk"
     ? "Connect to a room, then both players press Ready."
-    : "Enter the same room code on two devices.";
+    : mode === "farm"
+      ? "Farm Defense: plant carrots, protect crops, then sell harvest in Market."
+      : "Enter the same room code on two devices.";
 }
 
 function pkPlayers() {
@@ -1473,12 +1511,13 @@ function showPkResults(matchState = null) {
 function backToMenu() {
   pk.match.active = false;
   pk.match.phase = "idle";
+  if (farm.active || farm.phase === "ended") resetFarmState();
   game.running = false;
   cancelAnimationFrame(game.animationId);
   stopMusic();
   pkResultActions.classList.add("hidden");
   startButton.classList.remove("hidden");
-  startButton.textContent = game.selectedMode === "pk" ? "Ready for PK" : "Start";
+  startButton.textContent = game.selectedMode === "pk" ? "Ready for PK" : game.selectedMode === "farm" ? "Start Farm" : "Start";
   overlay.querySelector("h1").textContent = "Bird Rush";
   overlay.querySelector("p").textContent = "Pick a difficulty, tune your hunter, and clear every flying flock.";
   overlay.classList.remove("hidden");
@@ -1505,6 +1544,320 @@ function updatePkPanel() {
     bossHealthText.textContent = `${aliveCount} shared birds`;
     bossHealthFill.style.width = `${pk.match.phase === "ended" ? 100 : Math.max(0, Math.min(100, (pkConfig.duration - pk.match.timeLeft) / pkConfig.duration * 100))}%`;
   }
+}
+
+function resetFarmState() {
+  farm.active = false;
+  farm.phase = "idle";
+  farm.timeLeft = farmConfig.FARM_ROUND_TIME;
+  farm.startedAt = 0;
+  farm.plots = Array.from({ length: farmConfig.FARM_PLOT_COUNT }, (_, index) => ({
+    id: `plot-${index + 1}`,
+    index,
+    crop: null,
+  }));
+  farm.birds = [];
+  farm.nextCropId = 1;
+  farm.nextBirdId = 1;
+  farm.nextSpawnAt = 0;
+  farm.harvestedCarrot = 0;
+  farm.lostCrops = 0;
+  farm.birdsDefeated = 0;
+  farm.runHits = 0;
+  farm.runMisses = 0;
+  farm.bestCombo = 0;
+  farm.combo = 0;
+  farm.addedToBag = false;
+}
+
+function cropProgress(crop, now = Date.now()) {
+  if (!crop) return 0;
+  return Math.min(100, Math.floor(((now - crop.plantedAt) / 1000 / crop.growTime) * 100));
+}
+
+function plantCarrot(plot) {
+  if (!farm.active || farm.phase !== "playing" || plot.crop) return;
+  plot.crop = {
+    id: `carrot-${farm.nextCropId++}`,
+    cropType: "carrot",
+    growth: 0,
+    plantedAt: Date.now(),
+    growTime: farmConfig.CARROT_GROW_TIME,
+    hp: farmConfig.CARROT_HP,
+    maxHp: farmConfig.CARROT_HP,
+    status: "growing",
+  };
+  showAchievementToast("Carrot planted", "");
+}
+
+function harvestCrop(plot) {
+  const crop = plot.crop;
+  if (!crop || crop.status !== "mature") return;
+  crop.status = "harvested";
+  farm.harvestedCarrot += 1;
+  plot.crop = null;
+  showAchievementToast("Carrot harvested into Bag", "");
+}
+
+function damageCrop(plot, damage = farmConfig.FARM_BIRD_DAMAGE) {
+  const crop = plot?.crop;
+  if (!crop || crop.status === "dead" || crop.status === "harvested") return;
+  crop.hp = Math.max(0, crop.hp - damage);
+  if (crop.hp <= 0) {
+    crop.status = "dead";
+    farm.lostCrops += 1;
+  }
+}
+
+function farmPlotRects() {
+  const rect = canvas.getBoundingClientRect();
+  const gap = 10;
+  const plotWidth = Math.min(112, (rect.width - gap * (farmConfig.FARM_PLOT_COUNT + 1)) / farmConfig.FARM_PLOT_COUNT);
+  const plotHeight = 78;
+  const totalWidth = plotWidth * farmConfig.FARM_PLOT_COUNT + gap * (farmConfig.FARM_PLOT_COUNT - 1);
+  const startX = (rect.width - totalWidth) / 2;
+  const y = rect.height - plotHeight - 14;
+  return farm.plots.map((plot, index) => ({
+    plot,
+    x: startX + index * (plotWidth + gap),
+    y,
+    width: plotWidth,
+    height: plotHeight,
+  }));
+}
+
+function plotCenter(plotId) {
+  const found = farmPlotRects().find((item) => item.plot.id === plotId);
+  if (!found) return { x: 0, y: 0 };
+  return { x: found.x + found.width / 2, y: found.y + found.height / 2 };
+}
+
+function farmTargets() {
+  return farm.plots.filter((plot) => plot.crop && plot.crop.status !== "dead" && plot.crop.status !== "harvested");
+}
+
+function makeFarmBird() {
+  const targets = farmTargets();
+  if (targets.length === 0) return null;
+  const rect = canvas.getBoundingClientRect();
+  const targetPlot = targets[Math.floor(Math.random() * targets.length)];
+  const target = plotCenter(targetPlot.id);
+  const radius = 18;
+  const direction = Math.random() > 0.5 ? 1 : -1;
+  return {
+    id: `farm-bird-${farm.nextBirdId++}`,
+    x: direction > 0 ? -radius : rect.width + radius,
+    y: 48 + Math.random() * (rect.height * 0.46),
+    targetX: target.x,
+    targetY: target.y,
+    targetPlotId: targetPlot.id,
+    hp: 1,
+    maxHp: 1,
+    damage: farmConfig.FARM_BIRD_DAMAGE,
+    speed: farmConfig.FARM_BIRD_SPEED + Math.random() * 0.35,
+    radius,
+    direction,
+    flap: Math.random() * Math.PI * 2,
+    color: "#64748b",
+    hitFlash: 0,
+  };
+}
+
+function startFarmDefense() {
+  clearInterval(game.timerId);
+  cancelAnimationFrame(game.animationId);
+  clearInterval(pk.countdownId);
+  pk.countdownId = null;
+
+  resetFarmState();
+  farm.active = true;
+  farm.phase = "playing";
+  farm.startedAt = Date.now();
+  farm.nextSpawnAt = Date.now() + 900;
+
+  game.running = true;
+  game.score = 0;
+  game.combo = 0;
+  game.bestCombo = 0;
+  game.runHits = 0;
+  game.runMisses = 0;
+  game.bullets = [];
+  game.fallingBirds = [];
+  game.feathers = [];
+  game.hitBursts = [];
+  game.crosshair.visible = false;
+  game.ammo = game.maxAmmo;
+  game.reloading = false;
+  game.reloadEndsAt = 0;
+  game.transition = null;
+  resultPanel.classList.add("hidden");
+  pkResultActions.classList.add("hidden");
+  startButton.classList.remove("hidden");
+  overlay.classList.add("hidden");
+  pkStatus.textContent = "Farm Defense started. Click empty plots to plant carrots.";
+  playSound("start");
+  startMusic();
+  updateFarmPanel();
+  updateHud();
+  game.animationId = requestAnimationFrame(farmLoop);
+}
+
+function farmLoop() {
+  if (!farm.active) return;
+  updateReload();
+  updateCrosshair();
+  updateFarm();
+  updateBullets();
+  updateFallingBirds();
+  updateFeathers();
+  draw();
+  game.animationId = requestAnimationFrame(farmLoop);
+}
+
+function updateFarm() {
+  const now = Date.now();
+  farm.timeLeft = Math.max(0, farmConfig.FARM_ROUND_TIME - Math.floor((now - farm.startedAt) / 1000));
+
+  farm.plots.forEach((plot) => {
+    const crop = plot.crop;
+    if (!crop || crop.status !== "growing") return;
+    crop.growth = cropProgress(crop, now);
+    if (crop.growth >= 100) {
+      crop.status = "mature";
+      harvestCrop(plot);
+    }
+  });
+
+  if (now >= farm.nextSpawnAt) {
+    const bird = makeFarmBird();
+    if (bird) farm.birds.push(bird);
+    farm.nextSpawnAt = now + farmConfig.FARM_BIRD_SPAWN_INTERVAL;
+  }
+
+  updateFarmBirds();
+  updateFarmPanel();
+  updateHud();
+  if (farm.timeLeft <= 0) endFarmDefense();
+}
+
+function updateFarmBirds() {
+  farm.birds.forEach((bird) => {
+    const dx = bird.targetX - bird.x;
+    const dy = bird.targetY - bird.y;
+    const distance = Math.max(1, Math.hypot(dx, dy));
+    bird.x += (dx / distance) * bird.speed;
+    bird.y += (dy / distance) * bird.speed;
+    bird.flap += 0.24;
+    bird.hitFlash = Math.max(0, (bird.hitFlash || 0) - 1);
+    if (distance <= bird.radius + 8) {
+      const plot = farm.plots.find((item) => item.id === bird.targetPlotId);
+      damageCrop(plot, bird.damage);
+      bird.done = true;
+    }
+  });
+  farm.birds = farm.birds.filter((bird) => !bird.done);
+}
+
+function clickFarm(event) {
+  if (!farm.active || farm.phase !== "playing") return;
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  game.crosshair.x = x;
+  game.crosshair.y = y;
+  game.crosshair.visible = true;
+
+  const plotHit = farmPlotRects().find((item) => (
+    x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + item.height
+  ));
+  if (plotHit && !plotHit.plot.crop) {
+    plantCarrot(plotHit.plot);
+    updateFarmPanel();
+    draw();
+    return;
+  }
+
+  if (!spendShell()) return;
+  const hit = [...farm.birds]
+    .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
+    .find((bird) => pointInside(bird, x, y));
+
+  fireBullet({ x, y });
+  if (!hit) {
+    farm.runMisses += 1;
+    farm.combo = 0;
+    return;
+  }
+
+  hit.hp -= game.weaponDamage;
+  hit.hitFlash = 7;
+  farm.runHits += 1;
+  farm.combo += 1;
+  farm.bestCombo = Math.max(farm.bestCombo, farm.combo);
+  if (hit.hp <= 0) {
+    farm.birdsDefeated += 1;
+    farm.birds = farm.birds.filter((bird) => bird !== hit);
+    game.fallingBirds.push({
+      ...hit,
+      vx: hit.direction * (1.2 + Math.random()),
+      vy: -1.8 - Math.random(),
+      gravity: 0.24,
+      rotation: 0,
+      spin: hit.direction * 0.18,
+      life: 80,
+    });
+    createFeathers(hit);
+    game.hitBursts.push({ x: hit.x, y: hit.y, radius: 8, life: 18, color: hit.color });
+    playSound("hit");
+  }
+}
+
+function addFarmHarvestToBag() {
+  if (farm.addedToBag || farm.harvestedCarrot <= 0) return;
+  addLootToBag({ carrot: farm.harvestedCarrot });
+  farm.addedToBag = true;
+}
+
+function endFarmDefense() {
+  if (!farm.active) return;
+  farm.phase = "ended";
+  farm.active = false;
+  game.running = false;
+  cancelAnimationFrame(game.animationId);
+  stopMusic();
+  addFarmHarvestToBag();
+  showFarmResults();
+  updateHud();
+  draw();
+}
+
+function showFarmResults() {
+  const totalShots = farm.runHits + farm.runMisses;
+  const accuracy = totalShots > 0 ? Math.round((farm.runHits / totalShots) * 100) : 0;
+  const totalValue = farm.harvestedCarrot * farmConfig.CARROT_SELL_PRICE;
+
+  resultPanel.classList.add("hidden");
+  pkResultActions.classList.remove("hidden");
+  startButton.classList.add("hidden");
+  restartPkButton.textContent = "Play Again";
+  backToMenuButton.textContent = "Back to Menu";
+  overlay.querySelector("h1").textContent = "Farm Defense Complete";
+  overlay.querySelector("p").textContent =
+    `Harvested Carrot x ${farm.harvestedCarrot}. Potential value ${totalValue} coins. ` +
+    `Lost crops ${farm.lostCrops}, birds defeated ${farm.birdsDefeated}, best combo x${farm.bestCombo}, accuracy ${accuracy}%. Harvest added to Bag.`;
+  overlay.classList.remove("hidden");
+  pkStatus.textContent = "Farm harvest was added to Bag. Open Market to sell crops.";
+}
+
+function updateFarmPanel() {
+  if (!farm.active && farm.phase !== "ended") return;
+  bossIcon.className = "boss-icon sparrow";
+  bossIcon.textContent = "FD";
+  bossStage.textContent = "Farm Defense";
+  bossName.textContent = "Carrot Field";
+  bossSkillText.textContent = `Harvested ${farm.harvestedCarrot} | Lost ${farm.lostCrops} | Birds defeated ${farm.birdsDefeated}`;
+  bossHealthText.textContent = `${farm.timeLeft}s | ${getWeapon().name} | ${getPowerStatus()}`;
+  bossHealthFill.style.width = `${Math.max(0, Math.min(100, (farmConfig.FARM_ROUND_TIME - farm.timeLeft) / farmConfig.FARM_ROUND_TIME * 100))}%`;
 }
 
 function phaseLabel(state) {
@@ -2268,6 +2621,7 @@ function startGame(options = {}) {
   cancelAnimationFrame(game.animationId);
   clearInterval(pk.countdownId);
   pk.countdownId = null;
+  if (farm.active || farm.phase === "ended") resetFarmState();
 
   game.running = true;
   pk.ready = false;
@@ -2339,6 +2693,7 @@ function renderResults(rank, reason) {
 
 function quitGame() {
   if (pk.match.active) return;
+  if (farm.active) return;
   if (!game.running) return;
   endGame("quit");
 }
@@ -2436,6 +2791,11 @@ function drawPowerUp() {
 }
 
 function draw() {
+  if (farm.active || farm.phase === "ended") {
+    drawFarm();
+    return;
+  }
+
   if (pk.match.active || pk.match.phase === "ended") {
     drawPk();
     return;
@@ -2458,6 +2818,110 @@ function draw() {
   drawMuzzleFlash();
   ctx.restore();
   drawTransition();
+  drawCrosshair();
+}
+
+function drawFarmPlot(item, now) {
+  const { plot, x, y, width, height } = item;
+  const crop = plot.crop;
+  ctx.save();
+  ctx.fillStyle = "#6f4a2d";
+  ctx.strokeStyle = "rgba(23,32,51,0.28)";
+  ctx.lineWidth = 2;
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeRect(x, y, width, height);
+
+  ctx.fillStyle = "rgba(255,255,255,0.16)";
+  for (let row = 1; row < 4; row += 1) {
+    ctx.fillRect(x + 6, y + row * (height / 4), width - 12, 2);
+  }
+
+  if (!crop) {
+    ctx.fillStyle = "rgba(255,255,255,0.86)";
+    ctx.font = "700 12px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("Plant", x + width / 2, y + height / 2 + 4);
+    ctx.restore();
+    return;
+  }
+
+  const progress = crop.status === "mature" || crop.status === "harvested" ? 100 : cropProgress(crop, now);
+  const stemHeight = 14 + progress * 0.28;
+  const centerX = x + width / 2;
+  const baseY = y + height - 15;
+
+  ctx.strokeStyle = crop.status === "dead" ? "#8b5a2b" : "#2f7d42";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(centerX, baseY);
+  ctx.lineTo(centerX, baseY - stemHeight);
+  ctx.stroke();
+
+  ctx.fillStyle = crop.status === "dead" ? "#9ca3af" : "#2f9f5f";
+  ctx.beginPath();
+  ctx.ellipse(centerX - 8, baseY - stemHeight + 8, 12, 5, -0.45, 0, Math.PI * 2);
+  ctx.ellipse(centerX + 8, baseY - stemHeight + 9, 12, 5, 0.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = crop.status === "dead" ? "#8b5a2b" : "#f97316";
+  ctx.beginPath();
+  ctx.moveTo(centerX - 9, baseY - 5);
+  ctx.lineTo(centerX + 9, baseY - 5);
+  ctx.lineTo(centerX + 2, baseY + 16);
+  ctx.lineTo(centerX - 2, baseY + 16);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(23,32,51,0.24)";
+  ctx.fillRect(x + 8, y + 8, width - 16, 5);
+  ctx.fillStyle = crop.status === "dead" ? "#9ca3af" : "#2f9f5f";
+  ctx.fillRect(x + 8, y + 8, (width - 16) * (progress / 100), 5);
+
+  ctx.fillStyle = "rgba(23,32,51,0.24)";
+  ctx.fillRect(x + 8, y + 18, width - 16, 5);
+  ctx.fillStyle = crop.hp <= 1 ? "#e23d52" : "#f2b84b";
+  ctx.fillRect(x + 8, y + 18, (width - 16) * Math.max(0, crop.hp / crop.maxHp), 5);
+
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.font = "700 11px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(crop.status === "dead" ? "Lost" : `${progress}%`, centerX, y + height - 7);
+  ctx.restore();
+}
+
+function drawFarm() {
+  const rect = canvas.getBoundingClientRect();
+  const shakeX = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+  const shakeY = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+  const now = Date.now();
+
+  drawBackground(rect.width, rect.height);
+  ctx.save();
+  ctx.fillStyle = "rgba(82,121,73,0.34)";
+  ctx.fillRect(0, rect.height - 126, rect.width, 88);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+  farmPlotRects().forEach((item) => drawFarmPlot(item, now));
+  farm.birds.forEach((bird) => drawBird(bird));
+  drawFallingBirds();
+  drawFeathers();
+  drawBullets();
+  drawHitBursts();
+  drawHunter();
+  drawMuzzleFlash();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.94)";
+  ctx.font = "700 17px Arial";
+  ctx.fillText(`Farm Defense | ${farm.timeLeft}s`, 18, 32);
+  ctx.fillText(`Carrot x${farm.harvestedCarrot} | Lost ${farm.lostCrops} | Birds ${farm.birdsDefeated}`, 18, 56);
+  ctx.textAlign = "right";
+  ctx.fillText(`${getWeapon().name} | ${getPowerStatus()}`, rect.width - 18, 32);
+  ctx.restore();
+
   drawCrosshair();
 }
 
@@ -2755,6 +3219,11 @@ function drawCrosshair() {
 }
 
 function clickTarget(event) {
+  if (farm.active) {
+    clickFarm(event);
+    return;
+  }
+
   if (pk.match.active) {
     clickPkTarget(event);
     return;
@@ -2845,7 +3314,7 @@ function handleStartButton() {
   }
 
   if (game.selectedMode === "farm") {
-    showAchievementToast("Farm Defense coming soon", "");
+    startFarmDefense();
     return;
   }
 
@@ -2854,6 +3323,11 @@ function handleStartButton() {
 
 startButton.addEventListener("click", handleStartButton);
 restartPkButton.addEventListener("click", () => {
+  if (game.selectedMode === "farm" || farm.phase === "ended") {
+    startFarmDefense();
+    return;
+  }
+
   pkResultActions.classList.add("hidden");
   startButton.classList.remove("hidden");
   pk.ready = true;
@@ -2865,6 +3339,10 @@ backToMenuButton.addEventListener("click", backToMenu);
 restartButton.addEventListener("click", () => {
   if (pk.match.active || game.selectedMode === "pk") {
     pkStatus.textContent = "Use Restart PK or Back to Menu for PK rounds.";
+    return;
+  }
+  if (farm.active || game.selectedMode === "farm") {
+    pkStatus.textContent = "Use Play Again or Back to Menu for Farm Defense.";
     return;
   }
   startGame();

@@ -20,6 +20,7 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Use Gun Shop to buy weapons with larger magazines or higher damage.
 - Use Weapon Backpack to equip a weapon before starting.
 - Use Hunting Bag to view loot, then sell it in Market for coins.
+- Farm Defense lets you plant carrots, protect crops from birds, and sell harvested crops in Market.
 - A hunter stands near the bottom of the stage.
 - Each flock is made of moving birds with the current flock's bird style.
 - Later flocks have tougher birds that need 2 or 3 damage to knock down.
@@ -52,13 +53,24 @@ https://hyclzq20042004.github.io/click-rush-game/
 - The last 10 seconds are Frenzy Time: birds spawn faster, golden birds are more common, and scores are doubled.
 - Both players can see Player 1 score, Player 2 score, role, timer, Frenzy state, and result.
 - If the room code is left empty, the game creates one for you to share.
-- Farm Defense is shown as a future mode and is not implemented yet.
+
+## Farm Defense
+
+- Pick Farm Defense from the main mode selector.
+- Each round lasts 60 seconds and starts with five empty plots.
+- Click an empty plot to plant a carrot.
+- Carrots grow for 30 seconds, have 3 HP, and auto-harvest when mature.
+- Birds fly in from the sides and attack planted crops.
+- Shoot birds with the currently equipped gun to protect the field.
+- Harvested carrots are added to the Hunting Bag as crop items.
+- Carrots do not pay coins directly; sell them in Market for coins.
 
 ## Simple Tuning Points
 
 - Game time: edit `duration` in `script.js`.
 - Daily bonus and task rewards: edit `claimDailyReward` and `dailyTasks` in `script.js`.
 - Hunt loot sell prices and future crop prices: edit `marketItems` in `script.js`.
+- Farm round time, plot count, carrot growth time, carrot HP, carrot sell price, bird spawn interval, bird speed, and bird damage: edit `farmConfig` in `script.js`.
 - PK total time, Frenzy timing, spawn speed, golden/bomb probability, score multiplier, and PK bird HP: edit `pkConfig` in `script.js`.
 - Flock size: edit `baseFlock` in `bossRosters`.
 - Bird movement: edit `skill` and `skillText` in `bossRosters`.
