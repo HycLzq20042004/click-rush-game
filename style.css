@@ -822,6 +822,62 @@ input {
   min-width: 96px;
 }
 
+.bag-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.item-list {
+  display: grid;
+  gap: 10px;
+}
+
+.item-card {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.item-card.empty {
+  opacity: 0.62;
+}
+
+.item-card h3,
+.item-card p {
+  margin: 0;
+}
+
+.item-card p,
+.item-value span {
+  color: var(--muted);
+}
+
+.item-value {
+  min-width: 92px;
+  text-align: right;
+}
+
+.item-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#resultLoot {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
 @media (max-width: 620px) {
   body {
     padding: 14px;
@@ -889,6 +945,18 @@ input {
 
   .weapon-card {
     grid-template-columns: 1fr;
+  }
+
+  .bag-summary,
+  .item-card,
+  .item-actions {
+    align-items: stretch;
+    flex-direction: column;
+    grid-template-columns: 1fr;
+  }
+
+  .item-value {
+    text-align: left;
   }
 
   .task-item {

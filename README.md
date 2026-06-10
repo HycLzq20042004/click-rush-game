@@ -14,11 +14,12 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Pick Easy, Normal, or Hard. Each difficulty has its own leaderboard.
 - Open Appearance to choose hunter gender, character color, and weapon color.
 - Open Settings to adjust game music, hit sounds, and stage brightness.
-- Earn coins after each run.
+- Hunting runs add birds to the Hunting Bag instead of directly converting score into coins.
 - Claim a daily coin bonus once per day.
 - Complete daily tasks for extra coins after a run.
-- Use the shop to buy weapons with larger magazines or higher damage.
-- Use the bag to equip a weapon before starting.
+- Use Gun Shop to buy weapons with larger magazines or higher damage.
+- Use Weapon Backpack to equip a weapon before starting.
+- Use Hunting Bag to view loot, then sell it in Market for coins.
 - A hunter stands near the bottom of the stage.
 - Each flock is made of moving birds with the current flock's bird style.
 - Later flocks have tougher birds that need 2 or 3 damage to knock down.
@@ -29,14 +30,14 @@ https://hyclzq20042004.github.io/click-rush-game/
 - Hits also create feathers, muzzle flash, and a small screen shake.
 - Clearing a flock shows a short next-flock transition before the next wave arrives.
 - Clear every bird in the flock to move to the next bird type.
-- Use Quit during a run to end early and keep the coins earned from the current score.
+- Use Quit during a run to end early and keep the birds already collected.
 - Missing a bird breaks the combo and loses points.
 - Higher combo streaks increase your score.
 - First-time players see a short tutorial.
 - Achievements track milestones like first hit, 10 combo, clean flock, and difficulty clears.
 - Clearing every flock ends the run early and records the clear time.
 - Completed runs rank by clear time. Unfinished runs show final score.
-- The result panel shows coins earned and shot accuracy.
+- The result panel shows hunt loot, daily task reward coins, and shot accuracy.
 - The shop includes small-price weapons up to 10 shells and 10 damage.
 
 ## Online PK
@@ -57,6 +58,7 @@ https://hyclzq20042004.github.io/click-rush-game/
 
 - Game time: edit `duration` in `script.js`.
 - Daily bonus and task rewards: edit `claimDailyReward` and `dailyTasks` in `script.js`.
+- Hunt loot sell prices and future crop prices: edit `marketItems` in `script.js`.
 - PK total time, Frenzy timing, spawn speed, golden/bomb probability, score multiplier, and PK bird HP: edit `pkConfig` in `script.js`.
 - Flock size: edit `baseFlock` in `bossRosters`.
 - Bird movement: edit `skill` and `skillText` in `bossRosters`.

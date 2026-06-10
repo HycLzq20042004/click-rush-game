@@ -44,6 +44,7 @@ const resultTime = document.querySelector("#resultTime");
 const resultDifficulty = document.querySelector("#resultDifficulty");
 const resultCoins = document.querySelector("#resultCoins");
 const resultAccuracy = document.querySelector("#resultAccuracy");
+const resultLoot = document.querySelector("#resultLoot");
 const bossIcon = document.querySelector("#bossIcon");
 const bossStage = document.querySelector("#bossStage");
 const bossName = document.querySelector("#bossName");
@@ -64,6 +65,8 @@ const selectedWeaponName = document.querySelector("#selectedWeaponName");
 const coinBalance = document.querySelector("#coinBalance");
 const openShopButton = document.querySelector("#openShopButton");
 const openBagButton = document.querySelector("#openBagButton");
+const openHuntingBagButton = document.querySelector("#openHuntingBagButton");
+const openMarketButton = document.querySelector("#openMarketButton");
 const openAchievementsButton = document.querySelector("#openAchievementsButton");
 const openSettingsButton = document.querySelector("#openSettingsButton");
 const menuOverlay = document.querySelector("#menuOverlay");
@@ -189,6 +192,15 @@ const dailyTasks = [
   },
 ];
 
+const dailyRewardCoins = 20;
+
+const marketItems = [
+  { itemId: "normal_bird", name: "Normal Bird", type: "bird", category: "hunt", sellPrice: 1, sellable: true },
+  { itemId: "golden_bird", name: "Golden Bird", type: "bird", category: "hunt", sellPrice: 5, sellable: true },
+  { itemId: "tough_bird", name: "Tough Bird", type: "bird", category: "hunt", sellPrice: 3, sellable: true },
+  { itemId: "bomb_bird", name: "Bomb Bird", type: "bird", category: "hunt", sellPrice: 0, sellable: false },
+];
+
 const weaponCatalog = [
   { id: "starter-2", name: "Starter 2", magazine: 2, damage: 1, price: 0 },
   { id: "mag-3", name: "Pocket 3", magazine: 3, damage: 1, price: 12 },
@@ -274,8 +286,8 @@ const game = {
   running: false,
   score: 0,
   coinsEarned: 0,
-  runCoinsEarned: 0,
-  taskCoinsEarned: 0,
+  taskRewardCoins: 0,
+  lootEarnedThisRun: {},
   timeLeft: difficulties.normal.duration,
   target: null,
   birds: [],
@@ -339,6 +351,7 @@ const achievementKey = "bird-rush-achievements";
 const tutorialKey = "bird-rush-tutorial-seen";
 const coinKey = "bird-rush-coins";
 const dailyStateKey = "bird-rush-daily-state";
+const huntingBagKey = "bird-rush-hunting-bag";
 const inventoryKey = "bird-rush-inventory";
 const equippedWeaponKey = "bird-rush-equipped-weapon";
 
@@ -574,6 +587,89 @@ function addCoins(amount) {
   return earned;
 }
 
+function getMarketItem(itemId) {
+  return marketItems.find((item) => item.itemId === itemId) || null;
+}
+
+function emptyHuntingBag() {
+  return {};
+}
+
+function getHuntingBag() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(huntingBagKey)) || emptyHuntingBag();
+    return Object.fromEntries(
+      Object.entries(saved)
+        .map(([itemId, quantity]) => [itemId, Math.max(0, Math.floor(Number(quantity) || 0))])
+        .filter(([, quantity]) => quantity > 0),
+    );
+  } catch {
+    return emptyHuntingBag();
+  }
+}
+
+function saveHuntingBag(bag) {
+  const cleaned = Object.fromEntries(
+    Object.entries(bag)
+      .map(([itemId, quantity]) => [itemId, Math.max(0, Math.floor(Number(quantity) || 0))])
+      .filter(([, quantity]) => quantity > 0),
+  );
+  localStorage.setItem(huntingBagKey, JSON.stringify(cleaned));
+}
+
+function addLootToBag(loot) {
+  const bag = getHuntingBag();
+  Object.entries(loot || {}).forEach(([itemId, quantity]) => {
+    const amount = Math.max(0, Math.floor(Number(quantity) || 0));
+    if (amount <= 0) return;
+    bag[itemId] = (bag[itemId] || 0) + amount;
+  });
+  saveHuntingBag(bag);
+}
+
+function addLootThisRun(itemId, amount = 1) {
+  if (!getMarketItem(itemId)) return;
+  game.lootEarnedThisRun[itemId] = (game.lootEarnedThisRun[itemId] || 0) + amount;
+}
+
+function lootItemForBird(bird) {
+  if (bird.type === "golden") return "golden_bird";
+  if (bird.type === "bomb") return "bomb_bird";
+  if ((bird.maxHp || 1) > 1) return "tough_bird";
+  return "normal_bird";
+}
+
+function formatLootList(loot, emptyText = "No hunt loot") {
+  const entries = Object.entries(loot || {}).filter(([, quantity]) => quantity > 0);
+  if (entries.length === 0) return emptyText;
+  return entries
+    .map(([itemId, quantity]) => `${getMarketItem(itemId)?.name || itemId} x ${quantity}`)
+    .join(", ");
+}
+
+function bagTotalValue() {
+  return Object.entries(getHuntingBag()).reduce((total, [itemId, quantity]) => {
+    const item = getMarketItem(itemId);
+    return total + (item?.sellable ? item.sellPrice * quantity : 0);
+  }, 0);
+}
+
+function sellItem(itemId, amount) {
+  const item = getMarketItem(itemId);
+  if (!item || !item.sellable) return;
+
+  const bag = getHuntingBag();
+  const quantity = bag[itemId] || 0;
+  const sold = amount === "all" ? quantity : Math.min(quantity, Math.max(1, Number(amount) || 1));
+  if (sold <= 0) return;
+
+  bag[itemId] = Math.max(0, quantity - sold);
+  saveHuntingBag(bag);
+  addCoins(sold * item.sellPrice);
+  showAchievementToast(`Sold ${sold} ${item.name} for ${sold * item.sellPrice} coins`, "");
+  renderCurrentMenu();
+}
+
 function todayId() {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -616,9 +712,9 @@ function claimDailyReward() {
 
   state.rewardClaimed = true;
   saveDailyState(state);
-  addCoins(20);
+  addCoins(dailyRewardCoins);
   renderDailyReward();
-  showAchievementToast("Daily bonus +20 coins", "");
+  showAchievementToast(`Daily bonus +${dailyRewardCoins} coins`, "");
 }
 
 function completedTaskIds(state = getDailyState()) {
@@ -658,7 +754,7 @@ function claimCompletedTasks() {
 function renderDailyReward() {
   const state = getDailyState();
   claimDailyButton.disabled = state.rewardClaimed;
-  claimDailyButton.textContent = state.rewardClaimed ? "Claimed" : "Claim +20";
+  claimDailyButton.textContent = state.rewardClaimed ? "Claimed" : `Claim +${dailyRewardCoins}`;
   dailyRewardText.textContent = state.rewardClaimed
     ? "Daily bonus claimed. New bonus arrives tomorrow."
     : "Claim today's login bonus before starting a run.";
@@ -766,7 +862,7 @@ function weaponCard(weapon, mode) {
 
 function renderShop() {
   menuEyebrow.textContent = "Coins";
-  menuTitle.textContent = "Shop";
+  menuTitle.textContent = "Gun Shop";
   menuContent.innerHTML = `<div class="weapon-list">${weaponCatalog.map((weapon) => weaponCard(weapon, "shop")).join("")}</div>`;
   updateLoadoutDisplay();
   menuOverlay.dataset.menu = "shop";
@@ -775,10 +871,71 @@ function renderShop() {
 function renderBag() {
   const owned = getOwnedWeaponIds().map(getWeapon);
   menuEyebrow.textContent = "Inventory";
-  menuTitle.textContent = "Bag";
+  menuTitle.textContent = "Weapon Backpack";
   menuContent.innerHTML = `<div class="weapon-list">${owned.map((weapon) => weaponCard(weapon, "bag")).join("")}</div>`;
   updateLoadoutDisplay();
   menuOverlay.dataset.menu = "bag";
+}
+
+function itemCard(item, quantity, options = {}) {
+  const totalValue = item.sellPrice * quantity;
+  const sellable = item.sellable && quantity > 0;
+  const actions = options.market
+    ? `
+      <div class="item-actions">
+        <button type="button" data-sell-one="${item.itemId}" ${sellable ? "" : "disabled"}>Sell One</button>
+        <button class="ghost-button" type="button" data-sell-all="${item.itemId}" ${sellable ? "" : "disabled"}>Sell All</button>
+      </div>
+    `
+    : "";
+
+  return `
+    <div class="item-card ${quantity > 0 ? "" : "empty"}">
+      <div>
+        <h3>${item.name}</h3>
+        <p>${item.category} | ${item.type} | ${item.sellable ? `${item.sellPrice} coins each` : "not sellable"}</p>
+      </div>
+      <div class="item-value">
+        <strong>x${quantity}</strong>
+        <span>Total ${totalValue}</span>
+      </div>
+      ${actions}
+    </div>
+  `;
+}
+
+function renderHuntingBag() {
+  const bag = getHuntingBag();
+  menuEyebrow.textContent = "Loot";
+  menuTitle.textContent = "Hunting Bag";
+  menuContent.innerHTML = `
+    <div class="bag-summary">
+      <strong>Total value: ${bagTotalValue()} coins</strong>
+      <button type="button" data-open-market>Go to Market</button>
+    </div>
+    <div class="item-list">
+      ${marketItems.map((item) => itemCard(item, bag[item.itemId] || 0)).join("")}
+    </div>
+  `;
+  updateLoadoutDisplay();
+  menuOverlay.dataset.menu = "hunting-bag";
+}
+
+function renderMarket() {
+  const bag = getHuntingBag();
+  menuEyebrow.textContent = "Trading";
+  menuTitle.textContent = "Market";
+  menuContent.innerHTML = `
+    <div class="bag-summary">
+      <strong>Sell loot for coins</strong>
+      <span>Total bag value: ${bagTotalValue()} coins</span>
+    </div>
+    <div class="item-list">
+      ${marketItems.map((item) => itemCard(item, bag[item.itemId] || 0, { market: true })).join("")}
+    </div>
+  `;
+  updateLoadoutDisplay();
+  menuOverlay.dataset.menu = "market";
 }
 
 function renderAchievementMenu() {
@@ -862,6 +1019,8 @@ function renderCurrentMenu() {
   if (menuOverlay.classList.contains("hidden")) return;
   if (menuOverlay.dataset.menu === "shop") renderShop();
   if (menuOverlay.dataset.menu === "bag") renderBag();
+  if (menuOverlay.dataset.menu === "hunting-bag") renderHuntingBag();
+  if (menuOverlay.dataset.menu === "market") renderMarket();
   if (menuOverlay.dataset.menu === "achievements") renderAchievementMenu();
   if (menuOverlay.dataset.menu === "appearance") renderAppearanceMenu();
   if (menuOverlay.dataset.menu === "settings") renderSettingsMenu();
@@ -1903,6 +2062,7 @@ function hitBird(bird) {
     });
     game.birds = game.birds.filter((item) => item !== bird);
     game.score += Math.round((25 + game.bossIndex * 8) * getDifficulty().scoreMultiplier);
+    addLootThisRun(lootItemForBird(bird));
   }
 
   updateHud();
@@ -2115,8 +2275,8 @@ function startGame(options = {}) {
   game.playerName = getPlayerName();
   game.score = 0;
   game.coinsEarned = 0;
-  game.runCoinsEarned = 0;
-  game.taskCoinsEarned = 0;
+  game.taskRewardCoins = 0;
+  game.lootEarnedThisRun = {};
   game.combo = 0;
   game.bestCombo = 0;
   game.runHits = 0;
@@ -2154,26 +2314,26 @@ function renderResults(rank, reason) {
   const bosses = getBosses();
   const totalShots = game.runHits + game.runMisses;
   const accuracy = totalShots > 0 ? Math.round((game.runHits / totalShots) * 100) : 0;
-  const taskText = game.taskCoinsEarned > 0 ? `, daily tasks +${game.taskCoinsEarned}` : "";
-  const coinBreakdown = `run +${game.runCoinsEarned}${taskText}`;
+  const lootText = formatLootList(game.lootEarnedThisRun, "No birds collected");
   resultPlayer.textContent = game.playerName;
   resultScore.textContent = game.score;
   resultBosses.textContent = `${game.bossesDefeated} / ${bosses.length}`;
   resultCombo.textContent = `x${game.bestCombo}`;
   resultTime.textContent = game.clearTime ? formatTime(game.clearTime) : "Not cleared";
   resultDifficulty.textContent = getDifficulty().label;
-  resultCoins.textContent = `+${game.coinsEarned}`;
+  resultCoins.textContent = `+${game.taskRewardCoins}`;
   resultAccuracy.textContent = `${accuracy}%`;
+  resultLoot.textContent = lootText;
   resultPanel.classList.remove("hidden");
 
   overlay.querySelector("h1").textContent = reason === "cleared"
     ? "Bird Rush Cleared"
     : reason === "quit" ? "Run Ended" : rank === 1 ? "New Top Score" : "Time Up";
   overlay.querySelector("p").textContent = game.clearTime
-    ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)}, earned ${game.coinsEarned} coins (${coinBreakdown}), and reached #${rank}.`
+    ? `${game.playerName}, cleared every flock in ${formatTime(game.clearTime)}. Loot: ${lootText}. Added to Hunting Bag. Task reward coins: +${game.taskRewardCoins}. Reached #${rank}.`
     : reason === "quit"
-      ? `${game.playerName}, you quit with ${game.score} points. You earned ${game.coinsEarned} coins (${coinBreakdown}) and reached #${rank}.`
-    : `${game.playerName}, final score ${game.score}. You earned ${game.coinsEarned} coins (${coinBreakdown}) and reached #${rank}.`;
+      ? `${game.playerName}, you quit with ${game.score} points. Loot: ${lootText}. Added to Hunting Bag. Task reward coins: +${game.taskRewardCoins}. Reached #${rank}.`
+    : `${game.playerName}, final score ${game.score}. Loot: ${lootText}. Added to Hunting Bag. Task reward coins: +${game.taskRewardCoins}. Reached #${rank}.`;
   startButton.textContent = "Play Again";
 }
 
@@ -2199,10 +2359,9 @@ function endGame(reason = "timeout") {
   if (game.score > best) {
     localStorage.setItem(bestStorageKey(), String(game.score));
   }
-  const runCoins = Math.floor(game.score / 100) + game.bossesDefeated * 2 + (reason === "cleared" ? 5 : 0);
-  game.runCoinsEarned = addCoins(reason === "quit" ? Math.max(0, runCoins) : Math.max(2, runCoins));
-  game.taskCoinsEarned = claimCompletedTasks();
-  game.coinsEarned = game.runCoinsEarned + game.taskCoinsEarned;
+  addLootToBag(game.lootEarnedThisRun);
+  game.taskRewardCoins = claimCompletedTasks();
+  game.coinsEarned = game.taskRewardCoins;
   checkRunAchievements(reason);
   renderLeaderboard();
   renderResults(rank, reason);
@@ -2742,6 +2901,8 @@ pkRoomInput.addEventListener("input", () => {
 openAppearanceButton.addEventListener("click", () => openMenu(renderAppearanceMenu));
 openShopButton.addEventListener("click", () => openMenu(renderShop));
 openBagButton.addEventListener("click", () => openMenu(renderBag));
+openHuntingBagButton.addEventListener("click", () => openMenu(renderHuntingBag));
+openMarketButton.addEventListener("click", () => openMenu(renderMarket));
 openAchievementsButton.addEventListener("click", () => openMenu(renderAchievementMenu));
 openSettingsButton.addEventListener("click", () => openMenu(renderSettingsMenu));
 menuCloseButton.addEventListener("click", closeMenu);
@@ -2754,11 +2915,17 @@ menuContent.addEventListener("click", (event) => {
   const genderButton = event.target.closest("[data-gender]");
   const avatarButton = event.target.closest("[data-avatar]");
   const skinButton = event.target.closest("[data-skin]");
+  const sellOneButton = event.target.closest("[data-sell-one]");
+  const sellAllButton = event.target.closest("[data-sell-all]");
+  const openMarketLink = event.target.closest("[data-open-market]");
   if (buyButton) buyWeapon(buyButton.dataset.buy);
   if (equipButton) equipWeapon(equipButton.dataset.equip);
   if (genderButton) setGender(genderButton.dataset.gender);
   if (avatarButton) setAvatar(avatarButton.dataset.avatar);
   if (skinButton) setSkin(skinButton.dataset.skin);
+  if (sellOneButton) sellItem(sellOneButton.dataset.sellOne, 1);
+  if (sellAllButton) sellItem(sellAllButton.dataset.sellAll, "all");
+  if (openMarketLink) renderMarket();
 });
 menuContent.addEventListener("change", (event) => {
   if (event.target.matches("[data-setting='music']")) setMusicEnabled(event.target.checked);
