@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon-512.png" alt="Bird Rush Icon" width="112" height="112">
+</p>
+
 # Bird Rush (`click-rush-game`)
 
 A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting**, **Farm Defense**, and **Online Two-Player PK**), weapon progression, loot & market trading, daily tasks, achievements, and customizable hunter appearance.
