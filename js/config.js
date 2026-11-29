@@ -1,0 +1,278 @@
+(function (root, factory) {
+  const exportsObj = factory();
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exportsObj;
+  }
+  root.BirdRush = root.BirdRush || {};
+  root.BirdRush.config = exportsObj;
+})(typeof globalThis !== "undefined" ? globalThis : window, function () {
+  const LOGICAL_WIDTH = 720;
+  const LOGICAL_HEIGHT = 480;
+
+  const userConfig =
+    typeof window !== "undefined" && window.BIRD_RUSH_CONFIG
+      ? window.BIRD_RUSH_CONFIG
+      : {};
+
+  const supabaseConfig = {
+    url: userConfig.supabaseUrl || "https://rsinnvatonswvvvaeila.supabase.co",
+    publishableKey:
+      userConfig.supabasePublishableKey ||
+      "sb_publishable_nevhagAJS7LcGshDxTK0Hw_Qare-apH",
+  };
+
+  const pkConfig = {
+    duration: 60,
+    frenzyAt: 10,
+    normalSpawnMs: 1050,
+    frenzySpawnMs: 520,
+    normalMaxBirds: 8,
+    frenzyMaxBirds: 12,
+    goldChance: 0.12,
+    frenzyGoldChance: 0.3,
+    bombChance: 0.14,
+    scoreMultiplier: 2,
+    syncMs: 140,
+    resultDelayMs: 1000,
+    magazine: 4,
+    reloadSec: 0.78,
+    hitRateLimitMs: 75,
+    birdHp: {
+      normal: 1,
+      golden: 1,
+      bomb: 1,
+    },
+  };
+
+  const farmConfig = {
+    FARM_ROUND_TIME: 60,
+    FARM_PLOT_COUNT: 5,
+    CARROT_GROW_TIME: 30,
+    CARROT_HP: 3,
+    CARROT_SELL_PRICE: 5,
+    FARM_BIRD_SPAWN_INTERVAL: 2.4,
+    FARM_BIRD_SPEED: 1.45,
+    FARM_BIRD_DAMAGE: 1,
+  };
+
+  const genderOptions = {
+    male: { label: "Male", name: "Male", hair: "#263241", shoulder: 36 },
+    female: { label: "Female", name: "Female", hair: "#5a3825", shoulder: 32 },
+  };
+
+  const avatarOptions = {
+    classic: { label: "Classic", stock: "#8b5a2b", shirt: "#365243", accent: "#d7dee8", name: "Classic" },
+    ranger: { label: "Ranger", stock: "#365243", shirt: "#2f5f4e", accent: "#cbd5e1", name: "Ranger" },
+    gold: { label: "Gold", stock: "#f2b84b", shirt: "#b7791f", accent: "#fee9a6", name: "Gold" },
+    night: { label: "Night", stock: "#172033", shirt: "#263241", accent: "#94a3b8", name: "Night" },
+  };
+
+  const skinOptions = {
+    coral: { primary: "#e23d52", secondary: "#0f9f9a", name: "Coral" },
+    teal: { primary: "#0f9f9a", secondary: "#f2b84b", name: "Teal" },
+    gold: { primary: "#f2b84b", secondary: "#e23d52", name: "Gold" },
+    violet: { primary: "#7c5cff", secondary: "#0f9f9a", name: "Violet" },
+  };
+
+  const achievements = [
+    { id: "first-shot", title: "First Shot", description: "Hit your first bird." },
+    { id: "combo-10", title: "Hot Streak", description: "Reach a 10-hit combo." },
+    { id: "perfect-flock", title: "Clean Sweep", description: "Clear a flock without missing." },
+    { id: "sharpshooter", title: "Sharpshooter", description: "Hit 20 birds in one run." },
+    { id: "normal-clear", title: "Field Champion", description: "Clear Normal difficulty." },
+    { id: "hard-clear", title: "Sky Master", description: "Clear Hard difficulty." },
+  ];
+
+  const dailyRewardCoins = 20;
+
+  const marketItems = [
+    { itemId: "normal_bird", name: "Normal Bird", type: "bird", category: "hunt", sellPrice: 1, sellable: true },
+    { itemId: "tough_bird", name: "Tough Bird", type: "bird", category: "hunt", sellPrice: 3, sellable: true },
+    { itemId: "golden_bird", name: "Golden Bird", type: "bird", category: "hunt", sellPrice: 5, sellable: true },
+    {
+      itemId: "carrot",
+      name: "Carrot",
+      type: "crop",
+      category: "crop",
+      get sellPrice() {
+        return farmConfig.CARROT_SELL_PRICE;
+      },
+      sellable: true,
+    },
+  ];
+
+  const weaponCatalog = [
+    { id: "starter-2", name: "Starter 2", magazine: 2, damage: 1, reloadSec: 0.82, price: 0 },
+    { id: "mag-3", name: "Pocket 3", magazine: 3, damage: 1, reloadSec: 0.8, price: 12 },
+    { id: "mag-4", name: "Field 4", magazine: 4, damage: 1, reloadSec: 0.78, price: 18 },
+    { id: "mag-5", name: "Trail 5", magazine: 5, damage: 1, reloadSec: 0.78, price: 24 },
+    { id: "mag-6", name: "Ranger 6", magazine: 6, damage: 1, reloadSec: 0.76, price: 30 },
+    { id: "mag-7", name: "Hawk 7", magazine: 7, damage: 1, reloadSec: 0.76, price: 36 },
+    { id: "mag-8", name: "Eagle 8", magazine: 8, damage: 1, reloadSec: 0.74, price: 42 },
+    { id: "mag-9", name: "Storm 9", magazine: 9, damage: 1, reloadSec: 0.74, price: 48 },
+    { id: "mag-10", name: "Sky 10", magazine: 10, damage: 1, reloadSec: 0.72, price: 55 },
+    { id: "dmg-2", name: "Power 2", magazine: 3, damage: 2, reloadSec: 0.78, price: 32 },
+    { id: "dmg-3", name: "Power 3", magazine: 3, damage: 3, reloadSec: 0.76, price: 46 },
+    { id: "dmg-4", name: "Power 4", magazine: 4, damage: 4, reloadSec: 0.74, price: 60 },
+    { id: "legend-10", name: "Legend 10", magazine: 10, damage: 5, reloadSec: 0.6, price: 90 },
+  ];
+
+  const difficulties = {
+    easy: {
+      label: "Easy",
+      duration: 70,
+      radiusMin: 24,
+      radiusRange: 24,
+      missPenalty: 1,
+      flockBonus: 1,
+      speedMultiplier: 0.82,
+      scoreMultiplier: 0.9,
+      goldenChance: 0.08,
+      maxBirdHp: 3,
+    },
+    normal: {
+      label: "Normal",
+      duration: 65,
+      radiusMin: 18,
+      radiusRange: 30,
+      missPenalty: 2,
+      flockBonus: 2,
+      speedMultiplier: 1,
+      scoreMultiplier: 1,
+      goldenChance: 0.1,
+      maxBirdHp: 4,
+    },
+    hard: {
+      label: "Hard",
+      duration: 60,
+      radiusMin: 14,
+      radiusRange: 24,
+      missPenalty: 4,
+      flockBonus: 3,
+      speedMultiplier: 1.18,
+      scoreMultiplier: 1.25,
+      goldenChance: 0.12,
+      maxBirdHp: 5,
+    },
+  };
+
+  const flockRosters = {
+    easy: [
+      { name: "Garden Sparrow", icon: "\u{1F426}", baseFlock: 5, className: "sparrow", skill: "steady", skillText: "Pattern: steady flight", hp: 1 },
+      { name: "Blue Jay", icon: "\u{1F426}", baseFlock: 6, className: "jay", skill: "zigzag", skillText: "Pattern: small zigzags", hp: 1 },
+      { name: "Red Cardinal", icon: "\u{1F426}", baseFlock: 7, className: "cardinal", skill: "dash", skillText: "Pattern: short speed bursts", hp: 2 },
+      { name: "Night Owl", icon: "\u{1F989}", baseFlock: 7, className: "owl", skill: "swoop", skillText: "Pattern: slow swoops", hp: 2 },
+      { name: "Sky Falcon", icon: "\u{1F985}", baseFlock: 8, className: "falcon", skill: "fast", skillText: "Pattern: fast crossing", hp: 3 },
+    ],
+    normal: [
+      { name: "Garden Sparrow", icon: "\u{1F426}", baseFlock: 6, className: "sparrow", skill: "steady", skillText: "Pattern: steady flight", hp: 1 },
+      { name: "Blue Jay", icon: "\u{1F426}", baseFlock: 7, className: "jay", skill: "zigzag", skillText: "Pattern: small zigzags", hp: 2 },
+      { name: "Red Cardinal", icon: "\u{1F426}", baseFlock: 8, className: "cardinal", skill: "dash", skillText: "Pattern: short speed bursts", hp: 2 },
+      { name: "Night Owl", icon: "\u{1F989}", baseFlock: 8, className: "owl", skill: "swoop", skillText: "Pattern: slow swoops", hp: 3 },
+      { name: "Sky Falcon", icon: "\u{1F985}", baseFlock: 9, className: "falcon", skill: "fast", skillText: "Pattern: fast crossing", hp: 3 },
+      { name: "Storm Eagle", icon: "\u{1F985}", baseFlock: 10, className: "eagle", skill: "storm", skillText: "Pattern: layered flight paths", hp: 4 },
+    ],
+    hard: [
+      { name: "Blue Jay", icon: "\u{1F426}", baseFlock: 8, className: "jay", skill: "zigzag", skillText: "Pattern: small zigzags", hp: 2 },
+      { name: "Red Cardinal", icon: "\u{1F426}", baseFlock: 9, className: "cardinal", skill: "dash", skillText: "Pattern: short speed bursts", hp: 2 },
+      { name: "Night Owl", icon: "\u{1F989}", baseFlock: 9, className: "owl", skill: "swoop", skillText: "Pattern: slow swoops", hp: 3 },
+      { name: "Sky Falcon", icon: "\u{1F985}", baseFlock: 10, className: "falcon", skill: "fast", skillText: "Pattern: fast crossing", hp: 4 },
+      { name: "Storm Eagle", icon: "\u{1F985}", baseFlock: 11, className: "eagle", skill: "storm", skillText: "Pattern: layered flight paths", hp: 4 },
+      { name: "Crimson Kite", icon: "\u{1F985}", baseFlock: 12, className: "kite", skill: "dive", skillText: "Pattern: diving attacks", hp: 5 },
+    ],
+  };
+
+  const storageKeys = {
+    best: "click-rush-best",
+    leaderboard: "click-rush-leaderboard",
+    playerName: "click-rush-player-name",
+    difficulty: "click-rush-difficulty",
+    soundLegacy: "click-rush-sound-enabled",
+    music: "click-rush-music-enabled",
+    hitSound: "click-rush-hit-sound-enabled",
+    brightness: "click-rush-brightness",
+    gender: "click-rush-gender",
+    avatar: "click-rush-avatar",
+    skin: "click-rush-skin",
+    achievements: "bird-rush-achievements",
+    tutorialSeen: "bird-rush-tutorial-seen",
+    coins: "bird-rush-coins",
+    dailyState: "bird-rush-daily-state",
+    huntingBag: "bird-rush-hunting-bag",
+    inventory: "bird-rush-inventory",
+    equippedWeapon: "bird-rush-equipped-weapon",
+  };
+
+  function getMarketItem(itemId) {
+    return marketItems.find((item) => item.itemId === itemId) || null;
+  }
+
+  function getWeapon(id) {
+    return weaponCatalog.find((weapon) => weapon.id === id) || weaponCatalog[0];
+  }
+
+  function birdColor(className) {
+    return (
+      {
+        sparrow: "#b7791f",
+        jay: "#3282d8",
+        cardinal: "#d92d43",
+        owl: "#8d6e63",
+        falcon: "#64748b",
+        eagle: "#7c4a24",
+        kite: "#b8324a",
+        golden: "#f2b84b",
+      }[className] || "#94a3b8"
+    );
+  }
+
+  function pkBirdColor(type) {
+    return (
+      {
+        normal: "#3282d8",
+        golden: "#f2b84b",
+        bomb: "#172033",
+      }[type] || "#3282d8"
+    );
+  }
+
+  function pkBirdScore(type) {
+    return (
+      {
+        normal: 1,
+        golden: 5,
+        bomb: -3,
+      }[type] || 1
+    );
+  }
+
+  function lootItemForBird(bird) {
+    if (bird.type === "golden") return "golden_bird";
+    if ((bird.maxHp || 1) > 1) return "tough_bird";
+    return "normal_bird";
+  }
+
+  return {
+    LOGICAL_WIDTH,
+    LOGICAL_HEIGHT,
+    supabaseConfig,
+    pkConfig,
+    farmConfig,
+    genderOptions,
+    avatarOptions,
+    skinOptions,
+    achievements,
+    dailyRewardCoins,
+    marketItems,
+    weaponCatalog,
+    difficulties,
+    flockRosters,
+    storageKeys,
+    getMarketItem,
+    getWeapon,
+    birdColor,
+    pkBirdColor,
+    pkBirdScore,
+    lootItemForBird,
+  };
+});

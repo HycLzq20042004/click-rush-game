@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Bird Rush: a small browser hunting game with flock waves, farm defense, and online two-player PK.">
   <title>Bird Rush</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -34,8 +35,9 @@
     <section class="stage-wrap">
       <canvas id="game" width="720" height="480" aria-label="Bird Rush game area"></canvas>
       <div id="overlay" class="overlay">
-        <h1>Bird Rush</h1>
-        <p>Pick a difficulty, tune your hunter, and clear every flying flock.</p>
+        <div class="overlay-inner">
+        <h1 id="overlayTitle">Bird Rush</h1>
+        <p id="overlayText">Pick a mode, tune your hunter, and clear every flying flock.</p>
         <div class="setup-panel" aria-label="game setup">
           <label class="field">
             <span class="label">Player</span>
@@ -50,7 +52,7 @@
             </div>
           </div>
           <div class="field">
-            <span class="label">Difficulty</span>
+            <span class="label">Difficulty (Hunting)</span>
             <div class="difficulty-picker" aria-label="difficulty selector">
               <button class="difficulty-button" type="button" data-difficulty="easy">Easy</button>
               <button class="difficulty-button active" type="button" data-difficulty="normal">Normal</button>
@@ -82,64 +84,40 @@
           <div class="field">
             <span class="label">Online PK</span>
             <div class="pk-connect">
-              <input id="pkRoomInput" maxlength="12" placeholder="Room code">
+              <input id="pkRoomInput" maxlength="12" placeholder="Room code" autocomplete="off">
               <button id="connectPkButton" type="button">Connect</button>
               <button id="leavePkButton" class="ghost-button" type="button">Leave</button>
               <button id="readyPkButton" class="ghost-button" type="button">Ready</button>
             </div>
-            <span id="pkStatus" class="helper-text">Enter the same room code on two devices.</span>
+            <span id="pkStatus" class="helper-text" role="status" aria-live="polite">Enter the same room code on two devices.</span>
           </div>
         </div>
         <div id="resultPanel" class="result-panel hidden" aria-label="round result">
-          <div>
-            <span class="label">Player</span>
-            <strong id="resultPlayer">Player</strong>
-          </div>
-          <div>
-            <span class="label">Score</span>
-            <strong id="resultScore">0</strong>
-          </div>
-          <div>
-            <span class="label">Flocks</span>
-            <strong id="resultBosses">0 / 3</strong>
-          </div>
-          <div>
-            <span class="label">Best Combo</span>
-            <strong id="resultCombo">x0</strong>
-          </div>
-          <div>
-            <span class="label">Time</span>
-            <strong id="resultTime">65.0s</strong>
-          </div>
-          <div>
-            <span class="label">Difficulty</span>
-            <strong id="resultDifficulty">Normal</strong>
-          </div>
-          <div>
-            <span class="label">Task Coins</span>
-            <strong id="resultCoins">+0</strong>
-          </div>
-          <div>
-            <span class="label">Accuracy</span>
-            <strong id="resultAccuracy">0%</strong>
-          </div>
-          <div>
-            <span class="label">Hunt Loot</span>
-            <strong id="resultLoot">None</strong>
-          </div>
+          <div><span class="label">Player</span><strong id="resultPlayer">Player</strong></div>
+          <div><span class="label">Score</span><strong id="resultScore">0</strong></div>
+          <div><span class="label">Flocks</span><strong id="resultBosses">0 / 3</strong></div>
+          <div><span class="label">Best Combo</span><strong id="resultCombo">x0</strong></div>
+          <div><span class="label">Clear Time</span><strong id="resultTime">-</strong></div>
+          <div><span class="label">Difficulty</span><strong id="resultDifficulty">Normal</strong></div>
+          <div><span class="label">Task Coins</span><strong id="resultCoins">+0</strong></div>
+          <div><span class="label">Accuracy</span><strong id="resultAccuracy">0%</strong></div>
+          <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
         </div>
         <button id="startButton" type="button">Start</button>
         <div id="pkResultActions" class="pk-result-actions hidden">
           <button id="restartPkButton" type="button">Restart PK</button>
           <button id="backToMenuButton" class="ghost-button" type="button">Back to Menu</button>
         </div>
+        </div>
       </div>
     </section>
 
     <section class="controls" aria-label="game controls">
-      <button id="restartButton" type="button">Restart</button>
-      <button id="quitButton" class="ghost-button" type="button" disabled>Quit</button>
-      <p>Tip: lead the moving birds and keep your combo alive.</p>
+      <div class="controls-buttons">
+        <button id="restartButton" type="button">Restart</button>
+        <button id="quitButton" class="ghost-button" type="button" disabled>Quit</button>
+      </div>
+      <p>Tip: lead the moving birds and keep your combo alive. Press Esc to close menus.</p>
     </section>
 
     <section id="opponentPanel" class="opponent-panel" aria-label="online opponent">
@@ -151,22 +129,10 @@
         <strong id="pkOutcome">Solo mode</strong>
       </div>
       <div class="opponent-grid">
-        <div>
-          <span class="label">Opponent</span>
-          <strong id="opponentName">Waiting</strong>
-        </div>
-        <div>
-          <span class="label">Score</span>
-          <strong id="opponentScore">0</strong>
-        </div>
-        <div>
-          <span class="label">Flocks</span>
-          <strong id="opponentBosses">0 / 0</strong>
-        </div>
-        <div>
-          <span class="label">Time</span>
-          <strong id="opponentTime">-</strong>
-        </div>
+        <div><span class="label">Opponent</span><strong id="opponentName">Waiting</strong></div>
+        <div><span class="label">Score</span><strong id="opponentScore">0</strong></div>
+        <div><span class="label">Flocks</span><strong id="opponentBosses">0 / 0</strong></div>
+        <div><span class="label">Status</span><strong id="opponentTime">-</strong></div>
         <div>
           <span class="label">Player 1</span>
           <strong><span id="pkPlayerOneName">Waiting</span> <span id="pkPlayerOneScore">0</span></strong>
@@ -175,29 +141,23 @@
           <span class="label">Player 2</span>
           <strong><span id="pkPlayerTwoName">Waiting</span> <span id="pkPlayerTwoScore">0</span></strong>
         </div>
-        <div>
-          <span class="label">You Are</span>
-          <strong id="pkRoleLabel">Not joined</strong>
-        </div>
-        <div>
-          <span class="label">Frenzy</span>
-          <strong id="pkFrenzyLabel">Off</strong>
-        </div>
+        <div><span class="label">You Are</span><strong id="pkRoleLabel">Not joined</strong></div>
+        <div><span class="label">Frenzy</span><strong id="pkFrenzyLabel">Off</strong></div>
       </div>
     </section>
 
-    <section class="boss-panel" aria-label="bird flock">
+    <section class="boss-panel" aria-label="current wave">
       <div id="bossIcon" class="boss-icon" aria-hidden="true"></div>
       <div class="boss-info">
         <div class="boss-heading">
           <div>
-          <span id="bossStage" class="label">Flock 1 / 3</span>
+            <span id="bossStage" class="label">Flock 1 / 6</span>
             <h2 id="bossName">Garden Sparrow</h2>
             <p id="bossSkillText" class="boss-skill">Pattern: steady flight</p>
           </div>
           <strong id="bossHealthText">0 / 0 birds</strong>
         </div>
-        <div class="boss-health" aria-label="flock progress">
+        <div class="boss-health" aria-label="wave progress">
           <div id="bossHealthFill" class="boss-health-fill"></div>
         </div>
         <div id="bossDamageText" class="boss-damage" aria-live="polite"></div>
@@ -228,7 +188,7 @@
     <section class="tasks" aria-label="daily tasks">
       <div class="leaderboard-heading">
         <div>
-          <span class="label">Daily</span>
+          <span class="label">Daily (Hunting runs)</span>
           <h2>Tasks</h2>
         </div>
         <button id="claimDailyButton" class="ghost-button" type="button">Claim +20</button>
@@ -244,16 +204,17 @@
         <span class="label">First Hunt</span>
         <h2>Bird Rush Basics</h2>
         <ul>
-          <li>Move the crosshair over a bird and click to fire.</li>
-          <li>The shotgun has 2 shells before a short reload.</li>
-          <li>Clear every bird in the flock to reach the next flock.</li>
-          <li>Keep hitting without missing to build combo and unlock achievements.</li>
+          <li>Aim with the crosshair and click (or tap) to fire. Your gun reloads automatically when the magazine is empty.</li>
+          <li><strong>Hunting:</strong> clear every bird in each flock. Tougher flocks need more hits; golden birds are worth extra.</li>
+          <li><strong>Farm Defense:</strong> click empty plots to plant carrots, shoot birds before they eat them, and click a lost plot to replant.</li>
+          <li><strong>Two Player PK:</strong> join the same room code on two devices, press Ready, and race to claim shared birds.</li>
+          <li>Loot goes to your Hunting Bag. Sell it in the Market for coins, then buy better guns in the Gun Shop.</li>
         </ul>
         <button id="tutorialCloseButton" type="button">Got It</button>
       </div>
     </div>
 
-    <div id="menuOverlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-label="game menu">
+    <div id="menuOverlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
       <div class="menu-panel">
         <div class="menu-heading">
           <div>
@@ -268,7 +229,23 @@
     </div>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="script.js"></script>
+  <noscript>Bird Rush needs JavaScript enabled to run.</noscript>
+
+  <!-- Forks: point Online PK at your own Supabase project, e.g.
+       window.BIRD_RUSH_CONFIG = { supabaseUrl: "https://xxxx.supabase.co", supabasePublishableKey: "sb_publishable_..." }; -->
+  <script>window.BIRD_RUSH_CONFIG = window.BIRD_RUSH_CONFIG || {};</script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
+          integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
+          crossorigin="anonymous"></script>
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/modes/hunting.js"></script>
+  <script src="js/modes/farm.js"></script>
+  <script src="js/modes/pk.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>

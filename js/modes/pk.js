@@ -1,0 +1,782 @@
+(function (root, factory) {
+  const config =
+    typeof module !== "undefined" && module.exports
+      ? require("../config.js")
+      : root.BirdRush.config;
+  const exportsObj = factory(config);
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exportsObj;
+  }
+  root.BirdRush = root.BirdRush || {};
+  root.BirdRush.pkModule = exportsObj;
+})(typeof globalThis !== "undefined" ? globalThis : window, function (config) {
+  const { LOGICAL_WIDTH, LOGICAL_HEIGHT, pkConfig, pkBirdColor, pkBirdScore, supabaseConfig } = config;
+
+  function normalizeRoomCode(value) {
+    const cleaned = String(value || "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 12);
+    return cleaned || Math.random().toString(36).slice(2, 8).toUpperCase();
+  }
+
+  function resolveRoleFromIds(localClientId, opponentClientId) {
+    if (!opponentClientId) return "player1";
+    return localClientId < opponentClientId ? "player1" : "player2";
+  }
+
+  function resolveShooterRole({ hostClientId, opponentClientId, senderClientId }) {
+    if (!senderClientId) return null;
+    if (senderClientId === hostClientId) return "player1";
+    if (senderClientId === opponentClientId) return "player2";
+    return null;
+  }
+
+  function computePkWinner(p1Score, p2Score) {
+    if (p1Score > p2Score) return "Player 1 Wins";
+    if (p2Score > p1Score) return "Player 2 Wins";
+    return "Draw";
+  }
+
+  function createPkMode(deps) {
+    const { stateApi, audio, ui, huntingApi, stopAllModes, startLoop } = deps;
+    const { game, pk } = stateApi;
+
+    const supabaseClient =
+      typeof window !== "undefined" && window.supabase
+        ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.publishableKey)
+        : null;
+
+    function resolvePkRole() {
+      pk.role = resolveRoleFromIds(pk.clientId, pk.opponent?.clientId);
+      return pk.role;
+    }
+
+    function isPkHost() {
+      return resolvePkRole() === "player1";
+    }
+
+    function pkPlayers() {
+      const localName = ui.getPlayerName();
+      const opponentNameValue = pk.opponent?.name || "Waiting";
+      const localIsPlayerOne = resolvePkRole() === "player1";
+      return {
+        player1: localIsPlayerOne ? localName : opponentNameValue,
+        player2: localIsPlayerOne ? opponentNameValue : localName,
+      };
+    }
+
+    function sendPkEvent(event, payload = {}) {
+      if (!pk.connected || !pk.channel) return;
+      pk.channel.send({
+        type: "broadcast",
+        event,
+        payload: {
+          roomCode: pk.roomCode,
+          clientId: pk.clientId,
+          ...payload,
+        },
+      });
+    }
+
+    function buildLobbyState() {
+      const flocks = stateApi.getFlocks();
+      resolvePkRole();
+      return {
+        clientId: pk.clientId,
+        roomCode: pk.roomCode,
+        name: ui.getPlayerName(),
+        score: game.score,
+        difficulty: stateApi.getDifficulty().label,
+        bossesDefeated: game.flocksDefeated,
+        totalBosses: flocks.length,
+        timeLeft: game.timeLeft,
+        clearTime: game.clearTime,
+        ready: pk.ready,
+        role: pk.role,
+        pkScore: pk.match.scores[pk.role] || 0,
+        pkPhase: pk.match.phase,
+        phase:
+          pk.match.phase === "playing"
+            ? "playing"
+            : pk.ready
+              ? "ready"
+              : game.running
+                ? "playing"
+                : "ready",
+        updatedAt: Date.now(),
+      };
+    }
+
+    function sendLobbyState(force = false) {
+      if (!pk.connected || !pk.channel) return;
+      const now = Date.now();
+      if (!force && now - pk.lastSentAt < 350) return;
+      pk.lastSentAt = now;
+      pk.channel.send({
+        type: "broadcast",
+        event: "state",
+        payload: buildLobbyState(),
+      });
+      pk.channel.track({
+        clientId: pk.clientId,
+        name: ui.getPlayerName(),
+        ready: pk.ready,
+      }).catch(() => {});
+      ui.renderOpponent();
+    }
+
+    function cancelPkCountdown(message, broadcast = false) {
+      clearInterval(pk.countdownTimerId);
+      pk.countdownTimerId = null;
+      pk.countdownActive = false;
+      pk.countdownRemaining = 0;
+      if (message) ui.setPkStatus(message);
+      if (broadcast && isPkHost()) {
+        sendPkEvent("pk-countdown-cancel", { message });
+      }
+    }
+
+    function pickPkBirdType() {
+      const goldChance = pk.match.frenzy ? pkConfig.frenzyGoldChance : pkConfig.goldChance;
+      const roll = Math.random();
+      if (roll < pkConfig.bombChance) return "bomb";
+      if (roll < pkConfig.bombChance + goldChance) return "golden";
+      return "normal";
+    }
+
+    function makePkBird(type = pickPkBirdType()) {
+      const radius = type === "golden" ? 20 : type === "bomb" ? 18 : 19;
+      const direction = Math.random() > 0.5 ? 1 : -1;
+      const speed = (type === "golden" ? 1.55 : type === "bomb" ? 1.18 : 1.32) + Math.random() * 0.7;
+      const initialY = 46 + Math.random() * (LOGICAL_HEIGHT * 0.58);
+
+      return {
+        id: `pk-${pk.roomCode}-${pk.match.nextBirdId++}`,
+        x: direction > 0 ? -radius - Math.random() * LOGICAL_WIDTH : LOGICAL_WIDTH + radius + Math.random() * LOGICAL_WIDTH,
+        y: initialY,
+        startY: initialY,
+        type,
+        hp: pkConfig.birdHp[type] || 1,
+        maxHp: pkConfig.birdHp[type] || 1,
+        scoreValue: pkBirdScore(type),
+        alive: true,
+        claimedBy: null,
+        removedAge: 0,
+        radius,
+        direction,
+        speed,
+        phase: Math.random() * Math.PI * 2,
+        flap: Math.random() * Math.PI * 2,
+        color: pkBirdColor(type),
+        hitFlash: 0,
+      };
+    }
+
+    function serializePkMatch() {
+      return {
+        phase: pk.match.phase,
+        elapsedSec: Number(pk.match.elapsedSec.toFixed(2)),
+        duration: pk.match.duration,
+        timeLeft: pk.match.timeLeft,
+        frenzy: pk.match.frenzy,
+        birds: pk.match.birds.map((b) => ({
+          id: b.id,
+          x: Math.round(b.x * 10) / 10,
+          y: Math.round(b.y * 10) / 10,
+          startY: Math.round(b.startY * 10) / 10,
+          type: b.type,
+          hp: b.hp,
+          maxHp: b.maxHp,
+          scoreValue: b.scoreValue,
+          alive: b.alive,
+          claimedBy: b.claimedBy,
+          radius: b.radius,
+          direction: b.direction,
+          speed: b.speed,
+          phase: b.phase,
+          flap: b.flap,
+          color: b.color,
+          hitFlash: b.hitFlash,
+        })),
+        scores: pk.match.scores,
+        players: pk.match.players,
+        stats: pk.match.stats,
+        nextBirdId: pk.match.nextBirdId,
+        winner: pk.match.winner,
+      };
+    }
+
+    function createPkKillVisual(bird) {
+      if (!bird || bird.visualized) return;
+      bird.visualized = true;
+      game.fallingBirds.push({
+        ...bird,
+        vx: -bird.direction * (1 + Math.random() * 1.8),
+        vy: -2.2 - Math.random() * 1.6,
+        gravity: 0.18,
+        rotation: 0,
+        spin: -0.12 + Math.random() * 0.24,
+        life: 90,
+      });
+    }
+
+    function applyPkSync(matchState) {
+      if (!matchState) return;
+      const previous = new Map(pk.match.birds.map((bird) => [bird.id, bird]));
+      pk.match.phase = matchState.phase;
+      pk.match.elapsedSec = matchState.elapsedSec ?? pk.match.elapsedSec;
+      pk.match.duration = matchState.duration || pkConfig.duration;
+      pk.match.timeLeft = matchState.timeLeft;
+      pk.match.frenzy = Boolean(matchState.frenzy);
+      pk.match.scores = matchState.scores || pk.match.scores;
+      pk.match.players = matchState.players || pk.match.players;
+      pk.match.stats = matchState.stats || pk.match.stats;
+      pk.match.nextBirdId = matchState.nextBirdId || pk.match.nextBirdId;
+      pk.match.winner = matchState.winner || "";
+
+      pk.match.birds = (matchState.birds || []).map((incoming) => {
+        const oldBird = previous.get(incoming.id);
+        if (oldBird?.alive && !incoming.alive) {
+          createPkKillVisual(incoming);
+          stateApi.createFeathers(incoming);
+          game.hitBursts.push({
+            x: incoming.x,
+            y: incoming.y,
+            radius: 8,
+            life: 18,
+            color: incoming.type === "bomb" ? "#e23d52" : pkBirdColor(incoming.type),
+          });
+          audio.playSound(incoming.type === "bomb" ? "miss" : "hit");
+        }
+        if (oldBird && incoming.alive) {
+          // Smoothly blend small network position drift rather than hard-teleporting
+          const dx = Math.abs(incoming.x - oldBird.x);
+          const blendedX = dx < 120 ? oldBird.x + (incoming.x - oldBird.x) * 0.45 : incoming.x;
+          const blendedY = oldBird.y + (incoming.y - oldBird.y) * 0.45;
+          return { ...oldBird, ...incoming, x: blendedX, y: blendedY };
+        }
+        return { ...oldBird, ...incoming };
+      });
+
+      ui.updateHud();
+      ui.renderOpponent();
+    }
+
+    function sendPkSync(force = false) {
+      if (!isPkHost() || !pk.connected) return;
+      const now = Date.now();
+      if (!force && now - pk.syncSentAt < pkConfig.syncMs) return;
+      pk.syncSentAt = now;
+      sendPkEvent("pk-sync", { match: serializePkMatch() });
+    }
+
+    function startPkMatch(options = {}) {
+      if (!pk.connected) {
+        ui.setPkStatus("Connect to a room before starting PK.");
+        return;
+      }
+
+      stopAllModes();
+      resolvePkRole();
+      cancelPkCountdown();
+
+      stateApi.resetPkMatch(options.players || pkPlayers());
+      pk.ready = false;
+      pk.match.active = true;
+      pk.match.phase = "playing";
+      pk.match.duration = options.duration || pkConfig.duration;
+      pk.match.timeLeft = pk.match.duration;
+      pk.match.elapsedSec = 0;
+      pk.match.winner = "";
+
+      game.activeMode = "pk";
+      game.viewMode = "pk";
+      game.running = true;
+      game.score = 0;
+      game.combo = 0;
+      game.bestCombo = 0;
+      game.runHits = 0;
+      game.runMisses = 0;
+      game.ammo = pkConfig.magazine;
+
+      ui.enterPlayView();
+      ui.setReadyButtonLabel(false);
+      ui.setPkStatus(`${pk.role === "player1" ? "You are Player 1 (Host)" : "You are Player 2"}. PK started!`);
+      audio.playSound("start");
+      audio.startMusic();
+
+      if (isPkHost()) {
+        for (let i = 0; i < 5; i += 1) pk.match.birds.push(makePkBird());
+        sendPkEvent("pk-start", {
+          duration: pk.match.duration,
+          players: pk.match.players,
+        });
+        sendPkSync(true);
+      }
+
+      ui.renderOpponent();
+      ui.updateHud({ refreshLoadout: true });
+      startLoop();
+    }
+
+    function applyPkHit(birdId, shooterRole) {
+      const bird = pk.match.birds.find((item) => item.id === birdId);
+      if (!bird || !bird.alive) return false;
+
+      bird.hitFlash = 7;
+      bird.hp -= 1;
+      if (bird.type === "bomb") bird.hp = 0;
+      if (bird.hp > 0) return true;
+
+      bird.alive = false;
+      bird.claimedBy = shooterRole;
+      bird.removedAge = 0;
+      const multiplier = pk.match.frenzy ? pkConfig.scoreMultiplier : 1;
+      const value = bird.scoreValue * multiplier;
+      pk.match.scores[shooterRole] = (pk.match.scores[shooterRole] || 0) + value;
+      pk.match.stats[bird.type][shooterRole] = (pk.match.stats[bird.type][shooterRole] || 0) + 1;
+      createPkKillVisual(bird);
+      stateApi.createFeathers(bird);
+      game.hitBursts.push({
+        x: bird.x,
+        y: bird.y,
+        radius: 8,
+        life: 18,
+        color: bird.type === "bomb" ? "#e23d52" : pkBirdColor(bird.type),
+      });
+      audio.playSound(bird.type === "bomb" ? "miss" : "hit");
+      return true;
+    }
+
+    function handlePkHitRequest(payload) {
+      if (!payload || payload.clientId === pk.clientId || !isPkHost()) return;
+      if (payload.roomCode !== pk.roomCode || pk.match.phase !== "playing") return;
+
+      // Authoritative shooter role derived strictly from clientId (never trust payload.playerRole)
+      const shooterRole = resolveShooterRole({
+        hostClientId: pk.clientId,
+        opponentClientId: pk.opponent?.clientId,
+        senderClientId: payload.clientId,
+      });
+      if (shooterRole !== "player2") return;
+
+      // Rate-limit opponent hit requests
+      const now = Date.now();
+      if (now - pk.match.lastOpponentHitAt < pkConfig.hitRateLimitMs) return;
+      pk.match.lastOpponentHitAt = now;
+
+      if (applyPkHit(payload.birdId, shooterRole)) {
+        sendPkSync(true);
+        ui.updateHud();
+        ui.renderOpponent();
+      }
+    }
+
+    function clickPkTarget(x, y) {
+      if (!pk.match.active || pk.match.phase !== "playing") return;
+      game.crosshair.x = x;
+      game.crosshair.y = y;
+      game.crosshair.visible = true;
+
+      if (!huntingApi.spendShell()) return;
+
+      const hit = [...pk.match.birds]
+        .filter((bird) => bird.alive)
+        .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
+        .find((bird) => stateApi.pointInside(bird, x, y));
+
+      huntingApi.fireBullet({ x, y });
+      if (!hit) {
+        game.runMisses += 1;
+        audio.playSound("miss");
+        return;
+      }
+
+      game.runHits += 1;
+      if (isPkHost()) {
+        applyPkHit(hit.id, "player1");
+        sendPkSync(true);
+        ui.updateHud();
+        ui.renderOpponent();
+      } else {
+        hit.hitFlash = 5;
+        sendPkEvent("pk-hit", { birdId: hit.id });
+      }
+    }
+
+    function updatePkMatch(dt) {
+      huntingApi.updateReload(dt);
+      stateApi.updateSharedEffects(dt);
+
+      const prevTimeLeft = pk.match.timeLeft;
+      const prevFrenzy = pk.match.frenzy;
+      pk.match.elapsedSec += dt;
+
+      if (isPkHost()) {
+        pk.match.timeLeft = Math.max(0, Math.ceil(pk.match.duration - pk.match.elapsedSec));
+      } else {
+        // Follow local smooth countdown bounded by host sync
+        pk.match.timeLeft = Math.max(0, Math.ceil(pk.match.duration - pk.match.elapsedSec));
+      }
+      pk.match.frenzy = pk.match.timeLeft <= pkConfig.frenzyAt && pk.match.phase === "playing";
+
+      const step60 = dt * 60;
+
+      if (pk.match.phase === "playing") {
+        pk.match.birds.forEach((bird) => {
+          if (!bird.alive) {
+            bird.removedAge = (bird.removedAge || 0) + dt;
+            return;
+          }
+          const skill = bird.type === "golden" ? "dash" : bird.type === "bomb" ? "swoop" : "zigzag";
+          stateApi.applyBirdMotion(bird, skill, pk.match.elapsedSec, step60);
+        });
+
+        if (isPkHost()) {
+          pk.match.birds = pk.match.birds.filter((bird) => bird.alive || (bird.removedAge || 0) < 0.65);
+          pk.match.spawnCooldown -= dt;
+          const aliveCount = pk.match.birds.filter((bird) => bird.alive).length;
+          const maxBirds = pk.match.frenzy ? pkConfig.frenzyMaxBirds : pkConfig.normalMaxBirds;
+          if (aliveCount < maxBirds && pk.match.spawnCooldown <= 0) {
+            pk.match.birds.push(makePkBird());
+            pk.match.spawnCooldown = (pk.match.frenzy ? pkConfig.frenzySpawnMs : pkConfig.normalSpawnMs) / 1000;
+          }
+
+          sendPkSync();
+          if (pk.match.timeLeft <= 0) {
+            pk.match.phase = "ending";
+            pk.match.endingElapsed = 0;
+            pk.match.birds = pk.match.birds.map((bird) => ({ ...bird, alive: false, removedAge: 0 }));
+            sendPkSync(true);
+          }
+        }
+      } else if (pk.match.phase === "ending") {
+        if (isPkHost()) {
+          pk.match.endingElapsed += dt;
+          if (pk.match.endingElapsed >= pkConfig.resultDelayMs / 1000) {
+            finishPkMatch();
+          }
+        }
+      }
+
+      if (pk.match.timeLeft !== prevTimeLeft || pk.match.frenzy !== prevFrenzy) {
+        ui.updateHud();
+        ui.renderOpponent();
+      }
+    }
+
+    function finishPkMatch(overrideWinner = null) {
+      if (pk.match.phase === "ended") return;
+      pk.match.phase = "ended";
+      pk.match.active = false;
+      pk.match.timeLeft = 0;
+      game.running = false;
+      game.activeMode = "idle";
+      game.viewMode = "pk";
+      cancelAnimationFrame(game.animationId);
+      game.animationId = null;
+      audio.stopMusic();
+
+      const p1Score = pk.match.scores.player1 || 0;
+      const p2Score = pk.match.scores.player2 || 0;
+      pk.match.winner = overrideWinner || computePkWinner(p1Score, p2Score);
+      sendPkEvent("pk-finish", { match: serializePkMatch() });
+      ui.showPkResults();
+      ui.updateHud();
+      ui.renderOpponent();
+    }
+
+    function showRemotePkFinish(matchState) {
+      if (matchState) applyPkSync(matchState);
+      pk.match.phase = "ended";
+      pk.match.active = false;
+      game.running = false;
+      game.activeMode = "idle";
+      game.viewMode = "pk";
+      cancelAnimationFrame(game.animationId);
+      game.animationId = null;
+      audio.stopMusic();
+      const p1Score = pk.match.scores.player1 || 0;
+      const p2Score = pk.match.scores.player2 || 0;
+      pk.match.winner = pk.match.winner || computePkWinner(p1Score, p2Score);
+      ui.showPkResults();
+      ui.updateHud();
+      ui.renderOpponent();
+    }
+
+    function quitPkMatch() {
+      if (!pk.match.active) return;
+      sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
+      pk.match.active = false;
+      pk.match.phase = "idle";
+      game.running = false;
+      game.activeMode = "idle";
+      game.viewMode = "hunting";
+      cancelAnimationFrame(game.animationId);
+      game.animationId = null;
+      audio.stopMusic();
+      ui.setPkStatus("You left the PK match.");
+      ui.backToMenu();
+    }
+
+    function maybeStartHostCountdown() {
+      if (!pk.connected || pk.countdownActive || game.running) return;
+      if (!isPkHost()) return;
+      if (!pk.ready || !pk.opponent || !pk.opponent.ready) return;
+
+      let count = 3;
+      pk.countdownActive = true;
+      pk.countdownRemaining = count;
+      ui.setPkStatus(`Both ready. Starting in ${count}...`);
+      sendPkEvent("pk-countdown", { count });
+
+      pk.countdownTimerId = setInterval(() => {
+        count -= 1;
+        if (!pk.ready || !pk.opponent?.ready) {
+          cancelPkCountdown("Countdown canceled. Waiting for both players.", true);
+          return;
+        }
+        if (count > 0) {
+          pk.countdownRemaining = count;
+          ui.setPkStatus(`Both ready. Starting in ${count}...`);
+          sendPkEvent("pk-countdown", { count });
+          return;
+        }
+        cancelPkCountdown("Go!");
+        startPkMatch();
+      }, 1000);
+    }
+
+    function syncPresenceMembers() {
+      if (!pk.channel || !pk.connected) return;
+      const presenceState = pk.channel.presenceState();
+      const members = [];
+      Object.values(presenceState).forEach((entries) => {
+        entries.forEach((entry) => {
+          if (entry && entry.clientId) members.push(entry);
+        });
+      });
+
+      const uniqueIds = [...new Set(members.map((m) => m.clientId))];
+      if (uniqueIds.length > 2) {
+        // Keep the two lexicographically smallest IDs, politely evict the 3rd+
+        const allowed = [...uniqueIds].sort().slice(0, 2);
+        if (!allowed.includes(pk.clientId)) {
+          ui.showToast("Room is full (2/2 players)", "");
+          leavePkRoom("Room is full (2/2 players). Try another code.");
+          return;
+        }
+      }
+
+      const other = members.find((m) => m.clientId !== pk.clientId);
+      if (!other && pk.opponent) {
+        // Opponent disconnected
+        const wasPlaying = pk.match.active;
+        pk.opponent = null;
+        resolvePkRole();
+        cancelPkCountdown("Opponent disconnected.", false);
+        if (wasPlaying) {
+          finishPkMatch("Opponent Disconnected");
+          ui.showToast("Opponent disconnected from PK", "");
+        } else {
+          ui.setPkStatus(`Room ${pk.roomCode}: Opponent disconnected. Waiting for a player...`);
+          ui.renderOpponent();
+        }
+      } else if (other && !pk.opponent) {
+        pk.opponent = {
+          clientId: other.clientId,
+          name: other.name || "Opponent",
+          ready: Boolean(other.ready),
+          phase: "ready",
+        };
+        resolvePkRole();
+        sendLobbyState(true);
+        ui.renderOpponent();
+      }
+    }
+
+    async function leavePkRoom(customMessage = null) {
+      if (pk.match.active) {
+        sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
+      }
+      if (pk.channel && supabaseClient) {
+        try {
+          await supabaseClient.removeChannel(pk.channel);
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      pk.channel = null;
+      pk.connected = false;
+      pk.opponent = null;
+      pk.roomCode = "";
+      pk.ready = false;
+      pk.role = null;
+      cancelPkCountdown();
+      stateApi.resetPkMatch();
+      if (game.activeMode === "pk") {
+        game.running = false;
+        game.activeMode = "idle";
+        game.viewMode = "hunting";
+        cancelAnimationFrame(game.animationId);
+        game.animationId = null;
+        audio.stopMusic();
+        ui.backToMenu();
+      }
+      ui.setReadyButtonLabel(false);
+      ui.setPkStatus(customMessage || "Disconnected. Enter a room code to play online.");
+      ui.renderOpponent();
+    }
+
+    async function connectPkRoom() {
+      if (!supabaseClient) {
+        ui.setPkStatus("Online PK is unavailable offline (Supabase library could not load).");
+        return;
+      }
+
+      await leavePkRoom();
+      const roomCode = normalizeRoomCode(ui.getRoomInputValue());
+      ui.setRoomInputValue(roomCode);
+      pk.roomCode = roomCode;
+      ui.setPkStatus(`Connecting to room ${roomCode}...`);
+
+      pk.channel = supabaseClient.channel(`click-rush-pk-${roomCode}`, {
+        config: {
+          broadcast: { self: false },
+          presence: { key: pk.clientId },
+        },
+      });
+
+      pk.channel.on("presence", { event: "sync" }, () => {
+        syncPresenceMembers();
+      });
+
+      pk.channel.on("broadcast", { event: "state" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId) return;
+        if (pk.opponent && pk.opponent.clientId !== payload.clientId) return;
+        pk.opponent = payload;
+        resolvePkRole();
+        ui.renderOpponent();
+        if (pk.countdownActive && (!pk.ready || !pk.opponent.ready)) {
+          cancelPkCountdown("Countdown canceled. Waiting for both players.", true);
+        }
+        maybeStartHostCountdown();
+      });
+
+      pk.channel.on("broadcast", { event: "pk-countdown" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (isPkHost()) return;
+        pk.countdownActive = true;
+        pk.countdownRemaining = payload.count;
+        ui.setPkStatus(`Both ready. Starting in ${payload.count}...`);
+      });
+
+      pk.channel.on("broadcast", { event: "pk-countdown-cancel" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        cancelPkCountdown(payload.message || "Countdown canceled.");
+      });
+
+      pk.channel.on("broadcast", { event: "pk-start" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (isPkHost()) return;
+        startPkMatch({
+          duration: payload.duration,
+          players: payload.players,
+        });
+      });
+
+      pk.channel.on("broadcast", { event: "pk-sync" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (!isPkHost()) applyPkSync(payload.match);
+      });
+
+      pk.channel.on("broadcast", { event: "pk-hit" }, ({ payload }) => {
+        handlePkHitRequest(payload);
+      });
+
+      pk.channel.on("broadcast", { event: "pk-finish" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        showRemotePkFinish(payload.match);
+      });
+
+      pk.channel.on("broadcast", { event: "pk-forfeit" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (pk.match.active) {
+          finishPkMatch(`${ui.getPlayerName()} Wins (Opponent Left)`);
+          ui.showToast("Opponent left the PK match", "");
+        }
+      });
+
+      pk.channel.subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          pk.connected = true;
+          pk.ready = false;
+          ui.setReadyButtonLabel(false);
+          ui.setPkStatus(`Connected to room ${roomCode}. Share this code with your opponent.`);
+          await pk.channel.track({
+            clientId: pk.clientId,
+            name: ui.getPlayerName(),
+            ready: false,
+          });
+          sendLobbyState(true);
+          ui.renderOpponent();
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          ui.setPkStatus("Could not connect. Try again or use another room code.");
+        }
+      });
+    }
+
+    function togglePkReady() {
+      if (!pk.connected) {
+        ui.setPkStatus("Connect to a room before readying up.");
+        return;
+      }
+      if (game.running) return;
+      ui.setMode("pk", { keepResultOverlay: false });
+      pk.ready = !pk.ready;
+      ui.setReadyButtonLabel(pk.ready);
+      ui.setPkStatus(pk.ready ? "Ready. Waiting for opponent..." : "Ready canceled.");
+      if (!pk.ready) cancelPkCountdown("Ready canceled.", true);
+      sendLobbyState(true);
+      maybeStartHostCountdown();
+    }
+
+    function readyForRematch() {
+      if (!pk.connected) {
+        ui.setPkStatus("Reconnect to a room to start a rematch.");
+        return;
+      }
+      pk.match.phase = "idle";
+      pk.ready = true;
+      ui.setReadyButtonLabel(true);
+      ui.showPkLobbyWaiting();
+      sendLobbyState(true);
+      maybeStartHostCountdown();
+    }
+
+    return {
+      resolvePkRole,
+      isPkHost,
+      pkPlayers,
+      sendLobbyState,
+      connectPkRoom,
+      leavePkRoom,
+      togglePkReady,
+      readyForRematch,
+      startPkMatch,
+      updatePkMatch,
+      clickPkTarget,
+      quitPkMatch,
+      cancelPkCountdown,
+    };
+  }
+
+  return {
+    normalizeRoomCode,
+    resolveRoleFromIds,
+    resolveShooterRole,
+    computePkWinner,
+    createPkMode,
+  };
+});

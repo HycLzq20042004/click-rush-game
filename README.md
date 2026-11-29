@@ -1,82 +1,83 @@
-# Bird Rush
+# Bird Rush (`click-rush-game`)
 
-A small browser game that runs directly from `index.html` or GitHub Pages.
+A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting**, **Farm Defense**, and **Online Two-Player PK**), weapon progression, loot & market trading, daily tasks, achievements, and customizable hunter appearance.
 
-## Run It
+- **Play online (GitHub Pages):** https://hyclzq20042004.github.io/click-rush-game/
+- **Run locally:** double-click `index.html` directly in any modern browser, or run `npm start` for a local HTTP server.
 
-Open `index.html` in a browser, or visit:
+## Game Modes
 
-https://hyclzq20042004.github.io/click-rush-game/
+| Mode | Goal | Core Mechanics |
+| :--- | :--- | :--- |
+| **Hunting** | Clear every flying bird flock before time runs out | 3 difficulties (`Easy` / `Normal` / `Hard`) with separate top-5 leaderboards (ranked by clear time, then score). Tougher flocks have up to 5 HP, plus rare Golden Birds worth extra loot. |
+| **Farm Defense** | Plant carrots and protect them from swooping birds for 60s | 5 plots, 30s carrot growth, 3 HP per crop. Click empty or lost plots to plant/replant; birds flying over plots take click priority so you can always defend crops. Harvested carrots go to your Hunting Bag. |
+| **Two Player PK** | Outscore your opponent in a 60s shared-sky match | Enter the same room code on two devices, connect, and ready up. Standardized 4-shell PK loadout for fairness. Normal `+1`, Golden `+5`, Bomb `-3`; final 10 seconds trigger **Frenzy Time (`2x`)**. |
 
-## Gameplay
+## Economy & Progression
 
-- Enter a player name before starting.
-- Pick Easy, Normal, or Hard. Each difficulty has its own leaderboard.
-- Open Appearance to choose hunter gender, character color, and weapon color.
-- Open Settings to adjust game music, hit sounds, and stage brightness.
-- Hunting runs add birds to the Hunting Bag instead of directly converting score into coins.
-- Claim a daily coin bonus once per day.
-- Complete daily tasks for extra coins after a run.
-- Use Gun Shop to buy weapons with larger magazines or higher damage.
-- Use Weapon Backpack to equip a weapon before starting.
-- Use Hunting Bag to view loot, then sell it in Market for coins.
-- Farm Defense lets you plant carrots, protect crops from birds, and sell harvested crops in Market.
-- A hunter stands near the bottom of the stage.
-- Each flock is made of moving birds with the current flock's bird style.
-- Later flocks have tougher birds that need 2 or 3 damage to knock down.
-- Click a bird to fire a bullet from the hunter's shotgun.
-- The equipped weapon controls magazine size and damage, then briefly reloads when empty.
-- Move the mouse over the stage to aim with the crosshair.
-- Hit birds fall out of the sky instead of disappearing instantly.
-- Hits also create feathers, muzzle flash, and a small screen shake.
-- Clearing a flock shows a short next-flock transition before the next wave arrives.
-- Clear every bird in the flock to move to the next bird type.
-- Use Quit during a run to end early and keep the birds already collected.
-- Missing a bird breaks the combo and loses points.
-- Higher combo streaks increase your score.
-- First-time players see a short tutorial.
-- Achievements track milestones like first hit, 10 combo, clean flock, and difficulty clears.
-- Clearing every flock ends the run early and records the clear time.
-- Completed runs rank by clear time. Unfinished runs show final score.
-- The result panel shows hunt loot, daily task reward coins, and shot accuracy.
-- The shop includes small-price weapons up to 10 shells and 10 damage.
+- **Hunting Bag & Market:** Defeated birds (Normal, Tough, Golden) and harvested Carrots are stored in your Hunting Bag and sold in the Market for coins.
+- **Gun Shop & Weapon Backpack:** Spend coins on guns with larger magazines, higher damage (up to 5 damage to counter 4–5 HP Hard flocks), and faster reload speeds.
+- **Daily Bonus & Tasks:** Claim a daily coin bonus and complete per-run Hunting tasks for extra coins.
+- **Achievements, Appearance & Settings:** Track 6 milestones, customize hunter gender / outfit / weapon accent color, and toggle music, hit sounds, or stage brightness.
 
-## Online PK
+## Project Structure
 
-- Type the same room code on two devices or browser windows.
-- Press `Connect` on both sides.
-- Press `Ready` on both sides to start a shared countdown.
-- Two Player PK starts a 60-second shared-bird match.
-- Player 1 hosts the shared bird state and adjudicates hits.
-- Both players see the same birds. The first player to finish a bird claims it.
-- Normal birds score 1 point, golden birds score 5 points, and bomb birds score -3 points.
-- The last 10 seconds are Frenzy Time: birds spawn faster, golden birds are more common, and scores are doubled.
-- Both players can see Player 1 score, Player 2 score, role, timer, Frenzy state, and result.
-- If the room code is left empty, the game creates one for you to share.
+Classic script modules under `js/` keep the codebase modular while preserving zero-build `file://` double-click compatibility and Node.js testability:
 
-## Farm Defense
+```text
+├── index.html             # Page layout, modals, HUD, pinned Supabase CDN (with SRI)
+├── style.css              # Responsive theme, layout, and modal styles
+├── js/
+│   ├── config.js          # Logical stage (720x480), difficulties, rosters, weapons, market
+│   ├── storage.js         # Safe localStorage adapter (with in-memory fallback) & economy/leaderboard
+│   ├── audio.js           # Web Audio synthesizer & visibility-aware background music
+│   ├── state.js           # Central state machine, dt physics, and shared visual effects
+│   ├── renderer.js        # Fixed 720x480 Canvas renderer (aiming barrel, un-mirrored labels)
+│   ├── modes/
+│   │   ├── hunting.js     # Flock wave progression, golden birds, scoring, quit settlement
+│   │   ├── farm.js        # Pause-safe crop growth, bird retargeting, click priority
+│   │   └── pk.js          # Supabase Realtime Presence, 2-player cap, host-authoritative hits
+│   ├── ui.js              # Safe DOM rendering (XSS-safe leaderboard), menus, modals, input
+│   └── main.js            # Game loop (deltaTime) and initialization bootstrap
+└── tests/
+    └── core.test.js       # Node.js built-in unit test suite (`node:test`)
+```
 
-- Pick Farm Defense from the main mode selector.
-- Each round lasts 60 seconds and starts with five empty plots.
-- Click an empty plot to plant a carrot.
-- Carrots grow for 30 seconds, have 3 HP, and auto-harvest when mature.
-- Birds fly in from the sides and attack planted crops.
-- Shoot birds with the currently equipped gun to protect the field.
-- Harvested carrots are added to the Hunting Bag as crop items.
-- Carrots do not pay coins directly; sell them in Market for coins.
+## Development & Testing
 
-## Simple Tuning Points
+Requires Node.js 18+ (no `npm install` needed):
 
-- Game time: edit `duration` in `script.js`.
-- Daily bonus and task rewards: edit `claimDailyReward` and `dailyTasks` in `script.js`.
-- Hunt loot sell prices and future crop prices: edit `marketItems` in `script.js`.
-- Farm round time, plot count, carrot growth time, carrot HP, carrot sell price, bird spawn interval, bird speed, and bird damage: edit `farmConfig` in `script.js`.
-- PK total time, Frenzy timing, spawn speed, golden/bomb probability, score multiplier, and PK bird HP: edit `pkConfig` in `script.js`.
-- Flock size: edit `baseFlock` in `bossRosters`.
-- Bird movement: edit `skill` and `skillText` in `bossRosters`.
-- Difficulty behavior: edit `difficulties` in `script.js`.
-- Weapon colors: edit `skinOptions` in `script.js`.
-- Character colors: edit `avatarOptions` in `script.js`.
-- Gender options: edit `genderOptions` in `script.js`.
-- Settings defaults: edit `musicEnabled`, `hitSoundEnabled`, and `brightness` in `script.js`.
-- Page text: edit `index.html`.
+```bash
+npm run check   # Syntax-check all JS files
+npm test        # Run core logic unit tests
+npm start       # Optional local HTTP server on http://localhost:8080
+```
+
+## Self-Hosting Online PK (For Forks)
+
+Online PK uses Supabase Realtime Broadcast & Presence. If you fork this repository, point Online PK to your own Supabase project by setting `window.BIRD_RUSH_CONFIG` before `js/config.js` loads in `index.html`:
+
+```html
+<script>
+  window.BIRD_RUSH_CONFIG = {
+    supabaseUrl: "https://your-project.supabase.co",
+    supabasePublishableKey: "your-publishable-key",
+  };
+</script>
+```
+
+Offline play (Hunting and Farm Defense) works completely without Supabase or internet access.
+
+## Tuning Points
+
+All gameplay constants live in [`js/config.js`](js/config.js):
+
+- **Hunting timers, bird sizes, speed & golden chance:** `difficulties`
+- **Flock counts, HP & movement patterns:** `flockRosters`
+- **Weapons (magazine, damage, reload time, price):** `weaponCatalog`
+- **Farm duration, plot count, carrot growth, HP & sell price (single source of truth):** `farmConfig`
+- **PK duration, Frenzy window, spawn rate, standardized magazine & bird probabilities:** `pkConfig`
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

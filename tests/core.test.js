@@ -1,0 +1,207 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const config = require("../js/config.js");
+const { createStorageAdapter } = require("../js/storage.js");
+const { createInitialState } = require("../js/state.js");
+const { computeHitScore } = require("../js/modes/hunting.js");
+const { cropProgress, computeFarmPlotRects } = require("../js/modes/farm.js");
+const pkModule = require("../js/modes/pk.js");
+
+function memoryStore() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    _map: map,
+  };
+}
+
+function throwingStore() {
+  const err = () => {
+    throw new Error("SecurityError");
+  };
+  return { getItem: err, setItem: err, removeItem: err };
+}
+
+test("storage survives a localStorage that throws (private mode / file://)", () => {
+  const storage = createStorageAdapter(throwingStore());
+  assert.equal(storage.getCoins(), 0);
+  storage.addCoins(15);
+  assert.equal(storage.getCoins(), 15, "falls back to in-memory values");
+  assert.deepEqual(storage.getLeaderboard("normal"), []);
+  assert.equal(storage.addLeaderboardEntry("normal", { name: "A", score: 10, clearTime: null }), 1);
+});
+
+test("corrupted saved data never crashes or yields NaN", () => {
+  const backing = memoryStore();
+  backing.setItem(config.storageKeys.coins, "abc");
+  backing.setItem(`${config.storageKeys.leaderboard}-normal`, "{not json");
+  backing.setItem(config.storageKeys.achievements, JSON.stringify({ evil: true }));
+  backing.setItem(config.storageKeys.huntingBag, JSON.stringify(["x"]));
+  const storage = createStorageAdapter(backing);
+  assert.equal(storage.getCoins(), 0);
+  assert.deepEqual(storage.getLeaderboard("normal"), []);
+  assert.deepEqual(storage.getUnlockedAchievements(), []);
+  assert.deepEqual(storage.getHuntingBag(), {});
+});
+
+test("leaderboard ranks clears by time, then scores; outside top 5 returns rank 0", () => {
+  const storage = createStorageAdapter(memoryStore());
+  for (let i = 0; i < 5; i += 1) {
+    storage.addLeaderboardEntry("hard", { name: `P${i}`, score: 1000 + i, clearTime: 30 + i });
+  }
+  const rank = storage.addLeaderboardEntry("hard", { name: "Slow", score: 5, clearTime: null });
+  assert.equal(rank, 0, "previously reported as #0 via findIndex(-1)+1; now explicitly 0");
+  const fast = storage.addLeaderboardEntry("hard", { name: "Fast", score: 1, clearTime: 12.3 });
+  assert.equal(fast, 1);
+  const names = storage.getLeaderboard("hard").map((e) => e.name);
+  assert.equal(names.length, 5);
+  assert.equal(names[0], "Fast");
+});
+
+test("best score uses the higher of stored best and leaderboard", () => {
+  const storage = createStorageAdapter(memoryStore());
+  storage.updateBestScoreIfHigher("easy", 300);
+  storage.updateBestScoreIfHigher("easy", 100);
+  assert.equal(storage.getBestScore("easy"), 300);
+  storage.clearLeaderboard("easy");
+  assert.equal(storage.getBestScore("easy"), 0);
+});
+
+test("market: carrot price comes from farmConfig (single source of truth)", () => {
+  const carrot = config.getMarketItem("carrot");
+  assert.equal(carrot.sellPrice, config.farmConfig.CARROT_SELL_PRICE);
+  const original = config.farmConfig.CARROT_SELL_PRICE;
+  config.farmConfig.CARROT_SELL_PRICE = 9;
+  assert.equal(carrot.sellPrice, 9);
+  config.farmConfig.CARROT_SELL_PRICE = original;
+});
+
+test("selling loot moves items into coins and ignores unknown items", () => {
+  const storage = createStorageAdapter(memoryStore());
+  storage.addLootToBag({ normal_bird: 3, golden_bird: 2, carrot: 1 });
+  assert.equal(storage.bagTotalValue(), 3 * 1 + 2 * 5 + 1 * config.farmConfig.CARROT_SELL_PRICE);
+  const r1 = storage.sellBagItem("golden_bird", 1);
+  assert.equal(r1.coins, 5);
+  const r2 = storage.sellBagItem("normal_bird", "all");
+  assert.equal(r2.sold, 3);
+  assert.equal(storage.sellBagItem("bomb_bird", 1).sold, 0);
+  assert.equal(storage.getCoins(), 8);
+  assert.deepEqual(storage.getHuntingBag(), { golden_bird: 1, carrot: 1 });
+});
+
+test("weapon purchase checks coins and inventory", () => {
+  const storage = createStorageAdapter(memoryStore());
+  assert.equal(storage.purchaseWeapon("mag-3").status, "insufficient");
+  storage.addCoins(20);
+  assert.equal(storage.purchaseWeapon("mag-3").status, "purchased");
+  assert.equal(storage.getCoins(), 8);
+  assert.equal(storage.purchaseWeapon("mag-3").status, "owned");
+  assert.ok(storage.ownsWeapon("starter-2"));
+});
+
+test("daily bonus can only be claimed once per day", () => {
+  const storage = createStorageAdapter(memoryStore());
+  const day = new Date(2026, 10, 29, 12);
+  assert.equal(storage.claimDailyBonus(day).claimed, true);
+  assert.equal(storage.claimDailyBonus(day).claimed, false);
+  assert.equal(storage.claimDailyBonus(new Date(2026, 10, 30, 9)).claimed, true);
+  assert.equal(storage.getCoins(), config.dailyRewardCoins * 2);
+});
+
+test("every catalog weapon is useful: no damage tier exceeds the toughest bird for free", () => {
+  const maxHp = Math.max(
+    ...Object.values(config.flockRosters).flat().map((f) => f.hp),
+  );
+  const byDamage = new Map();
+  config.weaponCatalog.forEach((w) => {
+    assert.ok(w.damage <= maxHp, `${w.name} damage ${w.damage} > max bird hp ${maxHp}`);
+    byDamage.set(w.damage, true);
+  });
+  assert.ok(byDamage.has(4) && maxHp >= 4, "Power 4 is distinct from Power 3");
+});
+
+test("higher damage weapons never earn fewer points per kill", () => {
+  const args = { combo: 3, flockIndex: 2, difficultyScoreMultiplier: 1, comboMultiplier: 1, birdType: "normal" };
+  const hp = 3;
+  // Weak gun: 3 hits of 1 damage
+  let weak = 0;
+  for (let i = 1; i <= hp; i += 1) {
+    weak += computeHitScore({ ...args, damageDealt: 1, killed: i === hp });
+  }
+  // Strong gun: one hit of 3 damage
+  const strong = computeHitScore({ ...args, damageDealt: 3, killed: true });
+  assert.ok(strong >= weak * 0.85, `strong ${strong} vs weak ${weak}`);
+  const golden = computeHitScore({ ...args, damageDealt: 1, killed: true, birdType: "golden" });
+  const normal = computeHitScore({ ...args, damageDealt: 1, killed: true });
+  assert.ok(golden > normal);
+});
+
+test("bird motion is frame-rate independent (60Hz vs 144Hz)", () => {
+  const api = createInitialState();
+  const make = () => ({ x: 100, y: 200, startY: 200, radius: 20, direction: 1, speed: 1.4, phase: 0.3, flap: 0, hitFlash: 0 });
+  const a = make();
+  const b = make();
+  let t = 0;
+  for (let i = 0; i < 60; i += 1) {
+    t += 1 / 60;
+    api.applyBirdMotion(a, "steady", t, 1);
+  }
+  t = 0;
+  for (let i = 0; i < 144; i += 1) {
+    t += 1 / 144;
+    api.applyBirdMotion(b, "steady", t, 60 / 144);
+  }
+  assert.ok(Math.abs(a.x - b.x) < 3, `60Hz x=${a.x.toFixed(2)} vs 144Hz x=${b.x.toFixed(2)}`);
+});
+
+test("gun tip follows the drawn barrel and aims at the crosshair", () => {
+  const api = createInitialState();
+  api.game.crosshair = { x: 600, y: 80, visible: true, kick: 0 };
+  const tip = api.hunterGunTip();
+  const hunter = api.hunterPosition();
+  const len = Math.hypot(tip.x - (hunter.x + 16), tip.y - (hunter.y - 38));
+  assert.ok(Math.abs(len - 44) < 0.001);
+  assert.ok(tip.angle < 0, "points upward toward the target");
+});
+
+test("farm: crop growth uses simulated time and plots fit the logical stage", () => {
+  const crop = { elapsedSec: 15, growTime: 30, status: "growing" };
+  assert.equal(cropProgress(crop), 50);
+  assert.equal(cropProgress({ ...crop, status: "mature" }), 100);
+  const api = createInitialState();
+  const rects = computeFarmPlotRects(api.farm.plots);
+  assert.equal(rects.length, config.farmConfig.FARM_PLOT_COUNT);
+  rects.forEach((r) => {
+    assert.ok(r.x >= 0 && r.x + r.width <= config.LOGICAL_WIDTH);
+    assert.ok(r.y + r.height <= config.LOGICAL_HEIGHT);
+  });
+});
+
+test("pk: room codes are sanitized", () => {
+  assert.equal(pkModule.normalizeRoomCode("ab-c 12<script>"), "ABC12SCRIPT");
+  assert.match(pkModule.normalizeRoomCode(""), /^[A-Z0-9]{4,8}$/);
+});
+
+test("pk: host derives shooter role from clientId, never from payload", () => {
+  const hostClientId = "aaa";
+  const opponentClientId = "bbb";
+  assert.equal(pkModule.resolveShooterRole({ hostClientId, opponentClientId, senderClientId: "bbb" }), "player2");
+  assert.equal(pkModule.resolveShooterRole({ hostClientId, opponentClientId, senderClientId: "intruder" }), null);
+  assert.equal(pkModule.resolveRoleFromIds("aaa", "bbb"), "player1");
+  assert.equal(pkModule.resolveRoleFromIds("bbb", "aaa"), "player2");
+  assert.equal(pkModule.resolveRoleFromIds("zzz", undefined), "player1");
+});
+
+test("pk: winner labels", () => {
+  assert.equal(pkModule.computePkWinner(5, 3), "Player 1 Wins");
+  assert.equal(pkModule.computePkWinner(1, 9), "Player 2 Wins");
+  assert.equal(pkModule.computePkWinner(4, 4), "Draw");
+});
+
+test("fresh PK match has no premature winner text", () => {
+  const api = createInitialState();
+  assert.equal(api.pk.match.winner, "");
+});

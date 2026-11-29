@@ -47,6 +47,12 @@ button:hover {
   transform: translateY(-1px);
 }
 
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid rgba(15, 159, 154, 0.55);
+  outline-offset: 2px;
+}
+
 button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
@@ -84,6 +90,7 @@ button:disabled {
 .hud strong {
   font-size: 30px;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 #powerStatus {
@@ -107,20 +114,35 @@ canvas {
   height: 100%;
   cursor: none;
   filter: brightness(var(--game-brightness));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
+/* Flex column + auto margins: centered when it fits, scrolls from the top when it doesn't
+   (the old grid place-content:center pushed overflowing content above scrollTop 0). */
 .overlay {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding: 24px;
   text-align: center;
-  background: rgba(11, 18, 32, 0.82);
+  background: rgba(11, 18, 32, 0.84);
   color: #fff;
-  overflow: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.overlay-inner {
+  margin: auto 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 
 .overlay.hidden {
@@ -129,25 +151,19 @@ canvas {
 
 .overlay h1 {
   margin: 0;
-  font-size: clamp(42px, 8vw, 84px);
+  font-size: clamp(34px, 7vw, 76px);
   line-height: 0.95;
 }
 
 .overlay p {
-  margin: 0 0 10px;
+  max-width: 640px;
+  margin: 0 0 6px;
   color: #dbe5f2;
-  font-size: 18px;
+  font-size: 17px;
 }
 
 .setup-panel {
-  width: min(520px, 92vw);
-  display: grid;
-  gap: 12px;
-  margin: 4px 0 8px;
-}
-
-.result-panel {
-  width: min(680px, 92vw);
+  width: min(520px, 100%);
   display: grid;
   gap: 12px;
   margin: 4px 0 8px;
@@ -189,21 +205,10 @@ input {
   background: var(--teal);
 }
 
-.avatar-picker,
 .skin-picker {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-}
-
-.avatar-button {
-  min-height: 38px;
-  border: 1px solid rgba(255, 255, 255, 0.26);
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.avatar-button.active {
-  background: var(--teal);
 }
 
 .skin-button {
@@ -229,8 +234,8 @@ input {
 }
 
 .skin-button.active {
-  border-color: #ffffff;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(15, 159, 154, 0.35);
 }
 
 .pk-connect {
@@ -263,8 +268,11 @@ input {
 }
 
 .result-panel {
-  grid-template-columns: repeat(4, 1fr);
+  width: min(680px, 100%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  margin: 4px 0 8px;
 }
 
 .result-panel.hidden {
@@ -284,6 +292,10 @@ input {
   font-size: 18px;
 }
 
+#startButton.hidden {
+  display: none;
+}
+
 .controls {
   display: flex;
   align-items: center;
@@ -293,11 +305,20 @@ input {
   color: var(--muted);
 }
 
+.controls-buttons {
+  display: flex;
+  gap: 10px;
+}
+
 .controls p {
   margin: 0;
 }
 
-.opponent-panel {
+.opponent-panel,
+.boss-panel,
+.leaderboard,
+.achievements,
+.tasks {
   margin-top: 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -356,12 +377,6 @@ input {
   grid-template-columns: 96px 1fr;
   gap: 14px;
   align-items: center;
-  margin-top: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 16px;
-  box-shadow: 0 12px 28px rgba(23, 32, 51, 0.08);
 }
 
 .boss-icon {
@@ -374,7 +389,8 @@ input {
     radial-gradient(circle at 40% 30%, rgba(255, 255, 255, 0.9), transparent 24%),
     linear-gradient(135deg, rgba(242, 184, 75, 0.34), rgba(226, 61, 82, 0.22));
   border: 1px solid var(--line);
-  font-size: 56px;
+  font-size: 48px;
+  font-weight: 800;
   line-height: 1;
   transition: transform 120ms ease;
 }
@@ -483,17 +499,6 @@ input {
   }
 }
 
-.leaderboard,
-.achievements,
-.tasks {
-  margin-top: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 16px;
-  box-shadow: 0 12px 28px rgba(23, 32, 51, 0.08);
-}
-
 .leaderboard-heading {
   display: flex;
   align-items: center;
@@ -502,7 +507,9 @@ input {
   margin-bottom: 10px;
 }
 
-.leaderboard h2 {
+.leaderboard h2,
+.achievements h2,
+.tasks h2 {
   margin: 2px 0 0;
   font-size: 22px;
 }
@@ -525,7 +532,7 @@ input {
   gap: 8px;
   margin: 0;
   padding: 0;
-  list-style-position: inside;
+  list-style: none;
 }
 
 .leaderboard-list li {
@@ -628,7 +635,7 @@ input {
   position: fixed;
   top: 18px;
   right: 18px;
-  z-index: 10;
+  z-index: 20;
   width: min(320px, calc(100vw - 36px));
   border: 1px solid rgba(15, 159, 154, 0.38);
   border-radius: 8px;
@@ -639,23 +646,27 @@ input {
   padding: 14px 16px;
 }
 
-.achievement-toast.hidden,
-.tutorial-overlay.hidden {
-  display: none;
-}
-
 .tutorial-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9;
+  width: 100%;
+  height: 100%;
+  z-index: 15;
   display: grid;
   place-items: center;
   padding: 20px;
   background: rgba(11, 18, 32, 0.68);
 }
 
+.achievement-toast.hidden,
+.tutorial-overlay.hidden {
+  display: none;
+}
+
 .tutorial-panel {
-  width: min(480px, 100%);
+  width: min(500px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
@@ -733,6 +744,10 @@ input {
   border: 1px solid var(--line);
   background: #eef2f7;
   color: var(--ink);
+}
+
+.choice-button:hover {
+  background: #e2e8f0;
 }
 
 .choice-button.active {
@@ -895,25 +910,42 @@ input {
     min-height: 58px;
   }
 
+  .overlay {
+    padding: 14px;
+  }
+
+  .overlay p {
+    font-size: 15px;
+  }
+
   .controls {
     align-items: stretch;
     flex-direction: column;
   }
 
+  .controls-buttons > button {
+    flex: 1;
+  }
+
   .difficulty-picker,
   .mode-picker,
-  .avatar-picker,
   .skin-picker,
   .choice-grid,
   .choice-grid.two,
   .menu-buttons,
   .pk-connect,
-  .opponent-grid,
-  .result-panel {
+  .opponent-grid {
     grid-template-columns: 1fr;
   }
 
-  .opponent-heading {
+  .result-panel {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .opponent-heading,
+  .boss-heading,
+  .leaderboard-heading,
+  .leaderboard-list li {
     align-items: stretch;
     flex-direction: column;
   }
@@ -924,26 +956,16 @@ input {
 
   .boss-icon {
     width: 100%;
-    max-height: 140px;
-    font-size: 64px;
-  }
-
-  .boss-heading {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .leaderboard-heading,
-  .leaderboard-list li {
-    align-items: stretch;
-    flex-direction: column;
+    max-height: 120px;
   }
 
   .achievement-list {
     grid-template-columns: 1fr;
   }
 
-  .weapon-card {
+  .weapon-card,
+  .task-item,
+  .setting-row {
     grid-template-columns: 1fr;
   }
 
@@ -955,21 +977,9 @@ input {
     grid-template-columns: 1fr;
   }
 
-  .item-value {
-    text-align: left;
-  }
-
-  .task-item {
-    grid-template-columns: 1fr;
-  }
-
+  .item-value,
   .task-progress {
     text-align: left;
-  }
-
-  .setting-row,
-  .range-row {
-    grid-template-columns: 1fr;
   }
 
   .setting-row input[type="range"] {
