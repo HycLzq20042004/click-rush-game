@@ -536,17 +536,48 @@
       drawCrosshair();
     }
 
+    function drawFloatingTexts() {
+      if (!game.floatingTexts || game.floatingTexts.length === 0) return;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = "800 15px Arial";
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "rgba(15,23,42,0.78)";
+      game.floatingTexts.forEach((item) => {
+        ctx.globalAlpha = Math.max(0, Math.min(1, item.life / item.maxLife));
+        ctx.strokeText(item.text, item.x, item.y);
+        ctx.fillStyle = item.color || "#ffffff";
+        ctx.fillText(item.text, item.x, item.y);
+      });
+      ctx.restore();
+    }
+
+    function drawPausedOverlay() {
+      if (!game.running || !game.paused) return;
+      ctx.save();
+      ctx.fillStyle = "rgba(11,18,32,0.58)";
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.font = "800 38px Arial";
+      ctx.fillText("PAUSED", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT * 0.45);
+      ctx.font = "700 16px Arial";
+      ctx.fillStyle = "#dbe5f2";
+      ctx.fillText("Press P or click Resume to continue", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT * 0.54);
+      ctx.restore();
+    }
+
     function draw() {
       const modeToRender = game.activeMode !== "idle" ? game.activeMode : game.viewMode;
       if (modeToRender === "farm") {
         drawFarmScene();
-        return;
-      }
-      if (modeToRender === "pk") {
+      } else if (modeToRender === "pk") {
         drawPkScene();
-        return;
+      } else {
+        drawHuntingScene();
       }
-      drawHuntingScene();
+      drawFloatingTexts();
+      drawPausedOverlay();
     }
 
     return {

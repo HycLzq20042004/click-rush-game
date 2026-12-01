@@ -309,6 +309,35 @@
       return marketItems.filter((item) => item.sellable || (bag[item.itemId] || 0) > 0);
     }
 
+    function getCustomPkServer() {
+      const saved = readJson(
+        storageKeys.pkServer,
+        null,
+        (val) => val && typeof val === "object" && !Array.isArray(val),
+      );
+      if (!saved || typeof saved.url !== "string" || typeof saved.publishableKey !== "string") {
+        return null;
+      }
+      const url = saved.url.trim();
+      const publishableKey = saved.publishableKey.trim();
+      if (!/^https:\/\/[^\s]+$/i.test(url) || !publishableKey) return null;
+      return { url, publishableKey };
+    }
+
+    function saveCustomPkServer(url, publishableKey) {
+      const cleanUrl = String(url || "").trim();
+      const cleanKey = String(publishableKey || "").trim();
+      if (!/^https:\/\/[^\s]+$/i.test(cleanUrl) || !cleanKey) {
+        return { ok: false, error: "Enter a valid https:// Supabase URL and Publishable Key." };
+      }
+      writeJson(storageKeys.pkServer, { url: cleanUrl, publishableKey: cleanKey });
+      return { ok: true, url: cleanUrl, publishableKey: cleanKey };
+    }
+
+    function clearCustomPkServer() {
+      removeItem(storageKeys.pkServer);
+    }
+
     return {
       getItem,
       setItem,
@@ -340,6 +369,9 @@
       purchaseWeapon,
       formatLootList,
       getVisibleMarketItems,
+      getCustomPkServer,
+      saveCustomPkServer,
+      clearCustomPkServer,
     };
   }
 

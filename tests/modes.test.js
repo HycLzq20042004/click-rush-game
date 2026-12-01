@@ -1,0 +1,271 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const config = require("../js/config.js");
+const { createStorageAdapter } = require("../js/storage.js");
+const { createInitialState } = require("../js/state.js");
+const { createHuntingMode } = require("../js/modes/hunting.js");
+const { createFarmMode } = require("../js/modes/farm.js");
+const { createPkMode } = require("../js/modes/pk.js");
+
+function createStubEnv() {
+  global.cancelAnimationFrame = () => {};
+  const map = new Map();
+  const storage = createStorageAdapter({
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  });
+  const stateApi = createInitialState();
+  const events = { sounds: [], toasts: [], achievements: [], huntingResults: null, farmResults: null };
+
+  const audio = {
+    playSound: (type) => events.sounds.push(type),
+    startMusic: () => {},
+    stopMusic: () => {},
+  };
+
+  const ui = {
+    getPlayerName: () => "Tester",
+    enterPlayView: () => {},
+    updateHud: () => {},
+    renderFlockPanel: () => {},
+    renderFarmPanel: () => {},
+    renderOpponent: () => {},
+    renderLeaderboard: () => {},
+    showFlockDamage: () => {},
+    clearFlockDamageText: () => {},
+    showToast: (msg) => events.toasts.push(msg),
+    setPkStatus: () => {},
+    setReadyButtonLabel: () => {},
+    unlockAchievement: (id) => events.achievements.push(id),
+    checkRunAchievements: () => {},
+    claimCompletedTasks: () => 0,
+    showHuntingResults: (rank, reason) => {
+      events.huntingResults = { rank, reason };
+    },
+    showFarmResults: (reason) => {
+      events.farmResults = { reason };
+    },
+    showPkResults: () => {},
+    backToMenu: () => {},
+  };
+
+  const pkProxy = { sendLobbyState: () => {} };
+  const stopAllModes = () => {
+    stateApi.game.running = false;
+    stateApi.game.paused = false;
+    stateApi.game.activeMode = "idle";
+    stateApi.resetFarm();
+    stateApi.resetPkMatch();
+    stateApi.resetSharedEffects();
+  };
+  const startLoop = () => {};
+
+  const hunting = createHuntingMode({
+    stateApi, storage, audio, ui, pkApi: pkProxy, stopAllModes, startLoop,
+  });
+  const farm = createFarmMode({
+    stateApi, storage, audio, ui, huntingApi: hunting, stopAllModes, startLoop,
+  });
+  const pk = createPkMode({
+    stateApi, storage, audio, ui, huntingApi: hunting, stopAllModes, startLoop,
+  });
+
+  return { stateApi, storage, events, hunting, farm, pk };
+}
+
+test("hunting lifecycle: manual reload, floating texts, transition pause, quit keeps loot unranked", () => {
+  const { stateApi, storage, events, hunting } = createStubEnv();
+  const { game } = stateApi;
+  game.maxAmmo = 4;
+  game.weaponDamage = 2;
+
+  hunting.startHunting();
+  assert.equal(game.activeMode, "hunting");
+  assert.equal(game.ammo, 4);
+
+  // Place a guaranteed golden bird at (200, 150) and shoot it
+  game.birds = [
+    { id: "b1", x: 200, y: 150, startY: 150, radius: 22, direction: 1, speed: 1, phase: 0, flap: 0, type: "golden", color: "#f2b84b", hp: 2, maxHp: 2, hitFlash: 0 },
+    { id: "b2", x: 500, y: 150, startY: 150, radius: 22, direction: 1, speed: 1, phase: 0, flap: 0, type: "normal", color: "#3282d8", hp: 1, maxHp: 1, hitFlash: 0 },
+  ];
+  hunting.clickHunting(200, 150);
+  assert.equal(game.birds.length, 1);
+  assert.equal(game.lootEarnedThisRun.golden_bird, 1);
+  assert.equal(game.ammo, 3);
+  assert.ok(game.floatingTexts.some((t) => t.text.startsWith("★ +")));
+
+  // Manual reload works when ammo < maxAmmo
+  assert.equal(hunting.manualReload(), true);
+  assert.equal(game.reloading, true);
+  assert.equal(hunting.manualReload(), false, "ignores duplicate reload while reloading");
+
+  // Finish reload with dt
+  hunting.updateHunting(1.0);
+  assert.equal(game.reloading, false);
+  assert.equal(game.ammo, 4);
+
+  // Clear last bird -> enters flock transition; timer must pause during transition
+  hunting.clickHunting(game.birds[0].x, game.birds[0].y);
+  assert.ok(game.transition !== null);
+  assert.ok(events.achievements.includes("perfect-flock"));
+  const playTimeBeforeTransition = game.playTimeSec;
+  hunting.updateHunting(0.5);
+  assert.equal(game.playTimeSec, playTimeBeforeTransition, "transition must not eat into playTimeSec");
+
+  // Quit early: keeps golden_bird loot in Hunting Bag, does NOT pollute leaderboard
+  hunting.quitHunting();
+  assert.equal(events.huntingResults.reason, "quit");
+  assert.equal(events.huntingResults.rank, 0);
+  assert.equal(storage.getHuntingBag().golden_bird, 1);
+  assert.equal(storage.getLeaderboard(game.difficulty).length, 0);
+});
+
+test("farm lifecycle: bird click priority over empty plot, dead crop replant, safe retargeting, harvest", () => {
+  const { stateApi, storage, farm } = createStubEnv();
+  const { farm: farmState } = stateApi;
+
+  farm.startFarmDefense();
+  const rects = farm.farmPlotRects();
+  const plot0 = rects[0];
+  const plot1 = rects[1];
+
+  // Bird hovering directly over empty plot 0: clicking must shoot bird, NOT plant carrot
+  farmState.birds.push({
+    id: "fb-1",
+    x: plot0.x + plot0.width / 2,
+    y: plot0.y + plot0.height / 2,
+    targetX: plot0.x + plot0.width / 2,
+    targetY: plot0.y + plot0.height / 2,
+    targetPlotId: plot0.plot.id,
+    targetCropId: null,
+    hp: 1,
+    maxHp: 1,
+    damage: 1,
+    speed: 1.5,
+    radius: 18,
+    direction: 1,
+    flap: 0,
+    color: "#64748b",
+    hitFlash: 0,
+  });
+  farm.clickFarm(plot0.x + plot0.width / 2, plot0.y + plot0.height / 2);
+  assert.equal(farmState.birdsDefeated, 1);
+  assert.equal(plot0.plot.crop, null, "bird click took priority over planting");
+
+  // Plant on empty plot 0 and plot 1
+  farm.clickFarm(plot0.x + plot0.width / 2, plot0.y + plot0.height / 2);
+  farm.clickFarm(plot1.x + plot1.width / 2, plot1.y + plot1.height / 2);
+  assert.equal(plot0.plot.crop.status, "growing");
+  const originalCropId = plot0.plot.crop.id;
+
+  // Damage plot 0 to death -> dead crop -> clicking plot 0 clears & replants
+  farm.damageCrop(plot0.plot, originalCropId, 3);
+  assert.equal(plot0.plot.crop.status, "dead");
+  assert.equal(farmState.lostCrops, 1);
+
+  farm.clickFarm(plot0.x + plot0.width / 2, plot0.y + plot0.height / 2);
+  assert.equal(plot0.plot.crop.status, "growing");
+  assert.notEqual(plot0.plot.crop.id, originalCropId);
+
+  // Stale attack referencing old dead crop ID must NOT damage newly replanted carrot
+  farm.damageCrop(plot0.plot, originalCropId, 2);
+  assert.equal(plot0.plot.crop.hp, config.farmConfig.CARROT_HP);
+
+  // Advance simulated time 30s -> auto-harvests both carrots and saves to bag on quit
+  for (let i = 0; i < 60; i += 1) {
+    farmState.birds = []; // clear spawned birds so we test pure growth/harvest
+    farm.updateFarm(0.5);
+  }
+  assert.equal(farmState.harvestedCarrot, 2);
+  farm.quitFarm();
+  assert.equal(storage.getHuntingBag().carrot, 2);
+});
+
+test("pk host adjudication: rejects spoofed role/unknown client, rate-limits, applies Frenzy 2x", () => {
+  const { stateApi, pk: pkApi } = createStubEnv();
+  const { pk } = stateApi;
+
+  pk.connected = true;
+  pk.roomCode = "ROOM1";
+  pk.clientId = "aaa-host";
+  pk.opponent = { clientId: "bbb-guest", name: "Guest" };
+  pk.role = "player1";
+  pk.match.active = true;
+  pk.match.phase = "playing";
+  pk.match.frenzy = true;
+  pk.match.birds = [
+    { id: "bird-gold", x: 100, y: 100, radius: 20, direction: 1, type: "golden", hp: 1, maxHp: 1, scoreValue: 5, alive: true, color: "#f2b84b" },
+    { id: "bird-bomb", x: 200, y: 100, radius: 18, direction: 1, type: "bomb", hp: 1, maxHp: 1, scoreValue: -3, alive: true, color: "#172033" },
+    { id: "bird-norm", x: 300, y: 100, radius: 19, direction: 1, type: "normal", hp: 1, maxHp: 1, scoreValue: 1, alive: true, color: "#3282d8" },
+  ];
+
+  // Intruder cannot claim birds
+  pkApi.handlePkHitRequest({ roomCode: "ROOM1", clientId: "zzz-intruder", birdId: "bird-gold", playerRole: "player1" });
+  assert.equal(pk.match.birds[0].alive, true);
+
+  // Guest trying to spoof playerRole:"player1" on bomb bird STILL gets scored to player2!
+  pkApi.handlePkHitRequest({ roomCode: "ROOM1", clientId: "bbb-guest", birdId: "bird-bomb", playerRole: "player1" });
+  assert.equal(pk.match.scores.player1, 0, "host score unaffected by spoofed bomb hit");
+  assert.equal(pk.match.scores.player2, -6, "frenzy 2x applied to bomb (-3 * 2 = -6) on guest");
+
+  // Immediate burst hit within rate-limit window is dropped
+  pkApi.handlePkHitRequest({ roomCode: "ROOM1", clientId: "bbb-guest", birdId: "bird-norm" });
+  assert.equal(pk.match.birds[2].alive, true, "rate-limited burst rejected");
+
+  // Host claims golden bird during Frenzy -> +10
+  assert.equal(pkApi.applyPkHit("bird-gold", "player1"), true);
+  assert.equal(pk.match.scores.player1, 10);
+});
+
+test("custom PK server validation rejects insecure URLs and persists valid https config", () => {
+  const { storage } = createStubEnv();
+  assert.equal(storage.getCustomPkServer(), null);
+  assert.equal(storage.saveCustomPkServer("http://insecure.example", "key").ok, false);
+  assert.equal(storage.saveCustomPkServer("https://my.supabase.co", "").ok, false);
+  assert.equal(storage.saveCustomPkServer("https://my.supabase.co", "sb_publishable_123").ok, true);
+  assert.deepEqual(storage.getCustomPkServer(), {
+    url: "https://my.supabase.co",
+    publishableKey: "sb_publishable_123",
+  });
+  storage.clearCustomPkServer();
+  assert.equal(storage.getCustomPkServer(), null);
+});
+
+test("DOM & CSS integrity: every ID referenced in ui.js exists in index.html and no unused CSS classes", () => {
+  const rootDir = path.resolve(__dirname, "..");
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(rootDir, "style.css"), "utf8");
+  const uiJs = fs.readFileSync(path.join(rootDir, "js", "ui.js"), "utf8");
+
+  const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const idListMatch = uiJs.match(/const ids = \[([\s\S]*?)\];/);
+  assert.ok(idListMatch, "ui.js ids array found");
+  const uiIds = [...idListMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const missing = uiIds.filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missing, [], `missing DOM IDs in index.html: ${missing.join(", ")}`);
+
+  // Ensure leaderboard rendering never uses innerHTML
+  const renderLbMatch = uiJs.match(/function renderLeaderboard\(\) \{([\s\S]*?)\n    \}/);
+  assert.ok(renderLbMatch, "renderLeaderboard found");
+  assert.equal(renderLbMatch[1].includes("innerHTML"), false, "renderLeaderboard must not use innerHTML");
+
+  // Ensure every CSS class selector appears in HTML or JS
+  const jsDir = path.join(rootDir, "js");
+  const allJs = [];
+  const walk = (d) => {
+    for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".js")) allJs.push(fs.readFileSync(full, "utf8"));
+    }
+  };
+  walk(jsDir);
+  const jsBlob = allJs.join("\n");
+  const cssClasses = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
+  const unused = [...cssClasses].filter((cls) => !html.includes(cls) && !jsBlob.includes(cls));
+  assert.deepEqual(unused, [], `unused CSS classes: ${unused.join(", ")}`);
+});

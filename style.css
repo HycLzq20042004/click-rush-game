@@ -808,6 +808,39 @@ input {
   accent-color: var(--accent);
 }
 
+.pk-server-settings {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 12px;
+  text-align: left;
+}
+
+.pk-server-settings summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pk-server-settings[open] summary {
+  margin-bottom: 10px;
+}
+
+.pk-server-settings .field {
+  margin-bottom: 10px;
+}
+
+.pk-server-settings input {
+  border: 1px solid var(--line);
+  background: #ffffff;
+}
+
+.pk-server-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .weapon-card {
   display: grid;
   grid-template-columns: 1fr auto;

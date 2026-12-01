@@ -70,6 +70,8 @@
         maxHp: farmConfig.CARROT_HP,
         status: "growing",
       };
+      const center = plotCenter(plot.id);
+      stateApi.addFloatingText(replanted ? "Replanted!" : "Planted!", center.x, center.y - 26, replanted ? "#ffe066" : "#86efac");
       audio.playSound("plant");
       ui.showToast(replanted ? "Dead crop cleared — new carrot planted" : "Carrot planted", "");
       return true;
@@ -81,6 +83,8 @@
       crop.status = "harvested";
       farm.harvestedCarrot += 1;
       plot.crop = null;
+      const center = plotCenter(plot.id);
+      stateApi.addFloatingText("+1 Carrot!", center.x, center.y - 28, "#86efac");
       audio.playSound("harvest");
       ui.showToast("Carrot harvested into Bag", "");
     }
@@ -90,10 +94,14 @@
       if (!crop || crop.status !== "growing") return;
       if (expectedCropId && crop.id !== expectedCropId) return;
       crop.hp = Math.max(0, crop.hp - damage);
+      const center = plotCenter(plot.id);
       if (crop.hp <= 0) {
         crop.status = "dead";
         farm.lostCrops += 1;
+        stateApi.addFloatingText("Crop Lost!", center.x, center.y - 26, "#ff8090");
         ui.showToast("A carrot was lost — click plot to replant", "");
+      } else {
+        stateApi.addFloatingText(`-${damage} HP`, center.x, center.y - 24, "#fde047");
       }
     }
 
@@ -245,7 +253,7 @@
     }
 
     function clickFarm(x, y) {
-      if (!farm.active || farm.phase !== "playing") return;
+      if (!farm.active || farm.phase !== "playing" || game.paused) return;
       game.crosshair.x = x;
       game.crosshair.y = y;
       game.crosshair.visible = true;
@@ -281,6 +289,7 @@
           });
           stateApi.createFeathers(birdHit);
           game.hitBursts.push({ x: birdHit.x, y: birdHit.y, radius: 8, life: 18, color: birdHit.color });
+          stateApi.addFloatingText("Down!", birdHit.x, birdHit.y - birdHit.radius - 6, "#ffffff");
           audio.playSound("hit");
         }
         ui.renderFarmPanel();
@@ -311,6 +320,7 @@
       huntingApi.fireBullet({ x, y });
       farm.runMisses += 1;
       farm.combo = 0;
+      stateApi.addFloatingText("Miss", x, Math.max(24, y - 10), "#ff8090");
       audio.playSound("miss");
       ui.updateHud();
     }
@@ -320,6 +330,7 @@
       farm.phase = "ended";
       farm.active = false;
       game.running = false;
+      game.paused = false;
       game.activeMode = "idle";
       game.viewMode = "farm";
       cancelAnimationFrame(game.animationId);

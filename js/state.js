@@ -86,6 +86,7 @@
       activeMode: "idle", // "idle" | "hunting" | "pk" | "farm"
       viewMode: "hunting", // which scene canvas draws while idle/ended
       running: false,
+      paused: false,
       selectedMode: "hunting",
       difficulty: "normal",
       playerName: "Player",
@@ -100,6 +101,7 @@
       fallingBirds: [],
       feathers: [],
       hitBursts: [],
+      floatingTexts: [],
       flockTotal: 0,
       transition: null,
       crosshair: { x: LOGICAL_WIDTH * 0.5, y: LOGICAL_HEIGHT * 0.4, visible: false, kick: 0 },
@@ -267,16 +269,32 @@
     }
 
     function resetSharedEffects() {
+      game.paused = false;
       game.bullets = [];
       game.fallingBirds = [];
       game.feathers = [];
       game.hitBursts = [];
+      game.floatingTexts = [];
       game.muzzleFlash = 0;
       game.shake = 0;
       game.crosshair.kick = 0;
       game.transition = null;
       game.reloading = false;
       game.reloadRemaining = 0;
+    }
+
+    function addFloatingText(text, x, y, color = "#ffffff") {
+      game.floatingTexts.push({
+        text: String(text),
+        x,
+        y,
+        color,
+        life: 0.85,
+        maxLife: 0.85,
+      });
+      if (game.floatingTexts.length > 24) {
+        game.floatingTexts.shift();
+      }
     }
 
     function resetFarm() {
@@ -369,6 +387,12 @@
         feather.life -= step60;
       });
       game.feathers = game.feathers.filter((feather) => feather.life > 0);
+
+      game.floatingTexts.forEach((item) => {
+        item.y -= 34 * dt;
+        item.life -= dt;
+      });
+      game.floatingTexts = game.floatingTexts.filter((item) => item.life > 0);
     }
 
     function createFeathers(bird) {
@@ -416,6 +440,7 @@
       applyBirdMotion,
       updateSharedEffects,
       createFeathers,
+      addFloatingText,
     };
   }
 

@@ -14,12 +14,14 @@
       ? window.BIRD_RUSH_CONFIG
       : {};
 
-  const supabaseConfig = {
+  const defaultSupabaseConfig = {
     url: userConfig.supabaseUrl || "https://rsinnvatonswvvvaeila.supabase.co",
     publishableKey:
       userConfig.supabasePublishableKey ||
       "sb_publishable_nevhagAJS7LcGshDxTK0Hw_Qare-apH",
   };
+
+  const supabaseConfig = { ...defaultSupabaseConfig };
 
   const pkConfig = {
     duration: 60,
@@ -201,6 +203,7 @@
     huntingBag: "bird-rush-hunting-bag",
     inventory: "bird-rush-inventory",
     equippedWeapon: "bird-rush-equipped-weapon",
+    pkServer: "bird-rush-pk-server",
   };
 
   function getMarketItem(itemId) {
@@ -255,6 +258,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
+    defaultSupabaseConfig,
     supabaseConfig,
     pkConfig,
     farmConfig,

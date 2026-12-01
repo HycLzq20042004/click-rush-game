@@ -12,7 +12,7 @@
     const ids = [
       "score", "time", "best", "combo", "powerStatus", "overlay", "overlayTitle", "overlayText",
       "startButton", "restartPkButton", "backToMenuButton", "pkResultActions", "restartButton",
-      "quitButton", "leaderboardList", "leaderboardTitle", "clearLeaderboardButton", "playerNameInput",
+      "pauseButton", "quitButton", "leaderboardList", "leaderboardTitle", "clearLeaderboardButton", "playerNameInput",
       "pkRoomInput", "connectPkButton", "leavePkButton", "readyPkButton", "pkStatus", "opponentTitle",
       "pkOutcome", "opponentName", "opponentScore", "opponentBosses", "opponentTime", "pkPlayerOneName",
       "pkPlayerOneScore", "pkPlayerTwoName", "pkPlayerTwoScore", "pkRoleLabel", "pkFrenzyLabel",
@@ -111,6 +111,11 @@
         setText(els.combo, `x${game.combo}`);
       }
       setText(els.powerStatus, stateApi.getPowerStatus());
+      const canPause = game.running && (game.activeMode === "hunting" || game.activeMode === "farm");
+      if (els.pauseButton) {
+        els.pauseButton.disabled = !canPause;
+        setText(els.pauseButton, game.paused ? "Resume" : "Pause");
+      }
       els.quitButton.disabled = !game.running;
       setText(els.quitButton, game.activeMode === "pk" ? "Leave PK" : "Quit");
       if (opts.refreshTasks) renderTasks();
@@ -742,6 +747,7 @@
           </div>`;
       },
       settings() {
+        const customPk = storage.getCustomPkServer();
         setText(els.menuEyebrow, "Options");
         setText(els.menuTitle, "Settings");
         els.menuContent.innerHTML = `
@@ -758,7 +764,29 @@
               <span><strong>Brightness</strong><small data-brightness-value>${Math.round(game.brightness * 100)}%</small></span>
               <input type="range" min="80" max="130" value="${Math.round(game.brightness * 100)}" data-brightness>
             </label>
+            <details class="pk-server-settings" ${customPk ? "open" : ""}>
+              <summary>Online PK Server (Advanced)${customPk ? " — Custom" : " — Default"}</summary>
+              <p class="helper-dark">Forks or self-hosters can point Online PK to their own Supabase Realtime project.</p>
+              <label class="field">
+                <span class="label">Supabase URL</span>
+                <input type="url" data-pk-url placeholder="https://your-project.supabase.co" autocomplete="off">
+              </label>
+              <label class="field">
+                <span class="label">Publishable Key</span>
+                <input type="text" data-pk-key placeholder="sb_publishable_..." autocomplete="off">
+              </label>
+              <div class="pk-server-actions">
+                <button type="button" data-save-pk-server>Save Server</button>
+                <button class="ghost-button" type="button" data-reset-pk-server ${customPk ? "" : "disabled"}>Reset Default</button>
+              </div>
+            </details>
           </div>`;
+        if (customPk) {
+          const urlInput = els.menuContent.querySelector("[data-pk-url]");
+          const keyInput = els.menuContent.querySelector("[data-pk-key]");
+          if (urlInput) urlInput.value = customPk.url;
+          if (keyInput) keyInput.value = customPk.publishableKey;
+        }
       },
     };
 
@@ -819,6 +847,19 @@
       modes.hunting.startHunting();
     }
 
+    function togglePause() {
+      if (!game.running) return;
+      if (game.activeMode !== "hunting" && game.activeMode !== "farm") return;
+      game.paused = !game.paused;
+      if (game.paused) {
+        audio.stopMusic();
+      } else if (game.musicEnabled) {
+        audio.startMusic();
+      }
+      updateHud();
+      draw();
+    }
+
     function handleQuit() {
       if (game.activeMode === "hunting") modes.hunting.quitHunting();
       else if (game.activeMode === "farm") modes.farm.quitFarm();
@@ -838,8 +879,14 @@
     }
 
     function handleCanvasPointerDown(event) {
-      if (event.pointerType === "mouse" && event.button !== 0) return;
       if (!game.running) return;
+      if (event.pointerType === "mouse" && event.button === 2) {
+        event.preventDefault();
+        if (modes.hunting) modes.hunting.manualReload();
+        return;
+      }
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      if (game.paused) return;
       event.preventDefault();
       const point = modes.renderer.clientToStage(event);
       if (game.activeMode === "farm") modes.farm.clickFarm(point.x, point.y);
@@ -870,6 +917,7 @@
       });
       els.backToMenuButton.addEventListener("click", backToMenu);
       els.restartButton.addEventListener("click", handleRestart);
+      if (els.pauseButton) els.pauseButton.addEventListener("click", togglePause);
       els.quitButton.addEventListener("click", handleQuit);
 
       els.game.addEventListener("pointerdown", handleCanvasPointerDown);
@@ -938,6 +986,23 @@
         else if (d.sellOne) sellItem(d.sellOne, 1);
         else if (d.sellAll) sellItem(d.sellAll, "all");
         else if ("openMarket" in d) renderMenu("market");
+        else if ("savePkServer" in d) {
+          const urlVal = els.menuContent.querySelector("[data-pk-url]")?.value || "";
+          const keyVal = els.menuContent.querySelector("[data-pk-key]")?.value || "";
+          const res = storage.saveCustomPkServer(urlVal, keyVal);
+          if (!res.ok) {
+            showToast(res.error, "");
+            return;
+          }
+          if (modes.pk) modes.pk.reconfigureServer();
+          showToast("Custom PK server saved", "");
+          renderCurrentMenu();
+        } else if ("resetPkServer" in d) {
+          storage.clearCustomPkServer();
+          if (modes.pk) modes.pk.reconfigureServer();
+          showToast("PK server reset to default", "");
+          renderCurrentMenu();
+        }
       });
       els.menuContent.addEventListener("change", (event) => {
         if (event.target.matches("[data-setting='music']")) setMusicEnabled(event.target.checked);
@@ -951,9 +1016,23 @@
         if (event.target === els.tutorialOverlay) closeTutorial();
       });
       document.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape") return;
-        if (!els.menuOverlay.classList.contains("hidden")) closeMenu();
-        else if (!els.tutorialOverlay.classList.contains("hidden")) closeTutorial();
+        if (event.key === "Escape") {
+          if (!els.menuOverlay.classList.contains("hidden")) closeMenu();
+          else if (!els.tutorialOverlay.classList.contains("hidden")) closeTutorial();
+          else if (game.running && game.paused) togglePause();
+          return;
+        }
+        const tag = event.target?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (!els.menuOverlay.classList.contains("hidden") || !els.tutorialOverlay.classList.contains("hidden")) return;
+        if (event.key === "r" || event.key === "R") {
+          if (modes.hunting && modes.hunting.manualReload()) event.preventDefault();
+        } else if (event.key === "p" || event.key === "P") {
+          if (game.running && (game.activeMode === "hunting" || game.activeMode === "farm")) {
+            event.preventDefault();
+            togglePause();
+          }
+        }
       });
       window.addEventListener("beforeunload", () => {
         if (pk.connected && modes.pk) modes.pk.leavePkRoom();

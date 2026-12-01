@@ -5,7 +5,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node --test tests/core.test.js",
+    "test": "node --test tests/core.test.js tests/modes.test.js",
     "check": "node -e \"const fs=require('fs'),cp=require('child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(d+'/'+e.name):e.name.endsWith('.js')?[d+'/'+e.name]:[]);walk('js').forEach(f=>cp.execFileSync(process.execPath,['--check',f]));console.log('syntax ok')\"",
     "start": "npx --yes http-server . -p 8080 -c-1"
   },

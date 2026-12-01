@@ -55,7 +55,7 @@
     }
 
     function playMusicNote() {
-      if (!state.musicEnabled || !state.running || (typeof document !== "undefined" && document.hidden)) {
+      if (!state.musicEnabled || !state.running || state.paused || (typeof document !== "undefined" && document.hidden)) {
         return;
       }
       const ctx = ensureAudioContext();
@@ -96,7 +96,7 @@
       if (typeof document === "undefined") return;
       if (document.hidden) {
         stopMusic();
-      } else if (state.running && state.musicEnabled) {
+      } else if (state.running && !state.paused && state.musicEnabled) {
         startMusic();
       }
     }

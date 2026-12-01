@@ -112,8 +112,17 @@
       if (game.reloading) return;
       game.reloading = true;
       game.reloadRemaining = stateApi.getActiveReloadDuration();
+      const hunter = stateApi.hunterPosition();
+      stateApi.addFloatingText("Reloading...", hunter.x + 28, hunter.y - 76, "#f2b84b");
       ui.showFlockDamage("Reloading");
       ui.updateHud();
+    }
+
+    function manualReload() {
+      if (!game.running || game.paused || game.reloading) return false;
+      if (game.ammo >= stateApi.getActiveMagazine()) return false;
+      startReload();
+      return true;
     }
 
     function spendShell() {
@@ -212,7 +221,7 @@
       game.runHits += 1;
       game.combo += 1;
       game.bestCombo = Math.max(game.bestCombo, game.combo);
-      game.score += computeHitScore({
+      const points = computeHitScore({
         damageDealt,
         combo: game.combo,
         flockIndex: game.flockIndex,
@@ -221,6 +230,14 @@
         killed,
         birdType: bird.type,
       });
+      game.score += points;
+
+      stateApi.addFloatingText(
+        killed && bird.type === "golden" ? `★ +${points}` : `+${points}`,
+        bird.x,
+        bird.y - bird.radius - 6,
+        bird.type === "golden" ? "#ffe066" : killed ? "#ffffff" : "#dbeafe",
+      );
 
       ui.showFlockDamage(killed ? (bird.type === "golden" ? "Golden!" : "Down!") : `${Math.max(0, bird.hp)} HP`);
       audio.playSound("hit");
@@ -266,7 +283,7 @@
     }
 
     function clickHunting(x, y) {
-      if (!game.running || game.activeMode !== "hunting" || game.transition) return;
+      if (!game.running || game.paused || game.activeMode !== "hunting" || game.transition) return;
       game.crosshair.x = x;
       game.crosshair.y = y;
       game.crosshair.visible = true;
@@ -282,6 +299,7 @@
         pkApi.sendLobbyState();
       } else {
         fireBullet({ x, y });
+        stateApi.addFloatingText("Miss", x, Math.max(24, y - 10), "#ff8090");
         handleMiss();
       }
     }
@@ -320,6 +338,7 @@
     function endHunting(reason = "timeout") {
       if (!game.running || game.activeMode !== "hunting") return;
       game.running = false;
+      game.paused = false;
       game.activeMode = "idle";
       game.viewMode = "hunting";
       cancelAnimationFrame(game.animationId);
@@ -368,6 +387,8 @@
       spawnFlock,
       resetFlocksForIdle,
       fireBullet,
+      startReload,
+      manualReload,
       spendShell,
       updateReload,
       startHunting,

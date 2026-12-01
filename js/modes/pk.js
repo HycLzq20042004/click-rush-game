@@ -39,13 +39,34 @@
   }
 
   function createPkMode(deps) {
-    const { stateApi, audio, ui, huntingApi, stopAllModes, startLoop } = deps;
+    const { stateApi, storage, audio, ui, huntingApi, stopAllModes, startLoop } = deps;
     const { game, pk } = stateApi;
 
-    const supabaseClient =
-      typeof window !== "undefined" && window.supabase
-        ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.publishableKey)
+    function getActiveServerConfig() {
+      const custom = storage && typeof storage.getCustomPkServer === "function"
+        ? storage.getCustomPkServer()
         : null;
+      return custom || config.defaultSupabaseConfig || supabaseConfig;
+    }
+
+    function createClient() {
+      if (typeof window === "undefined" || !window.supabase) return null;
+      const cfg = getActiveServerConfig();
+      try {
+        return window.supabase.createClient(cfg.url, cfg.publishableKey);
+      } catch {
+        return null;
+      }
+    }
+
+    let supabaseClient = createClient();
+
+    async function reconfigureServer() {
+      if (pk.connected) {
+        await leavePkRoom("Switched Online PK server. Connect to a room to play.");
+      }
+      supabaseClient = createClient();
+    }
 
     function resolvePkRole() {
       pk.role = resolveRoleFromIds(pk.clientId, pk.opponent?.clientId);
@@ -247,6 +268,14 @@
             life: 18,
             color: incoming.type === "bomb" ? "#e23d52" : pkBirdColor(incoming.type),
           });
+          const mult = pk.match.frenzy ? pkConfig.scoreMultiplier : 1;
+          const delta = (incoming.scoreValue || 1) * mult;
+          stateApi.addFloatingText(
+            delta > 0 ? `+${delta}` : String(delta),
+            incoming.x,
+            incoming.y - incoming.radius - 6,
+            incoming.type === "bomb" ? "#ff8090" : incoming.type === "golden" ? "#ffe066" : "#ffffff",
+          );
           audio.playSound(incoming.type === "bomb" ? "miss" : "hit");
         }
         if (oldBird && incoming.alive) {
@@ -345,6 +374,12 @@
         life: 18,
         color: bird.type === "bomb" ? "#e23d52" : pkBirdColor(bird.type),
       });
+      stateApi.addFloatingText(
+        value > 0 ? `+${value}` : String(value),
+        bird.x,
+        bird.y - bird.radius - 6,
+        bird.type === "bomb" ? "#ff8090" : bird.type === "golden" ? "#ffe066" : "#ffffff",
+      );
       audio.playSound(bird.type === "bomb" ? "miss" : "hit");
       return true;
     }
@@ -767,8 +802,11 @@
       startPkMatch,
       updatePkMatch,
       clickPkTarget,
+      applyPkHit,
+      handlePkHitRequest,
       quitPkMatch,
       cancelPkCountdown,
+      reconfigureServer,
     };
   }
 

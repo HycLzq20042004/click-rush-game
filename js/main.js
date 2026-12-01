@@ -26,6 +26,7 @@
     game.animationId = null;
     audio.stopMusic();
     game.running = false;
+    game.paused = false;
     game.activeMode = "idle";
     if (farm.active || farm.phase !== "idle") stateApi.resetFarm();
     if (pk.match.active || pk.match.phase !== "idle") stateApi.resetPkMatch(pk.match.players);
@@ -46,9 +47,11 @@
       const dt = Math.min(0.05, Math.max(0, (now - game.lastFrameTime) / 1000));
       game.lastFrameTime = now;
 
-      if (game.activeMode === "hunting") modes.hunting.updateHunting(dt);
-      else if (game.activeMode === "farm") modes.farm.updateFarm(dt);
-      else if (game.activeMode === "pk") modes.pk.updatePkMatch(dt);
+      if (!game.paused) {
+        if (game.activeMode === "hunting") modes.hunting.updateHunting(dt);
+        else if (game.activeMode === "farm") modes.farm.updateFarm(dt);
+        else if (game.activeMode === "pk") modes.pk.updatePkMatch(dt);
+      }
 
       modes.renderer.draw();
       if (game.running) game.animationId = requestAnimationFrame(frame);
@@ -64,7 +67,7 @@
     stateApi, storage, audio, ui, huntingApi: modes.hunting, stopAllModes, startLoop,
   });
   modes.pk = BR.pkModule.createPkMode({
-    stateApi, audio, ui, huntingApi: modes.hunting, stopAllModes, startLoop,
+    stateApi, storage, audio, ui, huntingApi: modes.hunting, stopAllModes, startLoop,
   });
 
   ui.bindEvents();
