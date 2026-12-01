@@ -12,9 +12,14 @@ withBrowser(async (browser, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
   await page.click("#startButton");
-  const target = await page.waitForFunction(() => BirdRush.debug.stateApi.game.birds.find(b => b.x > 140 && b.x < 580));
+  const target = await page.waitForFunction(() => {
+    const visible = BirdRush.debug.stateApi.game.birds.filter(b => b.x > 85 && b.x < 635);
+    return visible.length >= 3 && visible.find(b => b.type !== "bomb" && b.x > 180 && b.x < 560 && b.y > 85);
+  });
   const { x, y } = await target.jsonValue();
   await stageClick(page, x, y);
+  await page.waitForFunction(() => BirdRush.debug.stateApi.game.runHits > 0 &&
+    BirdRush.debug.stateApi.game.floatingTexts.some(item => item.text.includes("+")));
   await capture(".stage-wrap", "hunting");
   await page.click("#quitButton");
   await page.click('[data-mode="farm"]');
@@ -24,6 +29,8 @@ withBrowser(async (browser, url) => {
   await capture(".stage-wrap", "farm");
   await page.click("#quitButton");
   await page.click('[data-mode="pk"]');
-  await page.locator("#pkRoomInput").fill("BIRDS");
+  await page.click('[data-bot="hard"]');
+  await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player2 > 1 &&
+    BirdRush.debug.stateApi.pk.match.birds.some(b => b.alive && b.x > 50 && b.x < 650));
   await capture(".stage-wrap", "pk");
 }).catch(error => { console.error(error); process.exitCode = 1; });

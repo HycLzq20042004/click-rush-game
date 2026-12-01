@@ -45,6 +45,12 @@
     })]))),
   };
 
+  const careerFields = ["shots", "hits", "bestCombo", "kills", "harvests", "pkWins", "rushes", "seeds"];
+  const emptyCareer = () => Object.fromEntries(careerFields.map(key => [key, 0]));
+  const validCareer = value => shape(value, Object.fromEntries(careerFields.map(key => [key, uint]))) &&
+    value.hits <= value.shots;
+  const currentSchema = { ...saveSchema, career: validCareer };
+
   function checksum(data) {
     let hash = 2166136261;
     for (const byte of new TextEncoder().encode(JSON.stringify(data))) hash = Math.imul(hash ^ byte, 16777619);
@@ -377,15 +383,48 @@
       return { ok: true, url: cleanUrl, publishableKey: cleanKey };
     }
 
+    function getCareer() {
+      const saved = readJson(storageKeys.career, null, validCareer);
+      if (saved) return saved;
+      const career = emptyCareer();
+      for (const difficulty of difficulties) {
+        for (const row of getLeaderboard(difficulty)) {
+          if (uint(row.combo)) career.bestCombo = Math.max(career.bestCombo, row.combo);
+        }
+      }
+      return career;
+    }
+
+    function recordCareer(delta, unlock) {
+      const career = getCareer();
+      for (const [key, value] of Object.entries(delta)) {
+        if (!careerFields.includes(key) || !uint(value)) continue;
+        career[key] = key === "bestCombo" ? Math.max(career[key], value) : Math.min(1e12, career[key] + value);
+      }
+      if (!validCareer(career)) return;
+      writeJson(storageKeys.career, career);
+      for (const badge of config.achievements) {
+        if (delta[badge.stat] && career[badge.stat] >= badge.goal) unlock(badge.id);
+      }
+    }
+
+    function consumeItem(id) {
+      const bag = getHuntingBag();
+      if (!getMarketItem(id) || !(bag[id] > 0)) return false;
+      bag[id]--;
+      saveHuntingBag(bag);
+      return true;
+    }
+
     function exportSave() {
       const data = {
-        coins: getCoins(), bag: getHuntingBag(), inventory: getOwnedWeaponIds(),
+        career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory: getOwnedWeaponIds(),
         achievements: getUnlockedAchievements(), daily: getDailyState(),
         settings: Object.fromEntries(Object.entries(settings).map(([key, [fallback]]) =>
           [key, getItem(storageKeys[key]) ?? fallback])),
         boards: Object.fromEntries(difficulties.map(d => [d, { best: getBestScore(d), entries: getLeaderboard(d) }])),
       };
-      const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, checksum: checksum(data), data }));
+      const bytes = new TextEncoder().encode(JSON.stringify({ version: 2, checksum: checksum(data), data }));
       return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
     }
 
@@ -397,7 +436,8 @@
           if (["__proto__", "constructor", "prototype"].includes(k)) throw Error();
           return v;
         });
-        if (!shape(envelope, { version: v => v === 1, checksum: v => shortText(v, 8), data: v => shape(v, saveSchema) })) throw Error();
+        const schema = envelope?.version === 1 ? saveSchema : currentSchema;
+        if (!shape(envelope, { version: oneOf([1, 2]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
         const data = envelope.data;
         if (checksum(data) !== envelope.checksum || !data.inventory.includes("starter-2") ||
             !data.inventory.includes(data.settings.equippedWeapon)) throw Error();
@@ -411,6 +451,8 @@
           setItem(bestKey(difficulty), board.best);
           saveLeaderboard(difficulty, board.entries);
         }
+        if (data.career) writeJson(storageKeys.career, data.career);
+        else removeItem(storageKeys.career);
         return { ok: true };
       } catch {
         return { ok: false, error: "Invalid or damaged save code. Check the complete code and version." };
@@ -422,6 +464,9 @@
     }
 
     return {
+      getCareer,
+      recordCareer,
+      consumeItem,
       exportSave,
       importSave,
       getItem,

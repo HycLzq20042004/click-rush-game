@@ -250,3 +250,34 @@ test("invite parser rejects malformed, duplicate and oversized room parameters",
     assert.equal(pkModule.roomFromSearch(search), "");
   }
 });
+
+test("v1 transfers and pre-career browser saves preserve progress and known best combo", () => {
+  const src = createStorageAdapter(memoryStore());
+  src.saveCoins(71);
+  src.saveLeaderboard("easy", [{ name: "Old", score: 42, combo: 7, difficulty: "Easy", bosses: 1, clearTime: null, date: "Nov 30" }]);
+  const envelope = JSON.parse(Buffer.from(src.exportSave(), "base64"));
+  delete envelope.data.career;
+  envelope.version = 1;
+  let hash = 2166136261;
+  for (const byte of Buffer.from(JSON.stringify(envelope.data))) hash = Math.imul(hash ^ byte, 16777619);
+  envelope.checksum = (hash >>> 0).toString(16).padStart(8, "0");
+  const dst = createStorageAdapter(memoryStore());
+  assert.equal(dst.importSave(Buffer.from(JSON.stringify(envelope)).toString("base64")).ok, true);
+  assert.equal(src.getCareer().bestCombo, 7);
+  assert.equal(dst.getCareer().bestCombo, 7);
+  assert.equal(dst.getCareer().shots, 0);
+  assert.equal(dst.getCoins(), 71);
+  assert.deepEqual(dst.getLeaderboard("easy"), src.getLeaderboard("easy"));
+});
+
+test("career milestones trigger at thresholds and hit rate counts accepted shots", () => {
+  const store = createStorageAdapter(memoryStore());
+  const earned = new Set();
+  const unlock = id => earned.add(id);
+  store.recordCareer({ shots: 60, hits: 49, kills: 49, harvests: 9 }, unlock);
+  assert.deepEqual([...earned], ["first-harvest"]);
+  store.recordCareer({ shots: 1, hits: 1, kills: 1, harvests: 1, pkWins: 1, seeds: 1, rushes: 1 }, unlock);
+  assert.equal(store.getCareer().hits, 50);
+  assert.equal(store.getCareer().shots, 61);
+  assert.equal(earned.size, 6);
+});

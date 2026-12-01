@@ -6,6 +6,8 @@
     const { LOGICAL_WIDTH, LOGICAL_HEIGHT } = root.BirdRush.config;
     const { game, pk, farm } = stateApi;
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
     function resizeCanvas() {
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
@@ -161,7 +163,7 @@
         ctx.textAlign = "center";
         const label =
           bird.type === "bomb"
-            ? "-3"
+            ? (game.viewMode === "pk" ? "-3" : "⚠")
             : game.activeMode === "pk" || game.viewMode === "pk"
               ? "+5"
               : "★";
@@ -429,13 +431,14 @@
       ctx.fillStyle = crop.status === "dead" ? "#ffd6db" : "rgba(255,255,255,0.94)";
       ctx.font = "700 11px Arial";
       ctx.textAlign = "center";
-      ctx.fillText(crop.status === "dead" ? "Replant" : `${progress}%`, centerX, y + height - 6);
+      const cropLabel = crop.cropType === "shield_berry" ? "Berry" : crop.cropType === "golden_carrot" ? "Gold" : "";
+      ctx.fillText(crop.status === "dead" ? "Replant" : `${cropLabel} ${progress}%`.trim(), centerX, y + height - 6);
       ctx.restore();
     }
 
     function drawFarmScene() {
-      const shakeX = game.shake ? (Math.random() - 0.5) * game.shake : 0;
-      const shakeY = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+      const shakeX = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
+      const shakeY = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
 
       drawBackground();
       ctx.save();
@@ -462,7 +465,7 @@
       ctx.fillStyle = "rgba(255,255,255,0.96)";
       ctx.font = "700 16px Arial";
       ctx.fillText(`Farm Defense | ${farm.timeLeft}s`, 18, 32);
-      ctx.fillText(`Carrot x${farm.harvestedCarrot} | Lost ${farm.lostCrops} | Birds ${farm.birdsDefeated}`, 18, 54);
+      ctx.fillText(`Harvest ×${Object.values(farm.harvest).reduce((sum, n) => sum + n, 0)} | Lost ${farm.lostCrops} | Birds ${farm.birdsDefeated}`, 18, 54);
       ctx.textAlign = "right";
       ctx.fillText(`${stateApi.getEquippedWeapon().name} | ${stateApi.getPowerStatus()}`, LOGICAL_WIDTH - 18, 31);
       ctx.restore();
@@ -471,8 +474,8 @@
     }
 
     function drawPkScene() {
-      const shakeX = game.shake ? (Math.random() - 0.5) * game.shake : 0;
-      const shakeY = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+      const shakeX = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
+      const shakeY = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
 
       drawBackground();
       if (pk.match.frenzy) {
@@ -517,8 +520,8 @@
     }
 
     function drawHuntingScene() {
-      const shakeX = game.shake ? (Math.random() - 0.5) * game.shake : 0;
-      const shakeY = game.shake ? (Math.random() - 0.5) * game.shake : 0;
+      const shakeX = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
+      const shakeY = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
 
       drawBackground();
       ctx.save();
@@ -532,6 +535,23 @@
       drawHunter();
       drawMuzzleFlash();
       ctx.restore();
+      if (game.running) {
+        ctx.save();
+        ctx.fillStyle = "rgba(23,32,51,.82)";
+        ctx.fillRect(12, 12, 156, 32);
+        ctx.fillStyle = "#ffce67";
+        ctx.fillRect(12, 40, 156 * (game.rushLeft > 0 ? game.rushLeft / 8 : game.rushEnergy / 100), 4);
+        ctx.font = "bold 14px Arial";
+        ctx.fillText(game.rushLeft > 0 ? `RUSH ×2  ·  ${Math.ceil(game.rushLeft)}s` : `Rush  ${Math.floor(game.rushEnergy)}%`, 20, 32);
+        if (game.rushLeft > 0) {
+          ctx.strokeStyle = "#ff9940";
+          ctx.shadowColor = "#dc3c20";
+          ctx.shadowBlur = 12;
+          ctx.lineWidth = 7;
+          ctx.strokeRect(3, 3, LOGICAL_WIDTH - 6, LOGICAL_HEIGHT - 6);
+        }
+        ctx.restore();
+      }
       drawTransition();
       drawCrosshair();
     }

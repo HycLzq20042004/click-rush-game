@@ -22,13 +22,13 @@
       return audioContext;
     }
 
-    function playSound(type) {
+    function playSound(type, combo = 1) {
       if (!state.hitSoundEnabled) return;
       const ctx = ensureAudioContext();
       if (!ctx) return;
 
       const settings = {
-        hit: { frequency: 520, duration: 0.05, gain: 0.045 },
+        hit: { frequency: 520 * 2 ** (Math.min(12, Math.max(0, combo - 1)) / 12), duration: 0.05, gain: 0.045 },
         miss: { frequency: 160, duration: 0.08, gain: 0.035 },
         boss: { frequency: 760, duration: 0.16, gain: 0.055 },
         start: { frequency: 420, duration: 0.1, gain: 0.04 },

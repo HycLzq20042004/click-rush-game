@@ -60,12 +60,15 @@
       if (!farm.active || farm.phase !== "playing") return false;
       if (plot.crop && plot.crop.status !== "dead") return false;
 
+      const special = config.specialCrops[game.selectedCrop];
+      const cropType = special && storage.consumeItem(special.seed) ? game.selectedCrop : "carrot";
+      const cropName = config.getMarketItem(cropType).name;
       plot.crop = {
         id: `carrot-${farm.nextCropId++}`,
-        cropType: "carrot",
+        cropType,
         growth: 0,
         elapsedSec: 0,
-        growTime: farmConfig.CARROT_GROW_TIME,
+        growTime: config.specialCrops[cropType]?.growTime || farmConfig.CARROT_GROW_TIME,
         hp: farmConfig.CARROT_HP,
         maxHp: farmConfig.CARROT_HP,
         status: "growing",
@@ -73,7 +76,7 @@
       const center = plotCenter(plot.id);
       stateApi.addFloatingText(replanted ? "Replanted!" : "Planted!", center.x, center.y - 26, replanted ? "#ffe066" : "#86efac");
       audio.playSound("plant");
-      ui.showToast(replanted ? "Dead crop cleared — new carrot planted" : "Carrot planted", "");
+      ui.showToast(`${cropName} planted`, "");
       return true;
     }
 
@@ -81,12 +84,16 @@
       const crop = plot.crop;
       if (!crop || crop.status !== "mature") return;
       crop.status = "harvested";
-      farm.harvestedCarrot += 1;
+      if (crop.cropType === "carrot") farm.harvestedCarrot += 1;
+      farm.harvest[crop.cropType] = (farm.harvest[crop.cropType] || 0) + 1;
+      storage.addLootToBag({ [crop.cropType]: 1 });
+      const name = config.getMarketItem(crop.cropType).name;
       plot.crop = null;
       const center = plotCenter(plot.id);
-      stateApi.addFloatingText("+1 Carrot!", center.x, center.y - 28, "#86efac");
+      stateApi.addFloatingText(`+1 ${name}!`, center.x, center.y - 28, "#86efac");
       audio.playSound("harvest");
-      ui.showToast("Carrot harvested into Bag", "");
+      ui.showToast(`${name} harvested into Bag`, "");
+      storage.recordCareer({ harvests: 1 }, ui.unlockAchievement);
     }
 
     function damageCrop(plot, expectedCropId, damage = farmConfig.FARM_BIRD_DAMAGE) {
@@ -131,12 +138,6 @@
         color: "#64748b",
         hitFlash: 0,
       };
-    }
-
-    function addFarmHarvestToBag() {
-      if (farm.addedToBag || farm.harvestedCarrot <= 0) return;
-      storage.addLootToBag({ carrot: farm.harvestedCarrot });
-      farm.addedToBag = true;
     }
 
     function startFarmDefense() {
@@ -269,6 +270,7 @@
         birdHit.hp -= game.weaponDamage;
         birdHit.hitFlash = 7;
         farm.runHits += 1;
+        storage.recordCareer({ shots: 1, hits: 1, kills: Number(birdHit.hp <= 0), bestCombo: farm.combo + 1 }, ui.unlockAchievement);
         farm.combo += 1;
         farm.bestCombo = Math.max(farm.bestCombo, farm.combo);
         ui.unlockAchievement("first-shot");
@@ -290,7 +292,7 @@
           stateApi.createFeathers(birdHit);
           game.hitBursts.push({ x: birdHit.x, y: birdHit.y, radius: 8, life: 18, color: birdHit.color });
           stateApi.addFloatingText("Down!", birdHit.x, birdHit.y - birdHit.radius - 6, "#ffffff");
-          audio.playSound("hit");
+          audio.playSound("hit", farm.combo);
         }
         ui.renderFarmPanel();
         ui.updateHud();
@@ -319,6 +321,7 @@
       if (!huntingApi.spendShell()) return;
       huntingApi.fireBullet({ x, y });
       farm.runMisses += 1;
+      storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
       farm.combo = 0;
       stateApi.addFloatingText("Miss", x, Math.max(24, y - 10), "#ff8090");
       audio.playSound("miss");
@@ -336,7 +339,6 @@
       cancelAnimationFrame(game.animationId);
       game.animationId = null;
       audio.stopMusic();
-      addFarmHarvestToBag();
       ui.showFarmResults(reason);
       ui.renderFarmPanel();
       ui.updateHud({ refreshLoadout: true });

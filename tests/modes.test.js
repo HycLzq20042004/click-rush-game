@@ -250,7 +250,8 @@ test("DOM & CSS integrity: every ID referenced in ui.js exists in index.html and
   assert.deepEqual(missing, [], `missing DOM IDs in index.html: ${missing.join(", ")}`);
 
   // Ensure leaderboard rendering never uses innerHTML
-  const renderLbMatch = uiJs.match(/function renderLeaderboard\(\) \{([\s\S]*?)\n    \}/);
+  const progressJs = fs.readFileSync(path.join(rootDir, "js", "ui-progress.js"), "utf8");
+  const renderLbMatch = progressJs.match(/function renderLeaderboard\(\) \{([\s\S]*?)\n    \}/);
   assert.ok(renderLbMatch, "renderLeaderboard found");
   assert.equal(renderLbMatch[1].includes("innerHTML"), false, "renderLeaderboard must not use innerHTML");
 
@@ -286,4 +287,100 @@ test("Bot uses local host scoring and the normal timed match lifecycle", async (
   await pk.leavePkRoom();
   assert.equal(stateApi.pk.countdownTimerId, null);
   assert.equal(stateApi.pk.botDifficulty, null);
+});
+
+test("five consecutive hits start an eight-second Rush with double score and unlimited shells", () => {
+  const { hunting, stateApi, storage } = createStubEnv();
+  const { game } = stateApi;
+  game.maxAmmo = 5;
+  hunting.startHunting();
+  const bird = { ...game.birds[0], type: "normal", x: 240, y: 150, hp: 100, maxHp: 100 };
+  game.birds = [bird];
+  for (let i = 0; i < 5; i++) hunting.clickHunting(240, 150);
+  assert.equal(game.rushLeft, 8);
+  assert.equal(game.reloading, false);
+  const score = game.score;
+  hunting.clickHunting(240, 150);
+  const { computeHitScore } = require("../js/modes/hunting.js");
+  assert.equal(game.score - score, 2 * computeHitScore({ damageDealt: 1, combo: 6, flockIndex: 0,
+    difficultyScoreMultiplier: config.difficulties.normal.scoreMultiplier, comboMultiplier: stateApi.comboScoreMultiplier(),
+    killed: false, birdType: "normal" }));
+  assert.equal(game.ammo, 5);
+  for (let i = 0; i < 161; i++) hunting.updateHunting(0.05);
+  assert.equal(game.rushLeft, 0);
+  assert.equal(game.rushEnergy, 0);
+  assert.equal(storage.getCareer().rushes, 1);
+});
+
+test("hazards break streaks without blocking flock clears, idle and misses drain energy", () => {
+  const { hunting, stateApi, storage } = createStubEnv();
+  const { game } = stateApi;
+  game.maxAmmo = 8;
+  hunting.startHunting();
+  const bird = { ...game.birds[0], x: 220, y: 180, type: "golden", hp: 2 };
+  const bomb = { ...bird, x: 380, type: "bomb" };
+  game.birds = [bird, bomb];
+  hunting.clickHunting(bird.x, bird.y);
+  assert.equal(game.rushEnergy, 20);
+  for (let i = 0; i < 50; i++) hunting.updateHunting(0.05);
+  assert.ok(game.rushEnergy > 0 && game.rushEnergy < 20);
+  hunting.clickHunting(bomb.x, bomb.y);
+  assert.equal(game.combo, 0);
+  assert.equal(game.rushEnergy, 0);
+  assert.equal(storage.getCareer().kills, 0);
+  game.birds.push({ ...bomb, x: 520 });
+  hunting.clickHunting(bird.x, bird.y);
+  assert.ok(game.transition);
+  assert.equal(game.lootEarnedThisRun.golden_bird, 1);
+});
+
+test("rare seeds yield consumable crops, Bot and hunting buffs never apply to human PK", async () => {
+  const { hunting, farm, pk, stateApi, storage, events } = createStubEnv();
+  const { game } = stateApi;
+  const { rollSeed } = require("../js/modes/hunting.js");
+  assert.equal(rollSeed(false, 9, () => 0), "");
+  assert.equal(rollSeed(false, 10, () => 1), "");
+  assert.equal(rollSeed(false, 10, () => 0), "gold_seed");
+  const seededHunt = createHuntingMode({ stateApi, storage, random: () => 0,
+    ui: { showFlockDamage() {}, updateHud() {}, renderFlockPanel() {}, unlockAchievement() {} },
+    pkApi: { sendLobbyState() {} }, audio: { playSound() {} } });
+  hunting.startHunting();
+  game.birds = [{ ...game.birds[0], hp: 1, type: "golden", x: 220, y: 150 },
+    { ...game.birds[1], x: 350, type: "normal" }];
+  seededHunt.clickHunting(220, 150);
+  assert.equal(storage.getHuntingBag().gold_seed, 1);
+  storage.addLootToBag({ berry_seed: 1 });
+  farm.startFarmDefense();
+  for (const [i, crop] of ["golden_carrot", "shield_berry"].entries()) {
+    game.selectedCrop = crop;
+    farm.plantCarrot(stateApi.farm.plots[i]);
+    assert.equal(stateApi.farm.plots[i].crop.cropType, crop);
+  }
+  for (let i = 0; i < 370; i++) { stateApi.farm.birds = []; farm.updateFarm(0.05); }
+  assert.equal(storage.getCareer().harvests, 2);
+  assert.ok(events.achievements.includes("first-harvest"));
+  farm.quitFarm();
+  game.selectedBuff = "golden_carrot";
+  hunting.startHunting();
+  assert.equal(stateApi.getActiveReloadDuration(), game.reloadDuration / 2);
+  assert.equal(storage.getHuntingBag().golden_carrot, undefined);
+  for (let i = 0; i < 301; i++) hunting.updateHunting(0.05);
+  assert.equal(stateApi.getActiveReloadDuration(), game.reloadDuration);
+  hunting.quitHunting();
+  game.selectedBuff = "shield_berry";
+  stateApi.pk.connected = true;
+  pk.startPkMatch();
+  assert.equal(game.shield, false);
+  assert.equal(storage.getHuntingBag().shield_berry, 1);
+  pk.quitPkMatch();
+  await pk.challengeBot("easy");
+  pk.startPkMatch();
+  assert.equal(game.shield, true);
+  game.combo = 4;
+  pk.clickPkTarget(360, 455);
+  assert.equal(game.combo, 4);
+  assert.equal(game.shield, false);
+  pk.clickPkTarget(360, 455);
+  assert.equal(game.combo, 0);
+  assert.equal(storage.getHuntingBag().shield_berry, undefined);
 });

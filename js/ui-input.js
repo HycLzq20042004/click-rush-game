@@ -1,0 +1,271 @@
+(function (root) {
+  function createInput(context, ui) {
+    const { config, stateApi, storage, audio, modes, els, modeButtons, difficultyButtons, game, pk, farm } = context;
+
+    // ---------- Input ----------
+    function handleStartButton() {
+      if (game.selectedMode === "pk") {
+        if (!pk.connected) {
+          ui.setPkStatus("Connect to a room before starting Two Player PK.");
+          ui.showToast("Enter a room code and press Connect first", "");
+          els.pkRoomInput.focus();
+          return;
+        }
+        modes.pk.togglePkReady();
+        return;
+      }
+      if (game.selectedMode === "farm") {
+        modes.farm.startFarmDefense();
+        return;
+      }
+      modes.hunting.startHunting();
+    }
+
+    function togglePause() {
+      if (!game.running) return;
+      if (game.activeMode !== "hunting" && game.activeMode !== "farm") return;
+      game.paused = !game.paused;
+      if (game.paused) {
+        audio.stopMusic();
+      } else if (game.musicEnabled) {
+        audio.startMusic();
+      }
+      ui.updateHud();
+      ui.draw();
+    }
+
+    function handleQuit() {
+      if (game.activeMode === "hunting") modes.hunting.quitHunting();
+      else if (game.activeMode === "farm") modes.farm.quitFarm();
+      else if (game.activeMode === "pk") modes.pk.quitPkMatch();
+    }
+
+    function handleRestart() {
+      if (game.activeMode === "pk" || (!game.running && game.selectedMode === "pk")) {
+        ui.showToast("Online PK restarts when both players press Ready", "");
+        return;
+      }
+      if (game.activeMode === "farm" || game.selectedMode === "farm") {
+        modes.farm.startFarmDefense();
+        return;
+      }
+      modes.hunting.startHunting();
+    }
+
+    function handleCanvasPointerDown(event) {
+      if (event.pointerType === "touch") document.body.classList.add("touch-used");
+      if (!game.running) return;
+      if (event.pointerType === "mouse" && event.button === 2) {
+        event.preventDefault();
+        if (modes.hunting) modes.hunting.manualReload();
+        return;
+      }
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      if (game.paused) return;
+      event.preventDefault();
+      const point = modes.renderer.clientToStage(event);
+      if (game.activeMode === "farm") modes.farm.clickFarm(point.x, point.y);
+      else if (game.activeMode === "pk") modes.pk.clickPkTarget(point.x, point.y);
+      else if (game.activeMode === "hunting") modes.hunting.clickHunting(point.x, point.y);
+    }
+
+    function handleCanvasPointerMove(event) {
+      const point = modes.renderer.clientToStage(event);
+      game.crosshair.x = point.x;
+      game.crosshair.y = point.y;
+      game.crosshair.visible = true;
+      if (!game.running) ui.draw();
+    }
+
+    async function copyText(value, fallback, message) {
+      fallback.value = value;
+      try {
+        await navigator.clipboard.writeText(value);
+        ui.showToast(message, "");
+      } catch {
+        fallback.hidden = false;
+        fallback.focus();
+        fallback.select();
+        ui.showToast("Select Copy to copy the highlighted text.", "");
+      }
+    }
+
+    function bindEvents() {
+      const controller = new AbortController();
+      const on = (target, type, handler) => target.addEventListener(type, handler, { signal: controller.signal });
+      on(els.buffSelect, "change", () => { game.selectedBuff = els.buffSelect.value; });
+      on(els.cropSelect, "change", () => { game.selectedCrop = els.cropSelect.value || "carrot"; });
+      on(els.touchReload, "click", () => modes.hunting.manualReload());
+      on(els.touchPause, "click", togglePause);
+      document.querySelectorAll("[data-bot]").forEach(button =>
+        on(button, "click", () => modes.pk.challengeBot(button.dataset.bot)));
+      on(els.inviteButton, "click", () => {
+        if (!pk.connected) return;
+        const url = new URL(location.protocol === "file:" ? "https://hyclzq20042004.github.io/click-rush-game/" : location.href);
+        url.search = "";
+        url.hash = "";
+        url.searchParams.set("room", pk.roomCode);
+        copyText(url.href, els.inviteFallback, "Invite link copied");
+      });
+      on(els.startButton, "click", handleStartButton);
+      on(els.restartPkButton, "click", () => {
+        if (game.viewMode === "farm") {
+          modes.farm.startFarmDefense();
+          return;
+        }
+        if (!pk.connected && !pk.botDifficulty) {
+          ui.backToMenu();
+          return;
+        }
+        modes.pk.readyForRematch();
+      });
+      on(els.backToMenuButton, "click", ui.backToMenu);
+      on(els.restartButton, "click", handleRestart);
+      if (els.pauseButton) on(els.pauseButton, "click", togglePause);
+      on(els.quitButton, "click", handleQuit);
+
+      on(els.game, "pointerdown", handleCanvasPointerDown);
+      on(els.game, "pointermove", handleCanvasPointerMove);
+      on(els.game, "pointerleave", (event) => {
+        if (event.pointerType !== "mouse") return;
+        game.crosshair.visible = false;
+        ui.draw();
+      });
+      on(els.game, "contextmenu", (event) => event.preventDefault());
+
+      let observer;
+      if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(() => modes.renderer.resizeCanvas());
+        observer.observe(els.game);
+      } else {
+        on(window, "resize", () => modes.renderer.resizeCanvas());
+      }
+      on(document, "visibilitychange", () => audio.handleVisibilityChange());
+
+      on(els.clearLeaderboardButton, "click", () => {
+        const label = stateApi.getDifficulty().label;
+        if (!window.confirm(`Clear the ${label} leaderboard and best score? This cannot be undone.`)) return;
+        storage.clearLeaderboard(game.difficulty);
+        ui.renderLeaderboard();
+      });
+      on(els.claimDailyButton, "click", ui.claimDailyReward);
+      modeButtons.forEach((button) => on(button, "click", () => ui.setMode(button.dataset.mode)));
+      difficultyButtons.forEach((button) => on(button, "click", () => ui.setDifficulty(button.dataset.difficulty)));
+
+      on(els.connectPkButton, "click", () => modes.pk.connectPkRoom());
+      on(els.leavePkButton, "click", () => modes.pk.leavePkRoom());
+      on(els.readyPkButton, "click", () => modes.pk.togglePkReady());
+      on(els.pkRoomInput, "keydown", (event) => {
+        if (event.key === "Enter") modes.pk.connectPkRoom();
+      });
+      on(els.pkRoomInput, "input", () => {
+        els.pkRoomInput.value = els.pkRoomInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12);
+      });
+      on(els.playerNameInput, "change", () => {
+        storage.setItem(config.storageKeys.playerName, ui.getPlayerName());
+        if (modes.pk) modes.pk.sendLobbyState(true);
+      });
+
+      const menuButtons = [
+        [els.openAppearanceButton, "appearance"],
+        [els.openShopButton, "shop"],
+        [els.openBagButton, "bag"],
+        [els.openHuntingBagButton, "hunting-bag"],
+        [els.openMarketButton, "market"],
+        [els.openAchievementsButton, "achievements"],
+        [els.openSettingsButton, "settings"],
+      ];
+      menuButtons.forEach(([button, name]) => on(button, "click", () => ui.openMenu(name, button)));
+      on(els.menuCloseButton, "click", ui.closeMenu);
+      on(els.menuOverlay, "click", (event) => {
+        if (event.target === els.menuOverlay) ui.closeMenu();
+      });
+      on(els.menuContent, "click", (event) => {
+        const target = event.target.closest("button");
+        if (!target || target.disabled) return;
+        const d = target.dataset;
+        if ("exportSave" in d) {
+          copyText(storage.exportSave(), els.menuContent.querySelector("[data-save-code]"), "Save code copied");
+        } else if ("importSave" in d) {
+          if (!window.confirm("Replace your progress with this save?")) return;
+          const result = storage.importSave(els.menuContent.querySelector("[data-save-code]").value.trim());
+          if (result.ok) {
+            ui.restoreSettings();
+            ui.initialRender();
+            ui.renderCurrentMenu();
+          }
+          ui.showToast(result.ok ? "Save imported" : result.error, "");
+        } else if (d.buy) ui.buyWeapon(d.buy);
+        else if (d.equip) ui.equipWeapon(d.equip);
+        else if (d.gender) ui.setGender(d.gender);
+        else if (d.avatar) ui.setAvatar(d.avatar);
+        else if (d.skin) ui.setSkin(d.skin);
+        else if (d.sellOne) ui.sellItem(d.sellOne, 1);
+        else if (d.sellAll) ui.sellItem(d.sellAll, "all");
+        else if ("openMarket" in d) ui.renderMenu("market");
+        else if ("savePkServer" in d) {
+          const urlVal = els.menuContent.querySelector("[data-pk-url]")?.value || "";
+          const keyVal = els.menuContent.querySelector("[data-pk-key]")?.value || "";
+          const res = storage.saveCustomPkServer(urlVal, keyVal);
+          if (!res.ok) {
+            ui.showToast(res.error, "");
+            return;
+          }
+          if (modes.pk) modes.pk.reconfigureServer();
+          ui.showToast("Custom PK server saved", "");
+          ui.renderCurrentMenu();
+        } else if ("resetPkServer" in d) {
+          storage.clearCustomPkServer();
+          if (modes.pk) modes.pk.reconfigureServer();
+          ui.showToast("PK server reset to default", "");
+          ui.renderCurrentMenu();
+        }
+      });
+      on(els.menuContent, "change", (event) => {
+        if (event.target.matches("[data-setting='music']")) ui.setMusicEnabled(event.target.checked);
+        if (event.target.matches("[data-setting='hitSound']")) ui.setHitSoundEnabled(event.target.checked);
+      });
+      on(els.menuContent, "input", (event) => {
+        if (event.target.matches("[data-brightness]")) ui.setBrightness(Number(event.target.value) / 100);
+      });
+      on(els.tutorialCloseButton, "click", ui.closeTutorial);
+      on(els.tutorialOverlay, "click", (event) => {
+        if (event.target === els.tutorialOverlay) ui.closeTutorial();
+      });
+      on(document, "keydown", (event) => {
+        if (event.key === "Escape") {
+          if (!els.menuOverlay.classList.contains("hidden")) ui.closeMenu();
+          else if (!els.tutorialOverlay.classList.contains("hidden")) ui.closeTutorial();
+          else if (game.running && game.paused) togglePause();
+          return;
+        }
+        const tag = event.target?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (!els.menuOverlay.classList.contains("hidden") || !els.tutorialOverlay.classList.contains("hidden")) return;
+        if (event.key === "r" || event.key === "R") {
+          if (modes.hunting && modes.hunting.manualReload()) event.preventDefault();
+        } else if (event.key === "p" || event.key === "P") {
+          if (game.running && (game.activeMode === "hunting" || game.activeMode === "farm")) {
+            event.preventDefault();
+            togglePause();
+          }
+        }
+      });
+      on(window, "beforeunload", () => {
+        controller.abort();
+        observer?.disconnect();
+        clearTimeout(ui.showToast.timerId);
+        clearTimeout(ui.showFlockDamage.timerId);
+        modes.pk.cancelPkCountdown();
+        if (pk.channel) modes.pk.leavePkRoom();
+        audio.stopMusic();
+      });
+    }
+
+    return {
+      bindEvents,
+    };
+  }
+
+  root.BirdRush.createInput = createInput;
+})(globalThis);

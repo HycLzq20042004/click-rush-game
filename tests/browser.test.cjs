@@ -4,7 +4,8 @@ const { withBrowser, fileUrl, stageClick } = require("../scripts/browser.cjs");
 
 function browserTest(name, fn, options = {}) {
   test(name, () => withBrowser(async (browser, url) => {
-    const page = await browser.newPage(options);
+    const context = await browser.newContext(options);
+    const page = await context.newPage();
     const errors = [];
     page.on("pageerror", err => errors.push(err.message));
     page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
@@ -108,4 +109,62 @@ browserTest("save transfer UI rejects corruption and restores an exported player
   await page.fill("[data-save-code]", code);
   await page.click("[data-import-save]");
   assert.equal(await page.inputValue("#playerNameInput"), "燕子");
+});
+
+browserTest("select a farm buff, trigger Rush with pointer shots, inspect career badges", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  // Supply a harvested crop and a stationary target; drive the run through real pointer events.
+  await page.evaluate(() => BirdRush.debug.storage.addLootToBag({ golden_carrot: 1 }));
+  await page.click("#openHuntingBagButton");
+  await page.click("#menuCloseButton");
+  await page.selectOption("#buffSelect", "golden_carrot");
+  await page.click("#startButton");
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.fastReloadLeft > 0), true);
+  await page.evaluate(() => {
+    const game = BirdRush.debug.stateApi.game;
+    game.birds = [{ ...game.birds[0], x: 300, startY: 170, y: 170, speed: 0, type: "normal", radius: 45, hp: 10, maxHp: 10 }];
+  });
+  for (let i = 0; i < 5; i++) {
+    await page.waitForFunction(() => !BirdRush.debug.stateApi.game.reloading);
+    await stageClick(page, 300, 170);
+  }
+  assert.match(await page.textContent("#powerStatus"), /Rush/);
+  await page.click("#quitButton");
+  await page.click("#openAchievementsButton");
+  assert.match(await page.textContent(".career-grid"), /Accuracy100%/);
+  assert.equal(await page.locator("#menuContent .achievement-item").count(), 12);
+  assert.ok(await page.locator("#menuContent .unlocked").filter({ hasText: "Gold Fever" }).isVisible());
+});
+
+browserTest("two browser players invite, ready, settle and rematch in one local test room", async (host, url) => {
+  const context = host.context();
+  await context.addInitScript(require("./room-fixture.cjs"));
+  const guest = await context.newPage();
+  const guestErrors = [];
+  guest.on("pageerror", error => guestErrors.push(error.message));
+  guest.on("console", msg => { if (msg.type() === "error") guestErrors.push(msg.text()); });
+  await host.goto(url + "/?room=birds-2");
+  await host.click("#tutorialCloseButton");
+  await host.click("#connectPkButton");
+  await host.waitForFunction(() => BirdRush.debug.stateApi.pk.connected);
+  await host.click("#inviteButton");
+  const invite = await host.inputValue("#inviteFallback");
+  assert.equal(new URL(invite).searchParams.get("room"), "BIRDS-2");
+  await guest.goto(invite);
+  await guest.click("#connectPkButton");
+  for (const page of [host, guest]) {
+    await page.waitForFunction(() => BirdRush.debug.stateApi.pk.opponent);
+    await page.click("#readyPkButton");
+  }
+  for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active);
+  await host.click("#quitButton");
+  await guest.locator("#restartPkButton").waitFor();
+  await guest.click("#restartPkButton");
+  await host.click("#readyPkButton");
+  for (const page of [host, guest]) {
+    await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active, null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.roomCode), "BIRDS-2");
+  }
+  assert.deepEqual(guestErrors, []);
 });

@@ -77,6 +77,12 @@
   };
 
   const achievements = [
+    { id: "first-rush", title: "Gold Fever", description: "Activate Rush once.", stat: "rushes", goal: 1 },
+    { id: "seed-finder", title: "Seed Finder", description: "Collect a rare seed from the sky.", stat: "seeds", goal: 1 },
+    { id: "first-harvest", title: "Green Thumb", description: "Harvest your first crop.", stat: "harvests", goal: 1 },
+    { id: "harvest-10", title: "Market Gardener", description: "Harvest ten crops.", stat: "harvests", goal: 10 },
+    { id: "birds-50", title: "Seasoned Hunter", description: "Down fifty birds.", stat: "kills", goal: 50 },
+    { id: "pk-win", title: "Duelist", description: "Win a Bot or online PK match.", stat: "pkWins", goal: 1 },
     { id: "first-shot", title: "First Shot", description: "Hit your first bird." },
     { id: "combo-10", title: "Hot Streak", description: "Reach a 10-hit combo." },
     { id: "perfect-flock", title: "Clean Sweep", description: "Clear a flock without missing." },
@@ -87,7 +93,15 @@
 
   const dailyRewardCoins = 20;
 
+  const specialCrops = {
+    golden_carrot: { seed: "gold_seed", name: "Golden Carrot", growTime: 18, effect: "Fast reload for 15s" },
+    shield_berry: { seed: "berry_seed", name: "Shield Berry", growTime: 14, effect: "Protect one missed shot" },
+  };
   const marketItems = [
+    ...Object.entries(specialCrops).flatMap(([id, crop]) => [
+      { itemId: crop.seed, name: crop.name + " Seed", type: "seed", category: "farm", sellable: false, sellPrice: 0 },
+      { itemId: id, name: crop.name, type: "buff", category: "crop", sellable: true, sellPrice: 9 },
+    ]),
     { itemId: "normal_bird", name: "Normal Bird", type: "bird", category: "hunt", sellPrice: 1, sellable: true },
     { itemId: "tough_bird", name: "Tough Bird", type: "bird", category: "hunt", sellPrice: 3, sellable: true },
     { itemId: "golden_bird", name: "Golden Bird", type: "bird", category: "hunt", sellPrice: 5, sellable: true },
@@ -203,6 +217,7 @@
     huntingBag: "bird-rush-hunting-bag",
     inventory: "bird-rush-inventory",
     equippedWeapon: "bird-rush-equipped-weapon",
+    career: "bird-rush-career",
     pkServer: "bird-rush-pk-server",
   };
 
@@ -268,6 +283,7 @@
     achievements,
     dailyRewardCoins,
     marketItems,
+    specialCrops,
     weaponCatalog,
     difficulties,
     flockRosters,

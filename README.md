@@ -25,9 +25,9 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 
 ## Screenshots
 
-| Hunting | Farm Defense | PK room lobby |
+| Hunting | Farm Defense | Bot PK scoreboard |
 | --- | --- | --- |
-| ![Hunting crosshair and hit feedback](assets/screenshots/hunting.jpg) | ![Carrots growing under attack](assets/screenshots/farm.jpg) | ![PK room setup](assets/screenshots/pk.jpg) |
+| ![Hunting crosshair and hit feedback](assets/screenshots/hunting.jpg) | ![Carrots growing under attack](assets/screenshots/farm.jpg) | ![Live Bot PK with both scores](assets/screenshots/pk.jpg) |
 
 ## Controls
 
@@ -51,7 +51,20 @@ Settings → Transfer save copies a versioned code for progress, settings, daily
 - **Hunting Bag & Market:** Defeated birds (Normal, Tough, Golden) and harvested Carrots are stored in your Hunting Bag and sold in the Market for coins.
 - **Gun Shop & Weapon Backpack:** Spend coins on guns with larger magazines, higher damage (up to 5 damage to counter 4–5 HP Hard flocks), and faster reload speeds.
 - **Daily Bonus & Tasks:** Claim a daily coin bonus and complete per-run Hunting tasks for extra coins.
-- **Achievements, Appearance & Settings:** Track 6 milestones, customize hunter gender / outfit / weapon accent color, and adjust music, hit sounds, stage brightness, or custom Online PK server settings.
+- **Achievements, Appearance & Settings:** Track 12 achievements and lifetime accuracy, combo, harvests, and PK wins, customize hunter gender / outfit / weapon accent color, and adjust music, hit sounds, stage brightness, or custom Online PK server settings.
+
+## Rush and farm supplies
+
+Five quick hits fill the Rush meter. After two seconds without a hit, energy begins to decay. A miss costs 40 energy. Rush lasts eight seconds of play time and grants unlimited shells, double points, and shorter waits between flocks. Avoid the birds marked with a fuse and a warning symbol. Shooting one breaks the combo. Screen shake follows the device’s reduced-motion setting.
+
+Golden kills have a 50% seed-drop chance. Every tenth combo hit also has a 35% chance when the golden-kill roll does not apply. Choose a rare seed before starting Farm Defense, then tap a plot. Each planting uses one seed, with free carrots once the selected seeds run out. A ripe crop goes straight into the Hunting Bag.
+
+| Crop | Grow time | One-round effect in Hunting or Bot PK |
+| --- | ---: | --- |
+| Golden Carrot | 18 s | Double reload speed for the first 15 s |
+| Shield Berry | 14 s | Keep your combo through one missed shot |
+
+Select a harvested crop before starting a run to consume it. Human PK always uses its standard loadout. Open **Career & Achievements** to inspect lifetime totals and badges. Older saves retain their leaderboard combo records. Other lifetime counters begin with the first tracked event.
 
 ## Project Structure
 
@@ -72,7 +85,12 @@ Classic script modules under `js/` keep the codebase modular while preserving ze
 │   │   ├── hunting.js       # Flock wave progression, golden birds, scoring, manual reload
 │   │   ├── farm.js          # Pause-safe crop growth, bird retargeting, click priority
 │   │   └── pk.js            # Supabase Realtime Presence, 2-player cap, host-authoritative hits
-│   ├── ui.js                # XSS-safe DOM rendering, menus, pause/reload shortcuts, PK settings
+│   ├── ui.js                # Shared DOM references and UI composition
+│   ├── ui-hud.js            # HUD, scoreboards, farm loadout options
+│   ├── ui-flow.js           # Lobby, mode transitions and results
+│   ├── ui-progress.js       # Leaderboards, daily tasks and achievements
+│   ├── ui-menus.js          # Shops, settings, career and inventory views
+│   ├── ui-input.js          # Pointer, keyboard, touch and dialog events
 │   └── main.js              # Frame-rate independent loop (deltaTime) and bootstrap
 └── tests/
     ├── core.test.js         # Core storage, economy, physics, and PK helper unit tests
@@ -84,9 +102,9 @@ Classic script modules under `js/` keep the codebase modular while preserving ze
 Development requires Node.js 18+. Install browser-test dependencies with `npm ci`. On Windows the scripts reuse installed Chrome. On other machines run `npx playwright install chromium` once.
 
 ```bash
-npm run check   # Syntax-check all JS files
+npm run check   # Validate runtime scripts, HTML references, local links and safety
 npm test        # Run unit & integration tests (node:test)
-npm run test:e2e # Exercise HTTP and file URLs in a real browser
+npm run test:e2e # Browser regression on HTTP, file URLs, touch, saves, Rush and PK
 npm run screenshots # Refresh the three README images
 npm start       # Optional local HTTP server on http://localhost:8080
 ```

@@ -1,0 +1,293 @@
+(function (root) {
+  function createMenus(context, ui) {
+    const { config, stateApi, storage, audio, modes, els, difficultyButtons, game, pk } = context;
+
+    let lastMenuOpener = null;
+
+    // ---------- Loadout / appearance / settings ----------
+    function equipWeapon(id) {
+      if (!storage.ownsWeapon(id)) return;
+      const weapon = config.getWeapon(id);
+      game.weaponId = weapon.id;
+      game.maxAmmo = weapon.magazine;
+      game.weaponDamage = weapon.damage;
+      game.reloadDuration = weapon.reloadSec;
+      if (!game.running) game.ammo = weapon.magazine;
+      storage.setItem(config.storageKeys.equippedWeapon, weapon.id);
+      ui.updateLoadoutDisplay();
+      renderCurrentMenu();
+    }
+
+    function buyWeapon(id) {
+      const result = storage.purchaseWeapon(id);
+      if (result.status === "insufficient") {
+        ui.showToast(`Need ${result.shortfall} more coins`, "");
+        return;
+      }
+      equipWeapon(result.weapon.id);
+      if (result.status === "purchased") ui.showToast(`Purchased: ${result.weapon.name}`, "");
+    }
+
+    function sellItem(itemId, amount) {
+      const result = storage.sellBagItem(itemId, amount);
+      if (result.sold > 0) {
+        ui.showToast(`Sold ${result.sold} ${result.item.name} for ${result.coins} coins`, "");
+      }
+      ui.updateLoadoutDisplay();
+      renderCurrentMenu();
+    }
+
+    function setDifficulty(difficulty) {
+      if (!config.difficulties[difficulty] || game.running) return;
+      game.difficulty = difficulty;
+      storage.setItem(config.storageKeys.difficulty, difficulty);
+      difficultyButtons.forEach((button) => button.classList.toggle("active", button.dataset.difficulty === difficulty));
+      game.timeLeft = stateApi.getDifficulty().duration;
+      game.score = 0;
+      game.combo = 0;
+      if (modes.hunting) modes.hunting.resetFlocksForIdle();
+      ui.renderLeaderboard();
+      ui.renderPanelsForView();
+      ui.updateHud();
+      ui.draw();
+      if (modes.pk) modes.pk.sendLobbyState(true);
+    }
+
+    function setGender(gender) {
+      if (!config.genderOptions[gender]) return;
+      game.gender = gender;
+      storage.setItem(config.storageKeys.gender, gender);
+      ui.updateLoadoutDisplay();
+      renderCurrentMenu();
+      ui.draw();
+    }
+
+    function setAvatar(avatar) {
+      if (!config.avatarOptions[avatar]) return;
+      game.avatar = avatar;
+      storage.setItem(config.storageKeys.avatar, avatar);
+      ui.updateLoadoutDisplay();
+      renderCurrentMenu();
+      ui.draw();
+    }
+
+    function setSkin(skin) {
+      if (!config.skinOptions[skin]) return;
+      game.skin = skin;
+      storage.setItem(config.storageKeys.skin, skin);
+      ui.updateLoadoutDisplay();
+      renderCurrentMenu();
+      ui.draw();
+    }
+
+    function setMusicEnabled(enabled) {
+      game.musicEnabled = enabled;
+      storage.setItem(config.storageKeys.music, enabled ? "true" : "false");
+      if (enabled && game.running) audio.startMusic();
+      if (!enabled) audio.stopMusic();
+    }
+
+    function setHitSoundEnabled(enabled) {
+      game.hitSoundEnabled = enabled;
+      storage.setItem(config.storageKeys.hitSound, enabled ? "true" : "false");
+    }
+
+    function setBrightness(value) {
+      const brightness = Math.min(1.3, Math.max(0.8, Number(value) || 1));
+      game.brightness = brightness;
+      document.documentElement.style.setProperty("--game-brightness", String(brightness));
+      storage.setItem(config.storageKeys.brightness, String(brightness));
+      const label = els.menuContent.querySelector("[data-brightness-value]");
+      if (label) label.textContent = `${Math.round(brightness * 100)}%`;
+    }
+
+    // ---------- Menus ----------
+    function action(label, key, value, disabled = false, className = "") {
+      const button = ui.element("button", className, label);
+      button.type = "button";
+      button.dataset[key] = value;
+      button.disabled = disabled;
+      return button;
+    }
+
+    function weaponCard(weapon) {
+      const { element } = ui;
+      const owned = storage.ownsWeapon(weapon.id);
+      const equipped = game.weaponId === weapon.id;
+      const specs = `${weapon.magazine} shells | ${weapon.damage} damage | ${weapon.reloadSec.toFixed(2)}s reload`;
+      return element("div", "weapon-card" + (equipped ? " equipped" : ""),
+        element("div", "", element("h3", "", weapon.name), element("p", "", specs + (owned ? " | Owned" : ` | ${weapon.price} coins`))),
+        action(equipped ? "Equipped" : owned ? "Equip" : `Buy ${weapon.price}`, owned ? "equip" : "buy",
+          weapon.id, equipped, owned && !equipped ? "" : "ghost-button"));
+    }
+
+    function itemCard(item, quantity, market) {
+      const { element } = ui;
+      const card = element("div", "item-card" + (quantity ? "" : " empty"),
+        element("div", "", element("h3", "", item.name), element("p", "",
+          `${item.category} | ${item.type} | ${item.sellable ? item.sellPrice + " coins each" : "not sellable"}`)),
+        element("div", "item-value", element("strong", "", "x" + quantity),
+          element("span", "", "Total " + item.sellPrice * quantity)));
+      if (market) {
+        const disabled = !quantity || !item.sellable;
+        card.append(element("div", "item-actions", action("Sell One", "sellOne", item.itemId, disabled),
+          action("Sell All", "sellAll", item.itemId, disabled, "ghost-button")));
+      }
+      return card;
+    }
+
+    function inventoryView(market) {
+      const { element } = ui;
+      const bag = storage.getHuntingBag();
+      const total = "Total value: " + storage.bagTotalValue() + " coins";
+      ui.setText(els.menuEyebrow, market ? "Trading" : "Loot");
+      ui.setText(els.menuTitle, market ? "Market" : "Hunting Bag");
+      const summary = element("div", "bag-summary", element("strong", "", total));
+      if (!market) summary.append(action("Go to Market", "openMarket", ""));
+      els.menuContent.replaceChildren(summary, element("div", "item-list",
+        ...storage.getVisibleMarketItems(bag).map(item => itemCard(item, bag[item.itemId] || 0, market))));
+    }
+
+    const menuRenderers = {
+      shop() {
+        ui.setText(els.menuEyebrow, "Coins");
+        ui.setText(els.menuTitle, "Gun Shop");
+        els.menuContent.replaceChildren(ui.element("p", "helper-dark", "Higher damage helps against tougher flocks (up to 5 HP on Hard)."),
+          ui.element("div", "weapon-list", ...config.weaponCatalog.map(weaponCard)));
+      },
+      bag() {
+        ui.setText(els.menuEyebrow, "Inventory");
+        ui.setText(els.menuTitle, "Weapon Backpack");
+        els.menuContent.replaceChildren(ui.element("div", "weapon-list",
+          ...storage.getOwnedWeaponIds().map(id => weaponCard(config.getWeapon(id)))));
+      },
+      "hunting-bag": () => inventoryView(false),
+      market: () => inventoryView(true),
+      achievements() {
+        ui.setText(els.menuEyebrow, "Lifetime");
+        ui.setText(els.menuTitle, "Career & Achievements");
+        const stats = storage.getCareer();
+        const accuracy = stats.shots ? Math.round(100 * stats.hits / stats.shots) : 0;
+        const fields = [["Shots", stats.shots], ["Hits", stats.hits], ["Accuracy", accuracy + "%"],
+          ["Best combo", stats.bestCombo], ["Birds down", stats.kills], ["Harvests", stats.harvests], ["PK wins", stats.pkWins]];
+        els.menuContent.replaceChildren(ui.element("dl", "career-grid", ...fields.map(([label, value]) =>
+          ui.element("div", "", ui.element("dt", "", label), ui.element("dd", "", String(value))))),
+          ui.element("div", "achievement-list", ...ui.achievementCards()));
+      },
+      appearance() {
+        function choices(title, catalog, key, classes) {
+          const buttons = Object.entries(catalog).map(([id, item]) => {
+            const skin = key === "skin";
+            const button = action(skin ? "" : item.label, key, id, false,
+              (skin ? "skin-button" : "choice-button") + (game[key] === id ? " active" : ""));
+            if (skin) button.setAttribute("aria-label", item.name);
+            return button;
+          });
+          return ui.element("div", "setting-group", ui.element("span", "label", title), ui.element("div", classes, ...buttons));
+        }
+        ui.setText(els.menuEyebrow, "Style");
+        ui.setText(els.menuTitle, "Appearance");
+        els.menuContent.replaceChildren(ui.element("div", "settings-list",
+          choices("Gender", config.genderOptions, "gender", "choice-grid two"),
+          choices("Character Color", config.avatarOptions, "avatar", "choice-grid"),
+          choices("Weapon Color", config.skinOptions, "skin", "skin-picker menu-skin-picker")));
+      },
+      settings() {
+        const customPk = storage.getCustomPkServer();
+        ui.setText(els.menuEyebrow, "Options");
+        ui.setText(els.menuTitle, "Settings");
+        els.menuContent.replaceChildren(els.settingsTemplate.content.cloneNode(true));
+        els.menuContent.querySelector("[data-setting=music]").checked = game.musicEnabled;
+        els.menuContent.querySelector("[data-setting=hitSound]").checked = game.hitSoundEnabled;
+        els.menuContent.querySelector("[data-brightness]").value = Math.round(game.brightness * 100);
+        ui.setText(els.menuContent.querySelector("[data-brightness-value]"), Math.round(game.brightness * 100) + "%");
+        els.menuContent.querySelector("details").open = Boolean(customPk);
+        els.menuContent.querySelector("summary").append(customPk ? " — Custom" : " — Default");
+        els.menuContent.querySelector("[data-reset-pk-server]").disabled = !customPk;
+        if (customPk) {
+          const urlInput = els.menuContent.querySelector("[data-pk-url]");
+          const keyInput = els.menuContent.querySelector("[data-pk-key]");
+          if (urlInput) urlInput.value = customPk.url;
+          if (keyInput) keyInput.value = customPk.publishableKey;
+        }
+      },
+    };
+
+    function renderMenu(name) {
+      const renderFn = menuRenderers[name];
+      if (!renderFn) return;
+      renderFn();
+      els.menuOverlay.dataset.menu = name;
+      ui.updateLoadoutDisplay();
+    }
+
+    function renderCurrentMenu() {
+      if (els.menuOverlay.classList.contains("hidden")) return;
+      renderMenu(els.menuOverlay.dataset.menu);
+    }
+
+    function openMenu(name, opener) {
+      lastMenuOpener = opener || document.activeElement;
+      els.menuOverlay.classList.remove("hidden");
+      renderMenu(name);
+      els.menuCloseButton.focus();
+    }
+
+    function closeMenu() {
+      if (els.menuOverlay.classList.contains("hidden")) return;
+      els.menuOverlay.classList.add("hidden");
+      if (lastMenuOpener && typeof lastMenuOpener.focus === "function") lastMenuOpener.focus();
+      lastMenuOpener = null;
+    }
+
+    function showTutorialIfNeeded() {
+      if (storage.getItem(config.storageKeys.tutorialSeen) === "true") return;
+      els.tutorialOverlay.classList.remove("hidden");
+      els.tutorialCloseButton.focus();
+    }
+
+    function closeTutorial() {
+      storage.setItem(config.storageKeys.tutorialSeen, "true");
+      els.tutorialOverlay.classList.add("hidden");
+    }
+
+    function restoreSettings() {
+      const keys = config.storageKeys;
+      els.playerNameInput.value = (storage.getItem(keys.playerName) || "").slice(0, 14);
+      const savedHit = storage.getItem(keys.hitSound);
+      const legacySound = storage.getItem(keys.soundLegacy);
+      setMusicEnabled(storage.getItem(keys.music) !== "false");
+      setHitSoundEnabled(savedHit === null ? legacySound !== "false" : savedHit !== "false");
+      setBrightness(storage.getItem(keys.brightness) || 1);
+      setGender(storage.getItem(keys.gender) || "male");
+      setAvatar(storage.getItem(keys.avatar) || "classic");
+      setSkin(storage.getItem(keys.skin) || "coral");
+      const savedWeapon = storage.getItem(keys.equippedWeapon) || "starter-2";
+      equipWeapon(storage.ownsWeapon(savedWeapon) ? savedWeapon : "starter-2");
+      const savedDifficulty = storage.getItem(keys.difficulty);
+      setDifficulty(config.difficulties[savedDifficulty] ? savedDifficulty : "normal");
+    }
+
+    return {
+      equipWeapon,
+      buyWeapon,
+      sellItem,
+      setDifficulty,
+      setGender,
+      setAvatar,
+      setSkin,
+      setMusicEnabled,
+      setHitSoundEnabled,
+      setBrightness,
+      renderMenu,
+      renderCurrentMenu,
+      openMenu,
+      closeMenu,
+      showTutorialIfNeeded,
+      closeTutorial,
+      restoreSettings,
+    };
+  }
+
+  root.BirdRush.createMenus = createMenus;
+})(globalThis);

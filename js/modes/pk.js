@@ -91,7 +91,7 @@
     }
 
     async function reconfigureServer() {
-      if (pk.connected) {
+      if (pk.channel || pk.connected) {
         await leavePkRoom("Switched Online PK server. Connect to a room to play.");
       }
       supabaseClient = createClient();
@@ -282,6 +282,11 @@
       pk.match.frenzy = Boolean(matchState.frenzy);
       pk.match.scores = matchState.scores || pk.match.scores;
       pk.match.players = matchState.players || pk.match.players;
+      if (pk.role === "player2" && matchState.stats && pk.match.active) {
+        const confirmed = stats => stats.normal.player2 + stats.golden.player2;
+        const gained = confirmed(matchState.stats) - confirmed(pk.match.stats);
+        if (gained > 0) storage.recordCareer({ kills: gained }, ui.unlockAchievement);
+      }
       pk.match.stats = matchState.stats || pk.match.stats;
       pk.match.nextBirdId = matchState.nextBirdId || pk.match.nextBirdId;
       pk.match.winner = matchState.winner || "";
@@ -342,6 +347,7 @@
 
       stateApi.resetPkMatch(options.players || pkPlayers());
       pk.ready = false;
+      if (pk.opponent) pk.opponent.ready = false;
       pk.match.active = true;
       pk.match.phase = "playing";
       pk.match.duration = options.duration || pkConfig.duration;
@@ -359,6 +365,7 @@
       game.runHits = 0;
       game.runMisses = 0;
       game.ammo = pkConfig.magazine;
+      stateApi.equipRunBuff(storage);
 
       ui.enterPlayView();
       ui.setReadyButtonLabel(false);
@@ -395,6 +402,7 @@
       const multiplier = pk.match.frenzy ? pkConfig.scoreMultiplier : 1;
       const value = bird.scoreValue * multiplier;
       pk.match.scores[shooterRole] = (pk.match.scores[shooterRole] || 0) + value;
+      if (shooterRole === pk.role && bird.type !== "bomb") storage.recordCareer({ kills: 1 }, ui.unlockAchievement);
       pk.match.stats[bird.type][shooterRole] = (pk.match.stats[bird.type][shooterRole] || 0) + 1;
       createPkKillVisual(bird);
       stateApi.createFeathers(bird);
@@ -455,11 +463,17 @@
       huntingApi.fireBullet({ x, y });
       if (!hit) {
         game.runMisses += 1;
+        storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
+        stateApi.breakCombo();
+        ui.updateHud();
         audio.playSound("miss");
         return;
       }
 
+      if (hit.type === "bomb") game.combo = 0;
+      else game.combo++;
       game.runHits += 1;
+      storage.recordCareer({ shots: 1, hits: 1, bestCombo: game.combo }, ui.unlockAchievement);
       if (isPkHost()) {
         applyPkHit(hit.id, "player1");
         sendPkSync(true);
@@ -558,6 +572,9 @@
       const p1Score = pk.match.scores.player1 || 0;
       const p2Score = pk.match.scores.player2 || 0;
       pk.match.winner = overrideWinner || computePkWinner(p1Score, p2Score);
+      if (overrideWinner || pk.match.winner === (pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins")) {
+        storage.recordCareer({ pkWins: 1 }, ui.unlockAchievement);
+      }
       sendPkEvent("pk-finish", { match: serializePkMatch() });
       ui.showPkResults();
       ui.updateHud();
@@ -565,6 +582,7 @@
     }
 
     function showRemotePkFinish(matchState) {
+      if (!pk.match.active) return;
       if (matchState) applyPkSync(matchState);
       pk.match.phase = "ended";
       pk.match.active = false;
@@ -577,6 +595,9 @@
       const p1Score = pk.match.scores.player1 || 0;
       const p2Score = pk.match.scores.player2 || 0;
       pk.match.winner = pk.match.winner || computePkWinner(p1Score, p2Score);
+      if (pk.match.winner === (pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins")) {
+        storage.recordCareer({ pkWins: 1 }, ui.unlockAchievement);
+      }
       ui.showPkResults();
       ui.updateHud();
       ui.renderOpponent();
@@ -599,7 +620,8 @@
 
     async function challengeBot(difficulty) {
       if (game.running || !["easy", "hard"].includes(difficulty)) return;
-      await leavePkRoom();
+      const request = await leavePkRoom();
+      if (request !== roomRequest) return;
       ui.setMode("pk");
       pk.botDifficulty = difficulty;
       pk.ready = true;
@@ -684,16 +706,10 @@
     }
 
     async function leavePkRoom(customMessage = null) {
-      ++roomRequest;
+      const request = ++roomRequest;
+      const previousChannel = pk.channel;
       if (pk.match.active) {
         sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
-      }
-      if (pk.channel && supabaseClient) {
-        try {
-          await supabaseClient.removeChannel(pk.channel);
-        } catch {
-          // ignore cleanup errors
-        }
       }
       pk.channel = null;
       pk.botDifficulty = null;
@@ -716,10 +732,16 @@
       ui.setReadyButtonLabel(false);
       ui.setPkStatus(customMessage || "Disconnected. Enter a room code to play online.");
       ui.renderOpponent();
+      if (previousChannel && supabaseClient) {
+        try { await supabaseClient.removeChannel(previousChannel); }
+        catch { /* Local state has already been released. */ }
+      }
+      return request;
     }
 
     async function connectPkRoom() {
-      const request = ++roomRequest;
+      const request = await leavePkRoom();
+      if (request !== roomRequest) return;
       await loadClient();
       if (request !== roomRequest) return;
       if (!supabaseClient) {
@@ -727,7 +749,6 @@
         return;
       }
 
-      await leavePkRoom();
       const roomCode = normalizeRoomCode(ui.getRoomInputValue());
       ui.setRoomInputValue(roomCode);
       pk.roomCode = roomCode;
@@ -740,11 +761,18 @@
         },
       });
 
-      pk.channel.on("presence", { event: "sync" }, () => {
+      const channel = pk.channel;
+      function on(type, filter, callback) {
+        channel.on(type, filter, message => {
+          if (channel === pk.channel) callback(message);
+        });
+      }
+
+      on("presence", { event: "sync" }, () => {
         syncPresenceMembers();
       });
 
-      pk.channel.on("broadcast", { event: "state" }, ({ payload }) => {
+      on("broadcast", { event: "state" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId) return;
         if (pk.opponent && pk.opponent.clientId !== payload.clientId) return;
         pk.opponent = payload;
@@ -756,7 +784,7 @@
         maybeStartHostCountdown();
       });
 
-      pk.channel.on("broadcast", { event: "pk-countdown" }, ({ payload }) => {
+      on("broadcast", { event: "pk-countdown" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         if (isPkHost()) return;
         pk.countdownActive = true;
@@ -764,12 +792,12 @@
         ui.setPkStatus(`Both ready. Starting in ${payload.count}...`);
       });
 
-      pk.channel.on("broadcast", { event: "pk-countdown-cancel" }, ({ payload }) => {
+      on("broadcast", { event: "pk-countdown-cancel" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         cancelPkCountdown(payload.message || "Countdown canceled.");
       });
 
-      pk.channel.on("broadcast", { event: "pk-start" }, ({ payload }) => {
+      on("broadcast", { event: "pk-start" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         if (isPkHost()) return;
         startPkMatch({
@@ -778,21 +806,21 @@
         });
       });
 
-      pk.channel.on("broadcast", { event: "pk-sync" }, ({ payload }) => {
+      on("broadcast", { event: "pk-sync" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         if (!isPkHost()) applyPkSync(payload.match);
       });
 
-      pk.channel.on("broadcast", { event: "pk-hit" }, ({ payload }) => {
+      on("broadcast", { event: "pk-hit" }, ({ payload }) => {
         handlePkHitRequest(payload);
       });
 
-      pk.channel.on("broadcast", { event: "pk-finish" }, ({ payload }) => {
+      on("broadcast", { event: "pk-finish" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         showRemotePkFinish(payload.match);
       });
 
-      pk.channel.on("broadcast", { event: "pk-forfeit" }, ({ payload }) => {
+      on("broadcast", { event: "pk-forfeit" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         if (pk.match.active) {
           finishPkMatch(`${ui.getPlayerName()} Wins (Opponent Left)`);
@@ -800,8 +828,7 @@
         }
       });
 
-      const channel = pk.channel;
-      pk.channel.subscribe(async (status) => {
+      channel.subscribe(async (status) => {
         if (channel !== pk.channel) return;
         if (status === "SUBSCRIBED") {
           pk.connected = true;
@@ -813,6 +840,7 @@
             name: ui.getPlayerName(),
             ready: false,
           });
+          if (channel !== pk.channel) return;
           sendLobbyState(true);
           ui.renderOpponent();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {

@@ -105,6 +105,7 @@ canvas, .controls, .touch-tools { touch-action: none; user-select: none; }
   display: none;
   gap: 4px;
 }
+.touch-tools.above-plots { bottom: 21%; }
 .touch-tools button { width: 44px; min-height: 44px; padding: 4px; opacity: .88; }
 @media (pointer: coarse) {
   .touch-tools:not([hidden]) { display: flex; }
@@ -1032,3 +1033,12 @@ input {
     width: 100%;
   }
 }
+
+.career-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 8px;
+}
+.career-grid dt { font-size: 0.85rem; }
+.career-grid dd { margin: 0; font-weight: 700; }
+.field select, .setting-group textarea { width: 100%; max-width: 100%; }

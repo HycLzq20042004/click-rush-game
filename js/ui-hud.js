@@ -1,0 +1,227 @@
+(function (root) {
+  function createHud(context, ui) {
+    const { config, stateApi, storage, els, game, pk, farm } = context;
+
+    // ---------- HUD ----------
+    function currentViewMode() {
+      return game.activeMode !== "idle" ? game.activeMode : game.viewMode;
+    }
+
+    function refreshFarmOptions() {
+      const bag = storage.getHuntingBag();
+      function options(select, first, entries, selected) {
+        select.replaceChildren(new Option(first, ""));
+        for (const [id, item, label] of entries) {
+          const option = new Option(`${label} (×${bag[item] || 0})`, id);
+          option.disabled = !bag[item];
+          option.selected = !!bag[item] && id === selected;
+          select.add(option);
+        }
+        return select.value;
+      }
+      const crops = Object.entries(config.specialCrops);
+      game.selectedBuff = options(els.buffSelect, "No buff", crops.map(([id, crop]) =>
+        [id, id, crop.name + " · " + crop.effect]), game.selectedBuff);
+      game.selectedCrop = options(els.cropSelect, "Carrot · free", crops.map(([id, crop]) =>
+        [id, crop.seed, crop.name]), game.selectedCrop) || "carrot";
+    }
+
+    function updateLoadoutDisplay() {
+      refreshFarmOptions();
+      const weapon = stateApi.getEquippedWeapon();
+      const coins = storage.getCoins();
+      ui.setText(els.selectedWeaponName, `${weapon.name} | ${weapon.magazine} shells | ${weapon.damage} dmg`);
+      ui.setText(els.coinBalance, `${coins} coins`);
+      ui.setText(els.menuCoinBalance, `${coins} coins`);
+      ui.setText(
+        els.appearanceSummary,
+        `${stateApi.getGender().name} | ${stateApi.getAvatar().name} | ${stateApi.getSkin().name}`,
+      );
+    }
+
+    function updateHud(opts = {}) {
+      const mode = currentViewMode();
+      if (mode === "farm" && (farm.active || farm.phase === "ended")) {
+        ui.setText(els.score, farm.birdsDefeated);
+        ui.setText(els.time, farm.timeLeft);
+        ui.setText(els.combo, `x${farm.combo}`);
+      } else if (mode === "pk" && (pk.match.active || pk.match.phase === "ended")) {
+        ui.setText(els.score, pk.match.scores[pk.role] || 0);
+        ui.setText(els.time, pk.match.timeLeft);
+        ui.setText(els.combo, pk.match.frenzy ? "Frenzy" : pk.botDifficulty ? `x${game.combo}` : "PK");
+      } else {
+        ui.setText(els.score, game.score);
+        ui.setText(els.time, game.timeLeft);
+        ui.setText(els.combo, `x${game.combo}`);
+      }
+      const buff = game.running && (game.shield ? " · Shield" : game.fastReloadLeft > 0 ? " · Quick reload" : "");
+      ui.setText(els.powerStatus, stateApi.getPowerStatus() + (buff || ""));
+      const canPause = game.running && (game.activeMode === "hunting" || game.activeMode === "farm");
+      els.touchTools.hidden = !game.running;
+      els.touchTools.classList.toggle("above-plots", game.activeMode === "farm");
+      els.touchPause.hidden = !canPause;
+      els.touchPause.setAttribute("aria-label", game.paused ? "Resume" : "Pause");
+      ui.setText(els.touchPause, game.paused ? "▶" : "Ⅱ");
+      if (els.pauseButton) {
+        els.pauseButton.disabled = !canPause;
+        ui.setText(els.pauseButton, game.paused ? "Resume" : "Pause");
+      }
+      els.quitButton.disabled = !game.running;
+      ui.setText(els.quitButton, game.activeMode === "pk" ? "Leave PK" : "Quit");
+      if (opts.refreshTasks) ui.renderTasks();
+      if (opts.refreshLoadout) updateLoadoutDisplay();
+    }
+
+    // ---------- Flock / farm / PK side panel ----------
+    function showFlockDamage(text) {
+      els.bossDamageText.textContent = text;
+      els.bossDamageText.classList.remove("pop");
+      els.bossIcon.classList.add("hit");
+      els.bossHealthFill.classList.add("hit");
+      requestAnimationFrame(() => els.bossDamageText.classList.add("pop"));
+      clearTimeout(showFlockDamage.timerId);
+      showFlockDamage.timerId = setTimeout(() => {
+        els.bossIcon.classList.remove("hit");
+        els.bossHealthFill.classList.remove("hit");
+      }, 160);
+    }
+
+    function clearFlockDamageText() {
+      els.bossDamageText.textContent = "";
+    }
+
+    function renderFlockPanel() {
+      if (currentViewMode() !== "hunting") return;
+      const flocks = stateApi.getFlocks();
+      const cleared = game.flockIndex >= flocks.length;
+      const flock = stateApi.currentFlock();
+      const total = Math.max(1, game.flockTotal || stateApi.flockSize());
+      const remaining = game.birds.filter(b => b.type !== "bomb").length;
+      const progress = cleared ? 100 : ((total - remaining) / total) * 100;
+
+      els.bossIcon.className = `boss-icon ${cleared ? "cleared" : flock.className}`;
+      ui.setText(els.bossIcon, cleared ? "KO" : flock.icon);
+      ui.setText(els.bossStage, cleared ? "All clear" : `Flock ${game.flockIndex + 1} / ${flocks.length}`);
+      ui.setText(els.bossName, cleared ? "Bird Rush Cleared" : flock.name);
+      ui.setText(els.bossSkillText, cleared ? "Pattern: cleared" : flock.skillText);
+      ui.setText(
+        els.bossHealthText,
+        cleared
+          ? `${game.flocksDefeated} flocks cleared`
+          : `${total - remaining} / ${total} birds | ${stateApi.birdMaxHp()} HP`,
+      );
+      els.bossHealthFill.style.width = `${Math.max(0, Math.min(100, progress))}%`;
+    }
+
+    function renderFarmPanel() {
+      if (currentViewMode() !== "farm") return;
+      const cfg = config.farmConfig;
+      els.bossIcon.className = "boss-icon sparrow";
+      ui.setText(els.bossIcon, "\u{1F955}");
+      ui.setText(els.bossStage, "Farm Defense");
+      ui.setText(els.bossName, "Carrot Field");
+      ui.setText(
+        els.bossSkillText,
+        `Harvested ${storage.formatLootList(farm.harvest, "0")} | Lost ${farm.lostCrops} | Birds defeated ${farm.birdsDefeated}`,
+      );
+      ui.setText(els.bossHealthText, `${farm.timeLeft}s | ${stateApi.getEquippedWeapon().name}`);
+      els.bossHealthFill.style.width = `${Math.max(0, Math.min(100, ((cfg.FARM_ROUND_TIME - farm.timeLeft) / cfg.FARM_ROUND_TIME) * 100))}%`;
+    }
+
+    function updatePkPanel() {
+      const players = pk.match.players;
+      ui.setText(els.pkPlayerOneName, ui.safeName(players.player1, "Player 1"));
+      ui.setText(els.pkPlayerTwoName, ui.safeName(players.player2, "Player 2"));
+      ui.setText(els.pkPlayerOneScore, pk.match.scores.player1 || 0);
+      ui.setText(els.pkPlayerTwoScore, pk.match.scores.player2 || 0);
+      ui.setText(els.pkRoleLabel, pk.botDifficulty ? "You are Player 1" : pk.connected ? `You are ${pk.role === "player2" ? "Player 2" : "Player 1 (Host)"}` : "Not joined");
+      ui.setText(els.pkFrenzyLabel, pk.match.frenzy ? "Frenzy Time" : "Off");
+
+      if (currentViewMode() !== "pk") return;
+      const alive = pk.match.birds.filter((bird) => bird.alive).length;
+      const inMatch = pk.match.active || pk.match.phase === "ended";
+      els.bossIcon.className = `boss-icon ${pk.match.frenzy ? "cardinal" : "jay"}`;
+      ui.setText(els.bossIcon, pk.match.frenzy ? "PK!" : "PK");
+      ui.setText(els.bossStage, `Room ${pk.roomCode || "-"}`);
+      ui.setText(els.bossName, "Two Player PK");
+      ui.setText(
+        els.bossSkillText,
+        pk.match.frenzy ? "Last 10 seconds: score is doubled" : "Shared birds: first hit claims the score",
+      );
+      ui.setText(els.bossHealthText, inMatch ? `${alive} shared birds` : pk.connected ? "Lobby" : "Not connected");
+      const pct = pk.match.phase === "ended"
+        ? 100
+        : inMatch
+          ? ((pk.match.duration - pk.match.timeLeft) / pk.match.duration) * 100
+          : 0;
+      els.bossHealthFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    }
+
+    function renderPanelsForView() {
+      const mode = currentViewMode();
+      if (mode === "farm") renderFarmPanel();
+      else if (mode === "pk") updatePkPanel();
+      else renderFlockPanel();
+    }
+
+    function renderOpponent() {
+      els.opponentPanel.setAttribute("aria-label", pk.botDifficulty ? "Bot opponent" : "Online opponent");
+      els.inviteButton.disabled = !pk.connected;
+      if (!pk.connected) els.inviteFallback.hidden = true;
+      const opponent = pk.botDifficulty ? { name: `Bot (${pk.botDifficulty})`, ready: true } : pk.opponent;
+      if (!pk.connected && !pk.botDifficulty) {
+        ui.setText(els.opponentTitle, "No opponent connected");
+        ui.setText(els.pkOutcome, "Solo mode");
+        ui.setText(els.opponentName, "Waiting");
+        ui.setText(els.opponentScore, "0");
+        ui.setText(els.opponentBosses, "0 / 0");
+        ui.setText(els.opponentTime, "-");
+        updatePkPanel();
+        return;
+      }
+
+      ui.setText(els.opponentTitle, pk.botDifficulty ? "Bot practice" : `Room ${pk.roomCode}`);
+      if (!opponent) {
+        ui.setText(els.pkOutcome, "Waiting for opponent");
+        ui.setText(els.opponentName, "Waiting");
+        ui.setText(els.opponentScore, "0");
+        ui.setText(els.opponentBosses, "0 / 0");
+        ui.setText(els.opponentTime, "-");
+        updatePkPanel();
+        return;
+      }
+
+      const inMatch = pk.match.active || pk.match.phase === "ended";
+      const opponentRole = pk.role === "player1" ? "player2" : "player1";
+      ui.setText(els.opponentName, ui.safeName(opponent.name, "Opponent"));
+      ui.setText(els.opponentScore, inMatch ? pk.match.scores[opponentRole] || 0 : Number(opponent.score) || 0);
+      ui.setText(els.opponentBosses, `${Number(opponent.bossesDefeated) || 0} / ${Number(opponent.totalBosses) || 0}`);
+      ui.setText(els.opponentTime, pk.match.active ? `${pk.match.timeLeft}s` : opponent.ready ? "Ready" : "Not ready");
+      ui.setText(
+        els.pkOutcome,
+        pk.match.phase === "ended"
+          ? pk.match.winner || "Finished"
+          : pk.match.active
+            ? pk.match.frenzy ? "Frenzy!" : "Live PK"
+            : pk.ready && opponent.ready
+              ? "Both ready"
+              : "Lobby",
+      );
+      updatePkPanel();
+    }
+
+    return {
+      updateLoadoutDisplay,
+      updateHud,
+      showFlockDamage,
+      clearFlockDamageText,
+      renderFlockPanel,
+      renderFarmPanel,
+      updatePkPanel,
+      renderPanelsForView,
+      renderOpponent,
+    };
+  }
+
+  root.BirdRush.createHud = createHud;
+})(globalThis);

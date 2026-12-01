@@ -77,7 +77,7 @@
       runMisses: 0,
       bestCombo: 0,
       combo: 0,
-      addedToBag: false,
+      harvest: {},
     };
   }
 
@@ -87,6 +87,13 @@
       viewMode: "hunting", // which scene canvas draws while idle/ended
       running: false,
       paused: false,
+      rushEnergy: 0,
+      rushLeft: 0,
+      sinceHit: 0,
+      selectedBuff: "",
+      selectedCrop: "carrot",
+      fastReloadLeft: 0,
+      shield: false,
       selectedMode: "hunting",
       difficulty: "normal",
       playerName: "Player",
@@ -224,11 +231,35 @@
     }
 
     function getActiveReloadDuration() {
-      return game.activeMode === "pk" ? pkConfig.reloadSec : game.reloadDuration;
+      const base = game.activeMode === "pk" ? pkConfig.reloadSec : game.reloadDuration;
+      return buffsAllowed() && game.fastReloadLeft > 0 ? base / 2 : base;
+    }
+
+    function buffsAllowed() {
+      return game.activeMode === "hunting" || (game.activeMode === "pk" && !!pk.botDifficulty && !pk.connected);
+    }
+
+    function equipRunBuff(storage) {
+      game.fastReloadLeft = 0;
+      game.shield = false;
+      if (!buffsAllowed() || !Object.hasOwn(config.specialCrops, game.selectedBuff)) return;
+      const id = game.selectedBuff;
+      game.selectedBuff = "";
+      if (!storage.consumeItem(id)) return;
+      game.fastReloadLeft = id === "golden_carrot" ? 15 : 0;
+      game.shield = id === "shield_berry";
+    }
+
+    function breakCombo() {
+      if (buffsAllowed() && game.shield) {
+        game.shield = false;
+        addFloatingText("Shield saved combo!", game.crosshair.x, game.crosshair.y, "#86efac");
+      } else game.combo = 0;
     }
 
     function getPowerStatus() {
       if (!game.running) return "Ready";
+      if (game.rushLeft > 0 && game.activeMode === "hunting") return "∞ Rush";
       if (game.reloading) return "Reload";
       return `${game.ammo}/${getActiveMagazine()}`;
     }
@@ -269,6 +300,9 @@
     }
 
     function resetSharedEffects() {
+      game.rushEnergy = game.rushLeft = game.sinceHit = 0;
+      game.fastReloadLeft = 0;
+      game.shield = false;
       game.paused = false;
       game.bullets = [];
       game.fallingBirds = [];
@@ -342,6 +376,7 @@
     }
 
     function updateSharedEffects(dt) {
+      game.fastReloadLeft = Math.max(0, game.fastReloadLeft - dt);
       const step60 = dt * 60;
       const decay = Math.pow(0.78, step60);
       game.crosshair.kick *= decay;
@@ -429,6 +464,8 @@
       getActiveMagazine,
       getActiveReloadDuration,
       getPowerStatus,
+      equipRunBuff,
+      breakCombo,
       comboScoreMultiplier,
       hunterPosition,
       getAimAngle,

@@ -84,9 +84,14 @@
               <button id="openBagButton" class="ghost-button" type="button">Weapon Backpack</button>
               <button id="openHuntingBagButton" class="ghost-button" type="button">Hunting Bag</button>
               <button id="openMarketButton" class="ghost-button" type="button">Market</button>
-              <button id="openAchievementsButton" class="ghost-button" type="button">Achievements</button>
+              <button id="openAchievementsButton" class="ghost-button" type="button">Career &amp; Achievements</button>
               <button id="openSettingsButton" class="ghost-button" type="button">Settings</button>
             </div>
+          </div>
+          <div class="field">
+            <label>Hunting / Bot buff <select id="buffSelect"></select></label>
+            <label>Farm seeds <select id="cropSelect"></select></label>
+            <small>真人联机为公平竞技，不生效农场增益</small>
           </div>
           <div class="field">
             <span class="label">Online PK</span>
@@ -243,6 +248,46 @@
     </div>
   </main>
 
+  <template id="settingsTemplate">
+    <div class="settings-list">
+      <label class="setting-row">
+        <span><strong>Game Music</strong><small>Soft background music during a run.</small></span>
+        <input type="checkbox" data-setting="music">
+      </label>
+      <label class="setting-row">
+        <span><strong>Hit Sounds</strong><small>Shots, hits, misses, and flock clear sounds.</small></span>
+        <input type="checkbox" data-setting="hitSound">
+      </label>
+      <label class="setting-row range-row">
+        <span><strong>Brightness</strong><small data-brightness-value>100%</small></span>
+        <input type="range" min="80" max="130" value="100" data-brightness>
+      </label>
+      <div class="setting-group">
+        <label>Transfer save<textarea data-save-code rows="3" maxlength="100000" placeholder="Paste a save code"></textarea></label>
+        <div class="pk-server-actions">
+          <button type="button" data-export-save>Export &amp; copy</button>
+          <button type="button" data-import-save>Import save</button>
+        </div>
+      </div>
+      <details class="pk-server-settings">
+        <summary>Online PK Server (Advanced)</summary>
+        <p class="helper-dark">Forks or self-hosters can point Online PK to their own Supabase Realtime project.</p>
+        <label class="field">
+          <span class="label">Supabase URL</span>
+          <input type="url" data-pk-url placeholder="https://your-project.supabase.co" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="label">Publishable Key</span>
+          <input type="text" data-pk-key placeholder="sb_publishable_..." autocomplete="off">
+        </label>
+        <div class="pk-server-actions">
+          <button type="button" data-save-pk-server>Save Server</button>
+          <button class="ghost-button" type="button" data-reset-pk-server>Reset Default</button>
+        </div>
+      </details>
+    </div>
+  </template>
+
   <noscript>Bird Rush needs JavaScript enabled to run.</noscript>
 
   <!-- Forks: point Online PK at your own Supabase project, e.g.
@@ -259,6 +304,11 @@
   <script src="js/modes/hunting.js"></script>
   <script src="js/modes/farm.js"></script>
   <script src="js/modes/pk.js"></script>
+  <script src="js/ui-hud.js"></script>
+  <script src="js/ui-flow.js"></script>
+  <script src="js/ui-progress.js"></script>
+  <script src="js/ui-menus.js"></script>
+  <script src="js/ui-input.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

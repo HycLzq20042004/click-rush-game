@@ -18,6 +18,12 @@
     return Math.round((baseHit + killBonus) * difficultyScoreMultiplier * comboMultiplier);
   }
 
+  function rollSeed(goldenKill, combo, random = Math.random) {
+    const chance = goldenKill ? 0.5 : combo > 0 && combo % 10 === 0 ? 0.35 : 0;
+    if (chance === 0 || random() >= chance) return "";
+    return random() < 0.5 ? "gold_seed" : "berry_seed";
+  }
+
   function createHuntingMode(deps) {
     const { stateApi, storage, audio, ui, pkApi, stopAllModes, startLoop } = deps;
     const { game } = stateApi;
@@ -76,6 +82,12 @@
         };
       });
 
+      // Hazards are optional targets and never count toward clearing a flock.
+      if (Math.random() < 0.55) {
+        const template = game.birds[0];
+        game.birds.push({ ...template, id: template.id + "-hazard", type: "bomb", hp: 1, maxHp: 1,
+          y: 85, startY: 85, x: template.direction > 0 ? -25 : LOGICAL_WIDTH + 25, color: "#40384a" });
+      }
       ui.renderFlockPanel();
       ui.updateHud({ refreshTasks: true });
     }
@@ -109,7 +121,7 @@
     }
 
     function startReload() {
-      if (game.reloading) return;
+      if (game.reloading || game.rushLeft > 0) return;
       game.reloading = true;
       game.reloadRemaining = stateApi.getActiveReloadDuration();
       const hunter = stateApi.hunterPosition();
@@ -126,6 +138,10 @@
     }
 
     function spendShell() {
+      if (game.activeMode === "hunting" && game.rushLeft > 0) {
+        game.crosshair.kick = 9;
+        return true;
+      }
       if (game.reloading) return false;
       if (game.ammo <= 0) {
         startReload();
@@ -172,6 +188,7 @@
       game.ammo = game.maxAmmo;
 
       resetFlocksForIdle();
+      stateApi.equipRunBuff(storage);
       ui.enterPlayView();
       ui.updateHud({ refreshTasks: true });
       audio.playSound("start");
@@ -184,9 +201,10 @@
       const flocks = stateApi.getFlocks();
       if (game.flockMisses === 0) ui.unlockAchievement("perfect-flock");
       game.flocksDefeated += 1;
-      game.score += 120 + game.flockIndex * 80;
+      game.score += (120 + game.flockIndex * 80) * (game.rushLeft > 0 ? 2 : 1);
       game.flockIndex += 1;
       game.combo += 2;
+      storage.recordCareer({ bestCombo: game.combo }, ui.unlockAchievement);
       game.bestCombo = Math.max(game.bestCombo, game.combo);
       game.birds = [];
       game.flockTotal = game.flockIndex < flocks.length ? stateApi.flockSize() : game.flockTotal;
@@ -202,7 +220,7 @@
       game.transition = {
         title: `Next Flock: ${nextFlock.name}`,
         subtitle: nextFlock.skillText,
-        remaining: 1.15,
+        remaining: game.rushLeft > 0 ? 0.35 : 1.15,
       };
       ui.renderFlockPanel();
       ui.updateHud({ refreshTasks: true });
@@ -221,7 +239,26 @@
       game.runHits += 1;
       game.combo += 1;
       game.bestCombo = Math.max(game.bestCombo, game.combo);
-      const points = computeHitScore({
+      const wasRushing = game.rushLeft > 0;
+      game.sinceHit = 0;
+      if (!wasRushing) {
+        game.rushEnergy = Math.min(100, game.rushEnergy + 20);
+        if (game.rushEnergy === 100) {
+          game.rushLeft = 8;
+          game.reloading = false;
+          game.reloadRemaining = 0;
+          game.ammo = game.maxAmmo;
+          stateApi.addFloatingText("RUSH ×2", bird.x, bird.y - 44, "#ffcc52");
+        }
+      }
+      const seed = rollSeed(killed && bird.type === "golden", game.combo, deps.random);
+      if (seed) {
+        storage.addLootToBag({ [seed]: 1 });
+        stateApi.addFloatingText("+ " + config.getMarketItem(seed).name, bird.x, bird.y + 24, "#aff58c");
+      }
+      storage.recordCareer({ shots: 1, hits: 1, kills: Number(killed), bestCombo: game.combo,
+        rushes: Number(!wasRushing && game.rushLeft > 0), seeds: Number(Boolean(seed)) }, ui.unlockAchievement);
+      const points = (game.rushLeft > 0 ? 2 : 1) * computeHitScore({
         damageDealt,
         combo: game.combo,
         flockIndex: game.flockIndex,
@@ -240,7 +277,7 @@
       );
 
       ui.showFlockDamage(killed ? (bird.type === "golden" ? "Golden!" : "Down!") : `${Math.max(0, bird.hp)} HP`);
-      audio.playSound("hit");
+      audio.playSound("hit", game.combo);
       ui.unlockAchievement("first-shot");
       if (game.combo >= 10) ui.unlockAchievement("combo-10");
       if (game.runHits >= 20) ui.unlockAchievement("sharpshooter");
@@ -262,16 +299,19 @@
       ui.updateHud({ refreshTasks: true });
       ui.renderFlockPanel();
 
-      if (game.birds.length === 0) {
+      if (game.birds.every(target => target.type === "bomb")) {
         advanceFlock();
       }
     }
 
-    function handleMiss() {
+    function handleMiss(hazard = false) {
       game.runMisses += 1;
       game.flockMisses += 1;
       game.shake = Math.max(game.shake, 1.8);
-      game.combo = 0;
+      storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
+      if (hazard) game.combo = 0;
+      else stateApi.breakCombo();
+      if (game.rushLeft <= 0) game.rushEnergy = Math.max(0, game.rushEnergy - 40);
       game.score = Math.max(0, game.score - stateApi.getDifficulty().missPenalty);
       if (game.difficulty === "hard") {
         game.playTimeSec += 1;
@@ -294,7 +334,12 @@
         .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
         .find((bird) => stateApi.pointInside(bird, x, y));
 
-      if (hit) {
+      if (hit?.type === "bomb") {
+        fireBullet(hit);
+        game.birds = game.birds.filter(b => b !== hit);
+        stateApi.addFloatingText("⚠ Hazard!", hit.x, hit.y, "#ffbe7a");
+        handleMiss(true);
+      } else if (hit) {
         hitBird(hit);
         pkApi.sendLobbyState();
       } else {
@@ -308,6 +353,16 @@
       updateReload(dt);
       stateApi.updateSharedEffects(dt);
       game.elapsedSec += dt;
+      game.sinceHit += dt;
+      if (game.rushLeft > 0) {
+        game.rushLeft = Math.max(0, game.rushLeft - dt);
+        if (!game.rushLeft) {
+          game.rushEnergy = 0;
+          ui.updateHud();
+        }
+      } else if (game.sinceHit > 2) {
+        game.rushEnergy = Math.max(0, game.rushEnergy - dt * 12);
+      }
 
       if (game.transition) {
         game.transition.remaining -= dt;
@@ -401,6 +456,7 @@
 
   return {
     computeHitScore,
+    rollSeed,
     createHuntingMode,
   };
 });

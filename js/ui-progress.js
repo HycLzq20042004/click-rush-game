@@ -1,0 +1,148 @@
+(function (root) {
+  function createProgress(context, ui) {
+    const { config, stateApi, storage, els, game, dailyTasks } = context;
+
+    let lastTaskSignature = "";
+
+    // ---------- Leaderboard / achievements / daily ----------
+    function renderLeaderboard() {
+      const entries = storage.getLeaderboard(game.difficulty);
+      ui.setText(els.leaderboardTitle, `${stateApi.getDifficulty().label} Leaderboard`);
+      els.leaderboardList.replaceChildren();
+
+      if (entries.length === 0) {
+        const empty = document.createElement("li");
+        empty.className = "empty-rank";
+        empty.textContent = "No scores yet. Play a round to set the pace.";
+        els.leaderboardList.appendChild(empty);
+      } else {
+        entries.forEach((entry, index) => {
+          const item = document.createElement("li");
+          const left = document.createElement("span");
+          const name = document.createElement("strong");
+          name.textContent = ui.safeName(entry.name, "Player");
+          const cleared = Number.isFinite(entry.clearTime);
+          left.append(`#${index + 1} `, name, ` ${cleared ? `Clear ${ui.formatTime(entry.clearTime)}` : `${Number(entry.score) || 0} pts`}`);
+          const right = document.createElement("span");
+          right.textContent = String(entry.date || "").slice(0, 32);
+          item.append(left, right);
+          els.leaderboardList.appendChild(item);
+        });
+      }
+      ui.setText(els.best, storage.getBestScore(game.difficulty));
+    }
+
+    function achievementCards() {
+      const unlocked = new Set(storage.getUnlockedAchievements());
+      const career = storage.getCareer();
+      return config.achievements.map(badge => {
+        const earned = unlocked.has(badge.id);
+        const progress = badge.stat ? ` · ${Math.min(career[badge.stat], badge.goal)}/${badge.goal}` : "";
+        return ui.element("div", "achievement-item " + (earned ? "unlocked" : "locked"),
+          ui.element("strong", "", (earned ? "✓ " : "◇ ") + badge.title),
+          ui.element("span", "", badge.description + progress));
+      });
+    }
+
+    function renderAchievements() {
+      els.achievementList.replaceChildren(...achievementCards());
+    }
+
+    function unlockAchievement(id) {
+      const achievement = config.achievements.find((item) => item.id === id);
+      if (!achievement) return;
+      const unlocked = new Set(storage.getUnlockedAchievements());
+      if (unlocked.has(id)) return;
+      unlocked.add(id);
+      storage.saveUnlockedAchievements([...unlocked]);
+      renderAchievements();
+      ui.renderCurrentMenu();
+      ui.showToast(achievement.title);
+    }
+
+    function checkRunAchievements(reason) {
+      if (game.runHits >= 20) unlockAchievement("sharpshooter");
+      if (game.bestCombo >= 10) unlockAchievement("combo-10");
+      if (reason === "cleared" && game.difficulty === "normal") unlockAchievement("normal-clear");
+      if (reason === "cleared" && game.difficulty === "hard") unlockAchievement("hard-clear");
+    }
+
+    function taskProgress(task) {
+      return Math.min(task.target, Math.max(0, task.progress()));
+    }
+
+    function renderTasks() {
+      const completed = new Set(storage.getDailyState().completedTasks);
+      const signature = dailyTasks.map((t) => `${t.id}:${taskProgress(t)}:${completed.has(t.id)}`).join("|");
+      if (signature === lastTaskSignature) return;
+      lastTaskSignature = signature;
+      els.taskList.replaceChildren(...dailyTasks.map(task => {
+        const progress = taskProgress(task);
+        const claimed = completed.has(task.id);
+        const ready = !claimed && progress >= task.target;
+        return ui.element("div", "task-item " + (claimed ? "done" : ready ? "ready" : ""),
+          ui.element("div", "", ui.element("strong", "", task.title), ui.element("span", "", task.description)),
+          ui.element("div", "task-progress", ui.element("span", "", claimed ? "Done" : `${progress} / ${task.target}`),
+            ui.element("small", "", "+" + task.reward + " coins")));
+      }));
+    }
+
+    function claimCompletedTasks() {
+      const state = storage.getDailyState();
+      const completed = new Set(state.completedTasks);
+      let earned = 0;
+      dailyTasks.forEach((task) => {
+        if (completed.has(task.id) || taskProgress(task) < task.target) return;
+        completed.add(task.id);
+        earned += task.reward;
+      });
+      if (earned > 0) {
+        state.completedTasks = [...completed];
+        storage.saveDailyState(state);
+        storage.addCoins(earned);
+        ui.showToast(`Daily tasks +${earned} coins`, "");
+      }
+      lastTaskSignature = "";
+      renderTasks();
+      ui.updateLoadoutDisplay();
+      return earned;
+    }
+
+    function renderDailyReward() {
+      const state = storage.getDailyState();
+      els.claimDailyButton.disabled = state.rewardClaimed;
+      ui.setText(els.claimDailyButton, state.rewardClaimed ? "Claimed" : `Claim +${config.dailyRewardCoins}`);
+      ui.setText(
+        els.dailyRewardText,
+        state.rewardClaimed
+          ? "Daily bonus claimed. New bonus arrives tomorrow."
+          : "Claim today's login bonus before starting a run.",
+      );
+    }
+
+    function claimDailyReward() {
+      const result = storage.claimDailyBonus();
+      if (!result.claimed) {
+        ui.showToast("Daily bonus already claimed", "");
+        return;
+      }
+      renderDailyReward();
+      ui.updateLoadoutDisplay();
+      ui.showToast(`Daily bonus +${result.coins} coins`, "");
+    }
+
+    return {
+      renderLeaderboard,
+      achievementCards,
+      renderAchievements,
+      unlockAchievement,
+      checkRunAchievements,
+      renderTasks,
+      claimCompletedTasks,
+      renderDailyReward,
+      claimDailyReward,
+    };
+  }
+
+  root.BirdRush.createProgress = createProgress;
+})(globalThis);
