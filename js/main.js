@@ -74,6 +74,11 @@
   ui.restoreSettings();
   ui.initialRender();
   modes.renderer.resizeCanvas();
+  const room = BR.pkModule.roomFromSearch(location.search);
+  if (room) {
+    ui.setMode("pk");
+    ui.setRoomInputValue(room);
+  }
   ui.showTutorialIfNeeded();
 
   BR.debug = { stateApi, modes, storage };

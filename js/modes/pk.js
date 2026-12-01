@@ -12,7 +12,13 @@
 })(typeof globalThis !== "undefined" ? globalThis : window, function (config) {
   const { LOGICAL_WIDTH, LOGICAL_HEIGHT, pkConfig, pkBirdColor, pkBirdScore, supabaseConfig } = config;
 
+  function roomFromSearch(search) {
+    const rooms = new URLSearchParams(search).getAll("room");
+    return rooms.length === 1 && /^[a-z0-9-]{1,12}$/i.test(rooms[0]) ? rooms[0].toUpperCase() : "";
+  }
+
   function normalizeRoomCode(value) {
+    if (/^[a-z0-9-]{1,12}$/i.test(value)) return value.toUpperCase();
     const cleaned = String(value || "")
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "")
@@ -60,6 +66,29 @@
     }
 
     let supabaseClient = createClient();
+    let loadingLibrary;
+    let roomRequest = 0;
+
+    async function loadClient() {
+      if (supabaseClient || typeof document === "undefined") return;
+      if (!loadingLibrary) {
+        const source = document.getElementById("pkLibrary").content.querySelector("script");
+        loadingLibrary = new Promise(resolve => {
+          const script = document.createElement("script");
+          script.src = source.src;
+          script.integrity = source.integrity;
+          script.crossOrigin = source.crossOrigin;
+          script.onload = script.onerror = () => {
+            script.onload = script.onerror = null;
+            script.remove();
+            resolve();
+          };
+          document.head.append(script);
+        }).finally(() => { loadingLibrary = null; });
+      }
+      await loadingLibrary;
+      supabaseClient ||= createClient();
+    }
 
     async function reconfigureServer() {
       if (pk.connected) {
@@ -69,6 +98,7 @@
     }
 
     function resolvePkRole() {
+      if (pk.botDifficulty) return (pk.role = "player1");
       pk.role = resolveRoleFromIds(pk.clientId, pk.opponent?.clientId);
       return pk.role;
     }
@@ -79,7 +109,7 @@
 
     function pkPlayers() {
       const localName = ui.getPlayerName();
-      const opponentNameValue = pk.opponent?.name || "Waiting";
+      const opponentNameValue = pk.botDifficulty ? `Bot (${pk.botDifficulty})` : pk.opponent?.name || "Waiting";
       const localIsPlayerOne = resolvePkRole() === "player1";
       return {
         player1: localIsPlayerOne ? localName : opponentNameValue,
@@ -301,7 +331,7 @@
     }
 
     function startPkMatch(options = {}) {
-      if (!pk.connected) {
+      if (!pk.connected && !pk.botDifficulty) {
         ui.setPkStatus("Connect to a room before starting PK.");
         return;
       }
@@ -317,6 +347,7 @@
       pk.match.duration = options.duration || pkConfig.duration;
       pk.match.timeLeft = pk.match.duration;
       pk.match.elapsedSec = 0;
+      pk.match.botCooldown = 1;
       pk.match.winner = "";
 
       game.activeMode = "pk";
@@ -478,6 +509,17 @@
             pk.match.spawnCooldown = (pk.match.frenzy ? pkConfig.frenzySpawnMs : pkConfig.normalSpawnMs) / 1000;
           }
 
+          if (pk.botDifficulty) {
+            pk.match.botCooldown -= dt;
+            if (pk.match.botCooldown <= 0) {
+              const target = pk.match.birds.find(b => b.alive && b.type !== "bomb" && b.x > 0 && b.x < LOGICAL_WIDTH);
+              if (target) {
+                applyPkHit(target.id, "player2");
+                pk.match.botCooldown = pk.botDifficulty === "hard" ? 1.25 : 3.5;
+                ui.renderOpponent();
+              }
+            }
+          }
           sendPkSync();
           if (pk.match.timeLeft <= 0) {
             pk.match.phase = "ending";
@@ -555,10 +597,20 @@
       ui.backToMenu();
     }
 
+    async function challengeBot(difficulty) {
+      if (game.running || !["easy", "hard"].includes(difficulty)) return;
+      await leavePkRoom();
+      ui.setMode("pk");
+      pk.botDifficulty = difficulty;
+      pk.ready = true;
+      maybeStartHostCountdown();
+      ui.renderOpponent();
+    }
+
     function maybeStartHostCountdown() {
-      if (!pk.connected || pk.countdownActive || game.running) return;
+      if ((!pk.connected && !pk.botDifficulty) || pk.countdownActive || game.running) return;
       if (!isPkHost()) return;
-      if (!pk.ready || !pk.opponent || !pk.opponent.ready) return;
+      if (!pk.ready || (!pk.botDifficulty && !pk.opponent?.ready)) return;
 
       let count = 3;
       pk.countdownActive = true;
@@ -568,7 +620,7 @@
 
       pk.countdownTimerId = setInterval(() => {
         count -= 1;
-        if (!pk.ready || !pk.opponent?.ready) {
+        if (!pk.ready || (!pk.botDifficulty && !pk.opponent?.ready)) {
           cancelPkCountdown("Countdown canceled. Waiting for both players.", true);
           return;
         }
@@ -632,6 +684,7 @@
     }
 
     async function leavePkRoom(customMessage = null) {
+      ++roomRequest;
       if (pk.match.active) {
         sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
       }
@@ -643,6 +696,7 @@
         }
       }
       pk.channel = null;
+      pk.botDifficulty = null;
       pk.connected = false;
       pk.opponent = null;
       pk.roomCode = "";
@@ -665,6 +719,9 @@
     }
 
     async function connectPkRoom() {
+      const request = ++roomRequest;
+      await loadClient();
+      if (request !== roomRequest) return;
       if (!supabaseClient) {
         ui.setPkStatus("Online PK is unavailable offline (Supabase library could not load).");
         return;
@@ -743,7 +800,9 @@
         }
       });
 
+      const channel = pk.channel;
       pk.channel.subscribe(async (status) => {
+        if (channel !== pk.channel) return;
         if (status === "SUBSCRIBED") {
           pk.connected = true;
           pk.ready = false;
@@ -778,6 +837,7 @@
     }
 
     function readyForRematch() {
+      if (pk.botDifficulty) return challengeBot(pk.botDifficulty);
       if (!pk.connected) {
         ui.setPkStatus("Reconnect to a room to start a rematch.");
         return;
@@ -807,11 +867,13 @@
       quitPkMatch,
       cancelPkCountdown,
       reconfigureServer,
+      challengeBot,
     };
   }
 
   return {
     normalizeRoomCode,
+    roomFromSearch,
     resolveRoleFromIds,
     resolveShooterRole,
     computePkWinner,

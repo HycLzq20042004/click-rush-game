@@ -12,8 +12,48 @@
 })(typeof globalThis !== "undefined" ? globalThis : window, function (config) {
   const { storageKeys, marketItems, getMarketItem, getWeapon, dailyRewardCoins } = config;
 
+  const difficulties = Object.keys(config.difficulties);
+  const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  const uint = value => Number.isSafeInteger(value) && value >= 0 && value <= 1e12;
+  const shortText = (value, max) => typeof value === "string" && value.length <= max;
+  const oneOf = options => value => options.includes(value);
+  const listOf = options => values => Array.isArray(values) && values.length <= options.length &&
+    new Set(values).size === values.length && values.every(oneOf(options));
+  const shape = (value, schema) => record(value) && Object.keys(value).length === Object.keys(schema).length &&
+    Object.entries(schema).every(([key, check]) => Object.hasOwn(value, key) && check(value[key]));
+  const settings = {
+    playerName: ["", v => shortText(v, 14)], difficulty: ["normal", oneOf(difficulties)],
+    gender: ["male", oneOf(Object.keys(config.genderOptions))], avatar: ["classic", oneOf(Object.keys(config.avatarOptions))],
+    skin: ["coral", oneOf(Object.keys(config.skinOptions))], music: ["true", oneOf(["true", "false"])],
+    hitSound: ["true", oneOf(["true", "false"])], tutorialSeen: ["false", oneOf(["true", "false"])],
+    brightness: ["1", v => typeof v === "string" && /^\d(?:\.\d{1,3})?$/.test(v) && +v >= 0.8 && +v <= 1.3],
+    equippedWeapon: ["starter-2", oneOf(config.weaponCatalog.map(w => w.id))],
+  };
+  const entrySchema = {
+    name: v => shortText(v, 14), score: uint, difficulty: oneOf(["Easy", "Normal", "Hard"]),
+    bosses: uint, combo: uint, clearTime: v => v === null || (Number.isFinite(v) && v >= 0 && v <= 3600),
+    date: v => shortText(v, 64),
+  };
+  const saveSchema = {
+    coins: uint, bag: v => record(v) && Object.entries(v).every(([k, n]) => getMarketItem(k) && uint(n)),
+    inventory: listOf(config.weaponCatalog.map(w => w.id)), achievements: listOf(config.achievements.map(a => a.id)),
+    settings: v => shape(v, Object.fromEntries(Object.entries(settings).map(([k, pair]) => [k, pair[1]]))),
+    daily: v => shape(v, { date: d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d),
+      rewardClaimed: b => typeof b === "boolean", completedTasks: listOf(["hits-20", "combo-10", "flocks-2"]) }),
+    boards: v => shape(v, Object.fromEntries(difficulties.map(d => [d, board => shape(board, {
+      best: uint, entries: rows => Array.isArray(rows) && rows.length <= 5 && rows.every(row => shape(row, entrySchema)),
+    })]))),
+  };
+
+  function checksum(data) {
+    let hash = 2166136261;
+    for (const byte of new TextEncoder().encode(JSON.stringify(data))) hash = Math.imul(hash ^ byte, 16777619);
+    return (hash >>> 0).toString(16).padStart(8, "0");
+  }
+
   function createStorageAdapter(backingStore) {
     const memory = new Map();
+    const failedWrites = new Set();
 
     function getNative() {
       if (backingStore) return backingStore;
@@ -26,6 +66,7 @@
     }
 
     function getItem(key) {
+      if (failedWrites.has(key)) return memory.get(key) ?? null;
       const native = getNative();
       if (native) {
         try {
@@ -44,8 +85,9 @@
       if (native) {
         try {
           native.setItem(key, stringVal);
+          failedWrites.delete(key);
         } catch {
-          // ignore storage quota/security errors
+          failedWrites.add(key);
         }
       }
     }
@@ -56,8 +98,9 @@
       if (native) {
         try {
           native.removeItem(key);
+          failedWrites.delete(key);
         } catch {
-          // ignore storage errors
+          failedWrites.add(key);
         }
       }
     }
@@ -173,7 +216,7 @@
       const cleaned = {};
       Object.entries(bag).forEach(([itemId, quantity]) => {
         const qty = Math.max(0, Math.floor(Number(quantity) || 0));
-        if (qty > 0) cleaned[itemId] = qty;
+        if (getMarketItem(itemId) && uint(qty) && qty > 0) cleaned[itemId] = qty;
       });
       return cleaned;
     }
@@ -334,11 +377,53 @@
       return { ok: true, url: cleanUrl, publishableKey: cleanKey };
     }
 
+    function exportSave() {
+      const data = {
+        coins: getCoins(), bag: getHuntingBag(), inventory: getOwnedWeaponIds(),
+        achievements: getUnlockedAchievements(), daily: getDailyState(),
+        settings: Object.fromEntries(Object.entries(settings).map(([key, [fallback]]) =>
+          [key, getItem(storageKeys[key]) ?? fallback])),
+        boards: Object.fromEntries(difficulties.map(d => [d, { best: getBestScore(d), entries: getLeaderboard(d) }])),
+      };
+      const bytes = new TextEncoder().encode(JSON.stringify({ version: 1, checksum: checksum(data), data }));
+      return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
+    }
+
+    function importSave(code) {
+      try {
+        if (typeof code !== "string" || code.length > 100000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(code)) throw Error();
+        const bytes = Uint8Array.from(atob(code), c => c.charCodeAt(0));
+        const envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes), (k, v) => {
+          if (["__proto__", "constructor", "prototype"].includes(k)) throw Error();
+          return v;
+        });
+        if (!shape(envelope, { version: v => v === 1, checksum: v => shortText(v, 8), data: v => shape(v, saveSchema) })) throw Error();
+        const data = envelope.data;
+        if (checksum(data) !== envelope.checksum || !data.inventory.includes("starter-2") ||
+            !data.inventory.includes(data.settings.equippedWeapon)) throw Error();
+        saveCoins(data.coins);
+        saveHuntingBag(data.bag);
+        saveOwnedWeaponIds(data.inventory);
+        saveUnlockedAchievements(data.achievements);
+        saveDailyState(data.daily);
+        for (const [key, value] of Object.entries(data.settings)) setItem(storageKeys[key], value);
+        for (const [difficulty, board] of Object.entries(data.boards)) {
+          setItem(bestKey(difficulty), board.best);
+          saveLeaderboard(difficulty, board.entries);
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Invalid or damaged save code. Check the complete code and version." };
+      }
+    }
+
     function clearCustomPkServer() {
       removeItem(storageKeys.pkServer);
     }
 
     return {
+      exportSave,
+      importSave,
       getItem,
       setItem,
       removeItem,

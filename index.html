@@ -37,6 +37,10 @@
 
     <section class="stage-wrap">
       <canvas id="game" width="720" height="480" aria-label="Bird Rush game area"></canvas>
+      <div class="touch-tools" id="touchTools" hidden>
+        <button id="touchReload" type="button" aria-label="Reload">↻</button>
+        <button id="touchPause" type="button" aria-label="Pause">Ⅱ</button>
+      </div>
       <div id="overlay" class="overlay">
         <div class="overlay-inner">
         <h1 id="overlayTitle">Bird Rush</h1>
@@ -92,6 +96,12 @@
               <button id="leavePkButton" class="ghost-button" type="button">Leave</button>
               <button id="readyPkButton" class="ghost-button" type="button">Ready</button>
             </div>
+            <div class="pk-connect">
+              <button id="inviteButton" class="ghost-button" type="button" disabled>Copy invite link</button>
+              <button data-bot="easy" type="button">Easy Bot</button>
+              <button data-bot="hard" type="button">Hard Bot</button>
+            </div>
+            <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
             <span id="pkStatus" class="helper-text" role="status" aria-live="polite">Enter the same room code on two devices.</span>
           </div>
         </div>
@@ -238,9 +248,9 @@
   <!-- Forks: point Online PK at your own Supabase project, e.g.
        window.BIRD_RUSH_CONFIG = { supabaseUrl: "https://xxxx.supabase.co", supabasePublishableKey: "sb_publishable_..." }; -->
   <script>window.BIRD_RUSH_CONFIG = window.BIRD_RUSH_CONFIG || {};</script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
+  <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
-          crossorigin="anonymous"></script>
+          crossorigin="anonymous"></script></template>
   <script src="js/config.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/audio.js"></script>

@@ -1,6 +1,6 @@
 {
   "name": "click-rush-game",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Bird Rush - a zero-build browser hunting game with flock waves, farm defense, and online two-player PK.",
   "private": true,
   "license": "MIT",

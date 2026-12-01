@@ -29,6 +29,7 @@ function createStubEnv() {
 
   const ui = {
     getPlayerName: () => "Tester",
+    setMode: mode => { stateApi.game.selectedMode = mode; },
     enterPlayView: () => {},
     updateHud: () => {},
     renderFlockPanel: () => {},
@@ -268,4 +269,21 @@ test("DOM & CSS integrity: every ID referenced in ui.js exists in index.html and
   const cssClasses = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
   const unused = [...cssClasses].filter((cls) => !html.includes(cls) && !jsBlob.includes(cls));
   assert.deepEqual(unused, [], `unused CSS classes: ${unused.join(", ")}`);
+});
+
+test("Bot uses local host scoring and the normal timed match lifecycle", async () => {
+  const { pk, stateApi } = createStubEnv();
+  await pk.challengeBot("hard");
+  assert.equal(stateApi.pk.countdownActive, true);
+  assert.equal(stateApi.pk.connected, false);
+  pk.startPkMatch();
+  assert.equal(stateApi.pk.countdownTimerId, null);
+  for (let i = 0; i < 1250; i++) pk.updatePkMatch(0.05);
+  assert.equal(stateApi.pk.match.phase, "ended");
+  assert.ok(stateApi.pk.match.scores.player2 > 0);
+  await pk.readyForRematch();
+  assert.equal(stateApi.pk.countdownActive, true);
+  await pk.leavePkRoom();
+  assert.equal(stateApi.pk.countdownTimerId, null);
+  assert.equal(stateApi.pk.botDifficulty, null);
 });

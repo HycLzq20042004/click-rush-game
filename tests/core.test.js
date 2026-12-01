@@ -205,3 +205,48 @@ test("fresh PK match has no premature winner text", () => {
   const api = createInitialState();
   assert.equal(api.pk.match.winner, "");
 });
+
+test("portable saves round-trip UTF-8 progress and preserve device server settings", () => {
+  const src = createStorageAdapter(memoryStore());
+  src.setItem(config.storageKeys.playerName, "小鸟 🐦");
+  src.saveCoins(234);
+  src.addLootToBag({ golden_bird: 7 });
+  src.purchaseWeapon("mag-3");
+  const dst = createStorageAdapter(memoryStore());
+  dst.saveCustomPkServer("https://example.org", "my-key");
+  assert.equal(dst.importSave(src.exportSave()).ok, true);
+  assert.equal(dst.exportSave(), src.exportSave());
+  assert.equal(dst.getItem(config.storageKeys.playerName), "小鸟 🐦");
+  assert.equal(dst.getCustomPkServer().publishableKey, "my-key");
+});
+
+test("invalid checksum, schema, bounds and pollution keys leave progress intact", () => {
+  const storage = createStorageAdapter(memoryStore());
+  storage.saveCoins(45);
+  const valid = storage.exportSave();
+  const envelope = JSON.parse(Buffer.from(valid, "base64").toString());
+  for (const edit of [
+    e => { e.data.coins = -1; }, e => { delete e.data.inventory; },
+    e => { e.data.settings.brightness = "Infinity"; }, e => { e.data.bag.constructor = {}; },
+    e => { e.data.bag = JSON.parse('{"__proto__":{"coins":99}}'); },
+    e => { e.data.coins = NaN; }, e => { e.version = 99; },
+  ]) {
+    const copy = structuredClone(envelope);
+    edit(copy);
+    let hash = 2166136261;
+    for (const byte of Buffer.from(JSON.stringify(copy.data))) hash = Math.imul(hash ^ byte, 16777619);
+    copy.checksum = (hash >>> 0).toString(16).padStart(8, "0");
+    assert.equal(storage.importSave(Buffer.from(JSON.stringify(copy)).toString("base64")).ok, false);
+    assert.equal(storage.exportSave(), valid);
+  }
+  for (const bad of ["%%%", "eA==", valid.slice(0, -6), valid.replace(/.{8}$/, "AAAAAAAA")]) {
+    assert.equal(storage.importSave(bad).ok, false);
+  }
+});
+
+test("invite parser rejects malformed, duplicate and oversized room parameters", () => {
+  assert.equal(pkModule.roomFromSearch("?room=sky-01"), "SKY-01");
+  for (const search of ["?room=a%20b", "?room=abc!","?room=<x>", "?room=a&room=b", "?room=1234567890123"]) {
+    assert.equal(pkModule.roomFromSearch(search), "");
+  }
+});

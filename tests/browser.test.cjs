@@ -48,3 +48,64 @@ browserTest("file URL loads classic scripts and starts a hunt", async page => {
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.activeMode), "hunting");
 });
+
+browserTest("touch controls, portrait and landscape logical coordinates", async (page, url) => {
+  await page.goto(url);
+  await page.tap("#tutorialCloseButton");
+  assert.equal(await page.locator("#touchReload").isVisible(), false);
+  await page.tap("#startButton");
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const canvas = page.locator("#game");
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 4, box.y + box.height / 3);
+    const aim = await page.evaluate(() => BirdRush.debug.stateApi.game.crosshair);
+    assert.ok(Math.abs(aim.x - 180) < 3 && Math.abs(aim.y - 160) < 3);
+    await page.tap("#touchReload");
+    assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.game.reloading));
+    await page.tap("#touchPause");
+    assert.equal(await page.textContent("#pauseButton"), "Resume");
+    await page.tap("#touchPause");
+    await page.waitForFunction(() => !BirdRush.debug.stateApi.game.reloading);
+  }
+}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+
+browserTest("invite prefill, offline Bot countdown, full match and rematch", async (page, url) => {
+  await page.context().setOffline(true);
+  await page.goto(fileUrl + "?room=sky-7");
+  await page.click("#tutorialCloseButton");
+  assert.equal(await page.inputValue("#pkRoomInput"), "SKY-7");
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.selectedMode), "pk");
+  await page.clock.install();
+  await page.click('[data-bot="easy"]');
+  await page.clock.runFor(3500);
+  assert.equal(await page.textContent("#pkPlayerTwoName"), "Bot (easy)");
+  await page.clock.runFor(62000);
+  assert.ok(await page.locator("#restartPkButton").isVisible());
+  assert.ok(Number(await page.textContent("#pkPlayerTwoScore")) > 0);
+  await page.click("#restartPkButton");
+  await page.clock.runFor(3100);
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.match.phase), "playing");
+});
+
+browserTest("save transfer UI rejects corruption and restores an exported player", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.fill("#playerNameInput", "燕子");
+  await page.click("#openSettingsButton");
+  await page.click("[data-export-save]");
+  const code = await page.inputValue("[data-save-code]");
+  assert.ok(code.length > 50);
+  await page.click("#menuCloseButton");
+  await page.fill("#playerNameInput", "Changed");
+  await page.click("#openSettingsButton");
+  page.on("dialog", dialog => dialog.accept());
+  await page.fill("[data-save-code]", "bad");
+  await page.click("[data-import-save]");
+  assert.match(await page.textContent("#achievementToast"), /invalid/i);
+  assert.equal(await page.inputValue("#playerNameInput"), "Changed");
+  await page.fill("[data-save-code]", code);
+  await page.click("[data-import-save]");
+  assert.equal(await page.inputValue("#playerNameInput"), "燕子");
+});

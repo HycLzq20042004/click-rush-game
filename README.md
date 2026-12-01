@@ -34,13 +34,17 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 | Action | Input |
 | :--- | :--- |
 | **Aim & Shoot / Plant** | Mouse / Touch (`pointerdown`) |
-| **Manual Reload** | `R` key or Right-Click on canvas |
-| **Pause / Resume (Solo)** | `P` key or `Pause` button (Hunting & Farm Defense) |
+| **Manual Reload** | `R`, right-click on canvas, or the touch reload button ↻ |
+| **Pause / Resume (Solo)** | `P` key or `Pause` button or floating Ⅱ touch control (Hunting & Farm Defense) |
 | **Close Dialogs / Resume** | `Esc` key, or tap Close / Resume |
 | **Aim without firing** | Move the mouse over the stage |
 | **Restart / Quit** | Click or tap the controls below the stage |
 | **PK lobby** | Enter a room code, press Enter or Connect, then Ready |
 | **Menus and setup** | Click, tap, or Tab to a control and press Enter / Space |
+
+Room invitations open the PK lobby with the code filled in. Connect and Ready to play, then choose Rematch to stay in the room. Easy Bot and Hard Bot use the same 60-second match offline.
+
+Settings → Transfer save copies a versioned code for progress, settings, daily rewards, and leaderboards. Paste it on another device and confirm Import. The custom PK server is configured separately on each device.
 
 ## Economy & Progression
 
@@ -81,7 +85,7 @@ Development requires Node.js 18+. Install browser-test dependencies with `npm ci
 
 ```bash
 npm run check   # Syntax-check all JS files
-npm test        # Run all 22 unit & integration tests (node:test)
+npm test        # Run unit & integration tests (node:test)
 npm run test:e2e # Exercise HTTP and file URLs in a real browser
 npm run screenshots # Refresh the three README images
 npm start       # Optional local HTTP server on http://localhost:8080

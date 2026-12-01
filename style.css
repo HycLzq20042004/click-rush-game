@@ -97,6 +97,19 @@ button:disabled {
   font-size: 18px;
 }
 
+canvas, .controls, .touch-tools { touch-action: none; user-select: none; }
+.touch-tools {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: none;
+  gap: 4px;
+}
+.touch-tools button { width: 44px; min-height: 44px; padding: 4px; opacity: .88; }
+@media (pointer: coarse) {
+  .touch-tools:not([hidden]) { display: flex; }
+}
+.touch-used .touch-tools:not([hidden]) { display: flex; }
 .stage-wrap {
   position: relative;
   width: 100%;

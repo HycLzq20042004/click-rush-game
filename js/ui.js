@@ -10,6 +10,7 @@
     const $ = (sel) => document.querySelector(sel);
 
     const ids = [
+      "touchTools", "touchPause", "touchReload", "inviteButton", "inviteFallback",
       "score", "time", "best", "combo", "powerStatus", "overlay", "overlayTitle", "overlayText",
       "startButton", "restartPkButton", "backToMenuButton", "pkResultActions", "restartButton",
       "pauseButton", "quitButton", "leaderboardList", "leaderboardTitle", "clearLeaderboardButton", "playerNameInput",
@@ -112,6 +113,10 @@
       }
       setText(els.powerStatus, stateApi.getPowerStatus());
       const canPause = game.running && (game.activeMode === "hunting" || game.activeMode === "farm");
+      els.touchTools.hidden = !game.running;
+      els.touchPause.hidden = !canPause;
+      els.touchPause.setAttribute("aria-label", game.paused ? "Resume" : "Pause");
+      setText(els.touchPause, game.paused ? "▶" : "Ⅱ");
       if (els.pauseButton) {
         els.pauseButton.disabled = !canPause;
         setText(els.pauseButton, game.paused ? "Resume" : "Pause");
@@ -184,7 +189,7 @@
       setText(els.pkPlayerTwoName, safeName(players.player2, "Player 2"));
       setText(els.pkPlayerOneScore, pk.match.scores.player1 || 0);
       setText(els.pkPlayerTwoScore, pk.match.scores.player2 || 0);
-      setText(els.pkRoleLabel, pk.connected ? `You are ${pk.role === "player2" ? "Player 2" : "Player 1 (Host)"}` : "Not joined");
+      setText(els.pkRoleLabel, pk.botDifficulty ? "You are Player 1" : pk.connected ? `You are ${pk.role === "player2" ? "Player 2" : "Player 1 (Host)"}` : "Not joined");
       setText(els.pkFrenzyLabel, pk.match.frenzy ? "Frenzy Time" : "Off");
 
       if (currentViewMode() !== "pk") return;
@@ -215,8 +220,10 @@
     }
 
     function renderOpponent() {
-      const opponent = pk.opponent;
-      if (!pk.connected) {
+      els.inviteButton.disabled = !pk.connected;
+      if (!pk.connected) els.inviteFallback.hidden = true;
+      const opponent = pk.botDifficulty ? { name: `Bot (${pk.botDifficulty})`, ready: true } : pk.opponent;
+      if (!pk.connected && !pk.botDifficulty) {
         setText(els.opponentTitle, "No opponent connected");
         setText(els.pkOutcome, "Solo mode");
         setText(els.opponentName, "Waiting");
@@ -227,7 +234,7 @@
         return;
       }
 
-      setText(els.opponentTitle, `Room ${pk.roomCode}`);
+      setText(els.opponentTitle, pk.botDifficulty ? "Bot practice" : `Room ${pk.roomCode}`);
       if (!opponent) {
         setText(els.pkOutcome, "Waiting for opponent");
         setText(els.opponentName, "Waiting");
@@ -290,6 +297,12 @@
     function setMode(mode) {
       if (game.running) return;
       if (!["hunting", "pk", "farm"].includes(mode)) return;
+      if (mode !== "pk" && (pk.botDifficulty || pk.countdownActive)) {
+        modes.pk.cancelPkCountdown("Countdown canceled.", true);
+        pk.botDifficulty = null;
+        pk.ready = false;
+        modes.pk.sendLobbyState(true);
+      }
       game.selectedMode = mode;
       modeButtons.forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
       if (farm.phase === "ended") stateApi.resetFarm();
@@ -403,7 +416,7 @@
       els.resultPanel.classList.add("hidden");
       els.startButton.classList.add("hidden");
       els.pkResultActions.classList.remove("hidden");
-      setText(els.restartPkButton, pk.connected ? "Restart PK" : "Back to Lobby");
+      setText(els.restartPkButton, pk.connected || pk.botDifficulty ? "Rematch" : "Back to Lobby");
       setText(els.overlayTitle, pk.match.winner || "Draw");
       setText(
         els.overlayText,
@@ -764,6 +777,13 @@
               <span><strong>Brightness</strong><small data-brightness-value>${Math.round(game.brightness * 100)}%</small></span>
               <input type="range" min="80" max="130" value="${Math.round(game.brightness * 100)}" data-brightness>
             </label>
+            <div class="setting-group">
+              <label>Transfer save<textarea data-save-code rows="3" maxlength="100000" placeholder="Paste a save code"></textarea></label>
+              <div class="pk-server-actions">
+                <button type="button" data-export-save>Export &amp; copy</button>
+                <button type="button" data-import-save>Import save</button>
+              </div>
+            </div>
             <details class="pk-server-settings" ${customPk ? "open" : ""}>
               <summary>Online PK Server (Advanced)${customPk ? " — Custom" : " — Default"}</summary>
               <p class="helper-dark">Forks or self-hosters can point Online PK to their own Supabase Realtime project.</p>
@@ -879,6 +899,7 @@
     }
 
     function handleCanvasPointerDown(event) {
+      if (event.pointerType === "touch") document.body.classList.add("touch-used");
       if (!game.running) return;
       if (event.pointerType === "mouse" && event.button === 2) {
         event.preventDefault();
@@ -902,60 +923,89 @@
       if (!game.running) draw();
     }
 
+    async function copyText(value, fallback, message) {
+      fallback.value = value;
+      try {
+        await navigator.clipboard.writeText(value);
+        showToast(message, "");
+      } catch {
+        fallback.hidden = false;
+        fallback.focus();
+        fallback.select();
+        showToast("Select Copy to copy the highlighted text.", "");
+      }
+    }
+
     function bindEvents() {
-      els.startButton.addEventListener("click", handleStartButton);
-      els.restartPkButton.addEventListener("click", () => {
+      const controller = new AbortController();
+      const on = (target, type, handler) => target.addEventListener(type, handler, { signal: controller.signal });
+      on(els.touchReload, "click", () => modes.hunting.manualReload());
+      on(els.touchPause, "click", togglePause);
+      document.querySelectorAll("[data-bot]").forEach(button =>
+        on(button, "click", () => modes.pk.challengeBot(button.dataset.bot)));
+      on(els.inviteButton, "click", () => {
+        if (!pk.connected) return;
+        const url = new URL(location.protocol === "file:" ? "https://hyclzq20042004.github.io/click-rush-game/" : location.href);
+        url.search = "";
+        url.hash = "";
+        url.searchParams.set("room", pk.roomCode);
+        copyText(url.href, els.inviteFallback, "Invite link copied");
+      });
+      on(els.startButton, "click", handleStartButton);
+      on(els.restartPkButton, "click", () => {
         if (game.viewMode === "farm") {
           modes.farm.startFarmDefense();
           return;
         }
-        if (!pk.connected) {
+        if (!pk.connected && !pk.botDifficulty) {
           backToMenu();
           return;
         }
         modes.pk.readyForRematch();
       });
-      els.backToMenuButton.addEventListener("click", backToMenu);
-      els.restartButton.addEventListener("click", handleRestart);
-      if (els.pauseButton) els.pauseButton.addEventListener("click", togglePause);
-      els.quitButton.addEventListener("click", handleQuit);
+      on(els.backToMenuButton, "click", backToMenu);
+      on(els.restartButton, "click", handleRestart);
+      if (els.pauseButton) on(els.pauseButton, "click", togglePause);
+      on(els.quitButton, "click", handleQuit);
 
-      els.game.addEventListener("pointerdown", handleCanvasPointerDown);
-      els.game.addEventListener("pointermove", handleCanvasPointerMove);
-      els.game.addEventListener("pointerleave", (event) => {
+      on(els.game, "pointerdown", handleCanvasPointerDown);
+      on(els.game, "pointermove", handleCanvasPointerMove);
+      on(els.game, "pointerleave", (event) => {
         if (event.pointerType !== "mouse") return;
         game.crosshair.visible = false;
         draw();
       });
-      els.game.addEventListener("contextmenu", (event) => event.preventDefault());
+      on(els.game, "contextmenu", (event) => event.preventDefault());
 
+      let observer;
       if (typeof ResizeObserver !== "undefined") {
-        new ResizeObserver(() => modes.renderer.resizeCanvas()).observe(els.game);
+        observer = new ResizeObserver(() => modes.renderer.resizeCanvas());
+        observer.observe(els.game);
       } else {
-        window.addEventListener("resize", () => modes.renderer.resizeCanvas());
+        on(window, "resize", () => modes.renderer.resizeCanvas());
       }
-      document.addEventListener("visibilitychange", () => audio.handleVisibilityChange());
+      on(document, "visibilitychange", () => audio.handleVisibilityChange());
 
-      els.clearLeaderboardButton.addEventListener("click", () => {
+      on(els.clearLeaderboardButton, "click", () => {
         const label = stateApi.getDifficulty().label;
         if (!window.confirm(`Clear the ${label} leaderboard and best score? This cannot be undone.`)) return;
         storage.clearLeaderboard(game.difficulty);
         renderLeaderboard();
       });
-      els.claimDailyButton.addEventListener("click", claimDailyReward);
-      modeButtons.forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
-      difficultyButtons.forEach((button) => button.addEventListener("click", () => setDifficulty(button.dataset.difficulty)));
+      on(els.claimDailyButton, "click", claimDailyReward);
+      modeButtons.forEach((button) => on(button, "click", () => setMode(button.dataset.mode)));
+      difficultyButtons.forEach((button) => on(button, "click", () => setDifficulty(button.dataset.difficulty)));
 
-      els.connectPkButton.addEventListener("click", () => modes.pk.connectPkRoom());
-      els.leavePkButton.addEventListener("click", () => modes.pk.leavePkRoom());
-      els.readyPkButton.addEventListener("click", () => modes.pk.togglePkReady());
-      els.pkRoomInput.addEventListener("keydown", (event) => {
+      on(els.connectPkButton, "click", () => modes.pk.connectPkRoom());
+      on(els.leavePkButton, "click", () => modes.pk.leavePkRoom());
+      on(els.readyPkButton, "click", () => modes.pk.togglePkReady());
+      on(els.pkRoomInput, "keydown", (event) => {
         if (event.key === "Enter") modes.pk.connectPkRoom();
       });
-      els.pkRoomInput.addEventListener("input", () => {
-        els.pkRoomInput.value = els.pkRoomInput.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+      on(els.pkRoomInput, "input", () => {
+        els.pkRoomInput.value = els.pkRoomInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12);
       });
-      els.playerNameInput.addEventListener("change", () => {
+      on(els.playerNameInput, "change", () => {
         storage.setItem(config.storageKeys.playerName, getPlayerName());
         if (modes.pk) modes.pk.sendLobbyState(true);
       });
@@ -969,16 +1019,27 @@
         [els.openAchievementsButton, "achievements"],
         [els.openSettingsButton, "settings"],
       ];
-      menuButtons.forEach(([button, name]) => button.addEventListener("click", () => openMenu(name, button)));
-      els.menuCloseButton.addEventListener("click", closeMenu);
-      els.menuOverlay.addEventListener("click", (event) => {
+      menuButtons.forEach(([button, name]) => on(button, "click", () => openMenu(name, button)));
+      on(els.menuCloseButton, "click", closeMenu);
+      on(els.menuOverlay, "click", (event) => {
         if (event.target === els.menuOverlay) closeMenu();
       });
-      els.menuContent.addEventListener("click", (event) => {
+      on(els.menuContent, "click", (event) => {
         const target = event.target.closest("button");
         if (!target || target.disabled) return;
         const d = target.dataset;
-        if (d.buy) buyWeapon(d.buy);
+        if ("exportSave" in d) {
+          copyText(storage.exportSave(), els.menuContent.querySelector("[data-save-code]"), "Save code copied");
+        } else if ("importSave" in d) {
+          if (!window.confirm("Replace your progress with this save?")) return;
+          const result = storage.importSave(els.menuContent.querySelector("[data-save-code]").value.trim());
+          if (result.ok) {
+            restoreSettings();
+            initialRender();
+            renderCurrentMenu();
+          }
+          showToast(result.ok ? "Save imported" : result.error, "");
+        } else if (d.buy) buyWeapon(d.buy);
         else if (d.equip) equipWeapon(d.equip);
         else if (d.gender) setGender(d.gender);
         else if (d.avatar) setAvatar(d.avatar);
@@ -1004,18 +1065,18 @@
           renderCurrentMenu();
         }
       });
-      els.menuContent.addEventListener("change", (event) => {
+      on(els.menuContent, "change", (event) => {
         if (event.target.matches("[data-setting='music']")) setMusicEnabled(event.target.checked);
         if (event.target.matches("[data-setting='hitSound']")) setHitSoundEnabled(event.target.checked);
       });
-      els.menuContent.addEventListener("input", (event) => {
+      on(els.menuContent, "input", (event) => {
         if (event.target.matches("[data-brightness]")) setBrightness(Number(event.target.value) / 100);
       });
-      els.tutorialCloseButton.addEventListener("click", closeTutorial);
-      els.tutorialOverlay.addEventListener("click", (event) => {
+      on(els.tutorialCloseButton, "click", closeTutorial);
+      on(els.tutorialOverlay, "click", (event) => {
         if (event.target === els.tutorialOverlay) closeTutorial();
       });
-      document.addEventListener("keydown", (event) => {
+      on(document, "keydown", (event) => {
         if (event.key === "Escape") {
           if (!els.menuOverlay.classList.contains("hidden")) closeMenu();
           else if (!els.tutorialOverlay.classList.contains("hidden")) closeTutorial();
@@ -1034,8 +1095,14 @@
           }
         }
       });
-      window.addEventListener("beforeunload", () => {
-        if (pk.connected && modes.pk) modes.pk.leavePkRoom();
+      on(window, "beforeunload", () => {
+        controller.abort();
+        observer?.disconnect();
+        clearTimeout(showToast.timerId);
+        clearTimeout(showFlockDamage.timerId);
+        modes.pk.cancelPkCountdown();
+        if (pk.channel) modes.pk.leavePkRoom();
+        audio.stopMusic();
       });
     }
 
