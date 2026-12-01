@@ -51,11 +51,11 @@ Settings → Transfer save copies a versioned code for progress, settings, daily
 - **Hunting Bag & Market:** Defeated birds (Normal, Tough, Golden) and harvested Carrots are stored in your Hunting Bag and sold in the Market for coins.
 - **Gun Shop & Weapon Backpack:** Spend coins on guns with larger magazines, higher damage (up to 5 damage to counter 4–5 HP Hard flocks), and faster reload speeds.
 - **Daily Bonus & Tasks:** Claim a daily coin bonus and complete per-run Hunting tasks for extra coins.
-- **Achievements, Appearance & Settings:** Track 12 achievements and lifetime accuracy, combo, harvests, and PK wins, customize hunter gender / outfit / weapon accent color, and adjust music, hit sounds, stage brightness, or custom Online PK server settings.
+- **Achievements, Appearance & Settings:** Track 16 achievements and lifetime accuracy, combo, harvests, and PK wins, customize hunter gender / outfit / weapon accent color, and adjust music, hit sounds, stage brightness, or custom Online PK server settings.
 
 ## Rush and farm supplies
 
-Five quick hits fill the Rush meter. After two seconds without a hit, energy begins to decay. A miss costs 40 energy. Rush lasts eight seconds of play time and grants unlimited shells, double points, and shorter waits between flocks. Avoid the birds marked with a fuse and a warning symbol. Shooting one breaks the combo. Screen shake follows the device’s reduced-motion setting.
+Five quick hits fill the Rush meter. After two seconds without a hit, energy begins to decay. A miss costs 40 energy. Rush lasts eight seconds of play time and grants unlimited shells, double points, and shorter waits between flocks. Avoid the birds marked with a fuse and a warning symbol. Shooting one breaks the combo. Turn off Screen Shake in Settings to keep the camera still on this device. The system’s reduced-motion preference also suppresses shake.
 
 Golden kills have a 50% seed-drop chance. Every tenth combo hit also has a 35% chance when the golden-kill roll does not apply. Choose a rare seed before starting Farm Defense, then tap a plot. Each planting uses one seed, with free carrots once the selected seeds run out. A ripe crop goes straight into the Hunting Bag.
 
@@ -125,6 +125,7 @@ Offline play (**Hunting** and **Farm Defense**) works completely without Supabas
 All gameplay constants live in [`js/config.js`](js/config.js):
 
 - **Hunting timers, bird sizes, speed & golden chance:** `difficulties`
+- **Shot shake, Rush energy and duration, and rare seed drop chances:** `huntingConfig`
 - **Flock counts, HP & movement patterns:** `flockRosters`
 - **Weapons (magazine, damage, reload time, price):** `weaponCatalog`
 - **Farm duration, plot count, carrot growth, HP & sell price (single source of truth):** `farmConfig`

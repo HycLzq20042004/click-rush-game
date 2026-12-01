@@ -126,6 +126,7 @@
       skin: "coral",
       musicEnabled: true,
       hitSoundEnabled: true,
+      screenShakeEnabled: true,
       brightness: 1,
       combo: 0,
       bestCombo: 0,

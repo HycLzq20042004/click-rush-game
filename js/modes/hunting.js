@@ -10,7 +10,7 @@
   root.BirdRush = root.BirdRush || {};
   root.BirdRush.huntingModule = exportsObj;
 })(typeof globalThis !== "undefined" ? globalThis : window, function (config) {
-  const { LOGICAL_WIDTH, LOGICAL_HEIGHT, birdColor, lootItemForBird } = config;
+  const { LOGICAL_WIDTH, LOGICAL_HEIGHT, huntingConfig, birdColor, lootItemForBird } = config;
 
   function computeHitScore({ damageDealt, combo, flockIndex, difficultyScoreMultiplier, comboMultiplier, killed, birdType }) {
     const baseHit = (18 + combo * 2 + flockIndex * 6) * Math.max(1, damageDealt);
@@ -19,7 +19,8 @@
   }
 
   function rollSeed(goldenKill, combo, random = Math.random) {
-    const chance = goldenKill ? 0.5 : combo > 0 && combo % 10 === 0 ? 0.35 : 0;
+    const comboDrop = combo > 0 && combo % 10 === 0;
+    const chance = goldenKill ? huntingConfig.goldenSeedChance : comboDrop ? huntingConfig.comboSeedChance : 0;
     if (chance === 0 || random() >= chance) return "";
     return random() < 0.5 ? "gold_seed" : "berry_seed";
   }
@@ -49,7 +50,7 @@
           Math.round(difficulty.radiusMin + Math.random() * difficulty.radiusRange * 0.35),
         );
         const direction = Math.random() > 0.5 ? 1 : -1;
-        const isGolden = Math.random() < (difficulty.goldenChance || 0.08);
+        const isGolden = Math.random() < difficulty.goldenChance;
         const hp = isGolden ? Math.max(1, Math.min(2, baseHp)) : baseHp;
         const speedBase =
           (0.75 + Math.random() * 0.75 + game.flockIndex * 0.08 + (isGolden ? 0.3 : 0)) *
@@ -106,7 +107,7 @@
     function fireBullet(target) {
       const start = stateApi.hunterGunTip();
       game.muzzleFlash = 7;
-      game.shake = Math.max(game.shake, 3.5);
+      game.shake = Math.max(game.shake, huntingConfig.shotShake);
       game.bullets.push({
         x: start.x,
         y: start.y,
@@ -242,9 +243,9 @@
       const wasRushing = game.rushLeft > 0;
       game.sinceHit = 0;
       if (!wasRushing) {
-        game.rushEnergy = Math.min(100, game.rushEnergy + 20);
-        if (game.rushEnergy === 100) {
-          game.rushLeft = 8;
+        game.rushEnergy = Math.min(huntingConfig.rushThreshold, game.rushEnergy + huntingConfig.rushEnergyPerHit);
+        if (game.rushEnergy === huntingConfig.rushThreshold) {
+          game.rushLeft = huntingConfig.rushDuration;
           game.reloading = false;
           game.reloadRemaining = 0;
           game.ammo = game.maxAmmo;
@@ -283,6 +284,7 @@
       if (game.runHits >= 20) ui.unlockAchievement("sharpshooter");
 
       if (killed) {
+        if (bird.type === "golden") ui.unlockAchievement("golden-kill");
         game.fallingBirds.push({
           ...bird,
           vx: bird.direction * (1.4 + Math.random() * 1.2),
@@ -307,7 +309,6 @@
     function handleMiss(hazard = false) {
       game.runMisses += 1;
       game.flockMisses += 1;
-      game.shake = Math.max(game.shake, 1.8);
       storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
       if (hazard) game.combo = 0;
       else stateApi.breakCombo();

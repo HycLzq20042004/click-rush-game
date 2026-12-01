@@ -94,6 +94,8 @@
       audio.playSound("harvest");
       ui.showToast(`${name} harvested into Bag`, "");
       storage.recordCareer({ harvests: 1 }, ui.unlockAchievement);
+      if (crop.cropType === "golden_carrot") ui.unlockAchievement("golden-harvest");
+      if (crop.cropType === "shield_berry") ui.unlockAchievement("berry-harvest");
     }
 
     function damageCrop(plot, expectedCropId, damage = farmConfig.FARM_BIRD_DAMAGE) {

@@ -63,8 +63,7 @@
     function checkRunAchievements(reason) {
       if (game.runHits >= 20) unlockAchievement("sharpshooter");
       if (game.bestCombo >= 10) unlockAchievement("combo-10");
-      if (reason === "cleared" && game.difficulty === "normal") unlockAchievement("normal-clear");
-      if (reason === "cleared" && game.difficulty === "hard") unlockAchievement("hard-clear");
+      if (reason === "cleared") unlockAchievement(game.difficulty + "-clear");
     }
 
     function taskProgress(task) {

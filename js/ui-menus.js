@@ -199,6 +199,7 @@
         els.menuContent.replaceChildren(els.settingsTemplate.content.cloneNode(true));
         els.menuContent.querySelector("[data-setting=music]").checked = game.musicEnabled;
         els.menuContent.querySelector("[data-setting=hitSound]").checked = game.hitSoundEnabled;
+        els.menuContent.querySelector("[data-setting=screenShake]").checked = game.screenShakeEnabled;
         els.menuContent.querySelector("[data-brightness]").value = Math.round(game.brightness * 100);
         ui.setText(els.menuContent.querySelector("[data-brightness-value]"), Math.round(game.brightness * 100) + "%");
         els.menuContent.querySelector("details").open = Boolean(customPk);
@@ -257,6 +258,7 @@
       const savedHit = storage.getItem(keys.hitSound);
       const legacySound = storage.getItem(keys.soundLegacy);
       setMusicEnabled(storage.getItem(keys.music) !== "false");
+      game.screenShakeEnabled = storage.getItem(keys.screenShake) !== "false";
       setHitSoundEnabled(savedHit === null ? legacySound !== "false" : savedHit !== "false");
       setBrightness(storage.getItem(keys.brightness) || 1);
       setGender(storage.getItem(keys.gender) || "male");

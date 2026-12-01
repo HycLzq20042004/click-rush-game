@@ -342,12 +342,13 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
   assert.equal(rollSeed(false, 10, () => 1), "");
   assert.equal(rollSeed(false, 10, () => 0), "gold_seed");
   const seededHunt = createHuntingMode({ stateApi, storage, random: () => 0,
-    ui: { showFlockDamage() {}, updateHud() {}, renderFlockPanel() {}, unlockAchievement() {} },
+    ui: { showFlockDamage() {}, updateHud() {}, renderFlockPanel() {}, unlockAchievement: id => events.achievements.push(id) },
     pkApi: { sendLobbyState() {} }, audio: { playSound() {} } });
   hunting.startHunting();
   game.birds = [{ ...game.birds[0], hp: 1, type: "golden", x: 220, y: 150 },
     { ...game.birds[1], x: 350, type: "normal" }];
   seededHunt.clickHunting(220, 150);
+  assert.ok(events.achievements.includes("golden-kill"));
   assert.equal(storage.getHuntingBag().gold_seed, 1);
   storage.addLootToBag({ berry_seed: 1 });
   farm.startFarmDefense();
@@ -359,6 +360,8 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
   for (let i = 0; i < 370; i++) { stateApi.farm.birds = []; farm.updateFarm(0.05); }
   assert.equal(storage.getCareer().harvests, 2);
   assert.ok(events.achievements.includes("first-harvest"));
+  assert.ok(events.achievements.includes("golden-harvest"));
+  assert.ok(events.achievements.includes("berry-harvest"));
   farm.quitFarm();
   game.selectedBuff = "golden_carrot";
   hunting.startHunting();

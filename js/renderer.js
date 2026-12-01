@@ -3,7 +3,7 @@
 
   function createRenderer(canvas, stateApi, farmApi) {
     const ctx = canvas.getContext("2d");
-    const { LOGICAL_WIDTH, LOGICAL_HEIGHT } = root.BirdRush.config;
+    const { LOGICAL_WIDTH, LOGICAL_HEIGHT, huntingConfig } = root.BirdRush.config;
     const { game, pk, farm } = stateApi;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -436,10 +436,12 @@
       ctx.restore();
     }
 
-    function drawFarmScene() {
-      const shakeX = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
-      const shakeY = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
+    function applyScreenShake() {
+      if (!game.screenShakeEnabled || reducedMotion.matches || !game.shake) return;
+      ctx.translate((Math.random() - 0.5) * game.shake, (Math.random() - 0.5) * game.shake);
+    }
 
+    function drawFarmScene() {
       drawBackground();
       ctx.save();
       ctx.fillStyle = "rgba(82,121,73,0.34)";
@@ -447,7 +449,7 @@
       ctx.restore();
 
       ctx.save();
-      ctx.translate(shakeX, shakeY);
+      applyScreenShake();
       farmApi.farmPlotRects().forEach((item) => drawFarmPlot(item));
       farm.birds.forEach((bird) => drawBird(bird));
       drawFallingBirds();
@@ -474,9 +476,6 @@
     }
 
     function drawPkScene() {
-      const shakeX = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
-      const shakeY = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
-
       drawBackground();
       if (pk.match.frenzy) {
         ctx.save();
@@ -489,7 +488,7 @@
       }
 
       ctx.save();
-      ctx.translate(shakeX, shakeY);
+      applyScreenShake();
       pk.match.birds.filter((bird) => bird.alive).forEach((bird) => drawBird(bird));
       drawFallingBirds();
       drawFeathers();
@@ -520,12 +519,9 @@
     }
 
     function drawHuntingScene() {
-      const shakeX = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
-      const shakeY = !reducedMotion.matches && game.shake ? (Math.random() - 0.5) * game.shake : 0;
-
       drawBackground();
       ctx.save();
-      ctx.translate(shakeX, shakeY);
+      applyScreenShake();
       drawCombo();
       game.birds.forEach((bird) => drawBird(bird));
       drawFallingBirds();
@@ -540,9 +536,10 @@
         ctx.fillStyle = "rgba(23,32,51,.82)";
         ctx.fillRect(12, 12, 156, 32);
         ctx.fillStyle = "#ffce67";
-        ctx.fillRect(12, 40, 156 * (game.rushLeft > 0 ? game.rushLeft / 8 : game.rushEnergy / 100), 4);
+        const rushFraction = game.rushLeft > 0 ? game.rushLeft / huntingConfig.rushDuration : game.rushEnergy / huntingConfig.rushThreshold;
+        ctx.fillRect(12, 40, 156 * rushFraction, 4);
         ctx.font = "bold 14px Arial";
-        ctx.fillText(game.rushLeft > 0 ? `RUSH ×2  ·  ${Math.ceil(game.rushLeft)}s` : `Rush  ${Math.floor(game.rushEnergy)}%`, 20, 32);
+        ctx.fillText(game.rushLeft > 0 ? `RUSH ×2  ·  ${Math.ceil(game.rushLeft)}s` : `Rush  ${Math.round(rushFraction * 100)}%`, 20, 32);
         if (game.rushLeft > 0) {
           ctx.strokeStyle = "#ff9940";
           ctx.shadowColor = "#dc3c20";

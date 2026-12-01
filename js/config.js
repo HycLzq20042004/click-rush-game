@@ -23,6 +23,15 @@
 
   const supabaseConfig = { ...defaultSupabaseConfig };
 
+  const huntingConfig = {
+    shotShake: 3.5,
+    rushThreshold: 100,
+    rushEnergyPerHit: 20,
+    rushDuration: 8,
+    goldenSeedChance: 0.5,
+    comboSeedChance: 0.35,
+  };
+
   const pkConfig = {
     duration: 60,
     frenzyAt: 10,
@@ -77,6 +86,10 @@
   };
 
   const achievements = [
+    { id: "golden-kill", title: "Golden Wings", description: "Down a golden bird in Hunting." },
+    { id: "golden-harvest", title: "Golden Harvest", description: "Harvest a Golden Carrot." },
+    { id: "berry-harvest", title: "Berry Picker", description: "Harvest a Shield Berry." },
+    { id: "easy-clear", title: "Garden Keeper", description: "Clear Easy difficulty." },
     { id: "first-rush", title: "Gold Fever", description: "Activate Rush once.", stat: "rushes", goal: 1 },
     { id: "seed-finder", title: "Seed Finder", description: "Collect a rare seed from the sky.", stat: "seeds", goal: 1 },
     { id: "first-harvest", title: "Green Thumb", description: "Harvest your first crop.", stat: "harvests", goal: 1 },
@@ -206,6 +219,7 @@
     soundLegacy: "click-rush-sound-enabled",
     music: "click-rush-music-enabled",
     hitSound: "click-rush-hit-sound-enabled",
+    screenShake: "click-rush-screen-shake",
     brightness: "click-rush-brightness",
     gender: "click-rush-gender",
     avatar: "click-rush-avatar",
@@ -275,6 +289,7 @@
     LOGICAL_HEIGHT,
     defaultSupabaseConfig,
     supabaseConfig,
+    huntingConfig,
     pkConfig,
     farmConfig,
     genderOptions,

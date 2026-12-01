@@ -43,6 +43,38 @@ browserTest("HTTP canvas, shot, reload, pause, farm and server settings", async 
   assert.ok(await page.locator("[data-pk-key]").isEditable());
 });
 
+browserTest("screen shake respects Settings across reloads and the device's reduced motion preference", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.click("#openSettingsButton");
+  const toggle = page.locator('[data-setting="screenShake"]');
+  await toggle.uncheck();
+  await page.reload();
+  await page.click("#openSettingsButton");
+  assert.equal(await toggle.isChecked(), false);
+
+  // Compare the same still scene before and after applying shot recoil.
+  const cameraMoves = () => page.evaluate(() => {
+    const { modes, stateApi } = BirdRush.debug;
+    const canvas = document.getElementById("game");
+    stateApi.game.shake = 0;
+    modes.renderer.draw();
+    const still = canvas.toDataURL();
+    stateApi.game.shake = 10;
+    for (let i = 0; i < 3; i++) {
+      modes.renderer.draw();
+      if (canvas.toDataURL() !== still) return true;
+    }
+    return false;
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.equal(await cameraMoves(), false);
+  await toggle.check();
+  assert.equal(await cameraMoves(), true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await cameraMoves(), false);
+});
+
 browserTest("file URL loads classic scripts and starts a hunt", async page => {
   await page.goto(fileUrl);
   await page.click("#tutorialCloseButton");
@@ -133,7 +165,7 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
   await page.click("#quitButton");
   await page.click("#openAchievementsButton");
   assert.match(await page.textContent(".career-grid"), /Accuracy100%/);
-  assert.equal(await page.locator("#menuContent .achievement-item").count(), 12);
+  assert.equal(await page.locator("#menuContent .achievement-item").count(), 16);
   assert.ok(await page.locator("#menuContent .unlocked").filter({ hasText: "Gold Fever" }).isVisible());
 });
 

@@ -224,6 +224,10 @@
       on(els.menuContent, "change", (event) => {
         if (event.target.matches("[data-setting='music']")) ui.setMusicEnabled(event.target.checked);
         if (event.target.matches("[data-setting='hitSound']")) ui.setHitSoundEnabled(event.target.checked);
+        if (event.target.matches("[data-setting='screenShake']")) {
+          game.screenShakeEnabled = event.target.checked;
+          storage.setItem(config.storageKeys.screenShake, event.target.checked);
+        }
       });
       on(els.menuContent, "input", (event) => {
         if (event.target.matches("[data-brightness]")) ui.setBrightness(Number(event.target.value) / 100);
