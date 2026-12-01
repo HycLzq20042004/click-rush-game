@@ -23,6 +23,12 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 | **Farm Defense** | Plant carrots and protect them from swooping birds for 60s | 5 plots, 30s carrot growth, 3 HP per crop. Click empty or lost plots to plant/replant; birds flying over plots take click priority so you can always defend crops. Harvested carrots go to your Hunting Bag. |
 | **Two Player PK** | Outscore your opponent in a 60s shared-sky match | Enter the same room code on two devices, connect, and ready up. Standardized 4-shell PK loadout for fairness. Normal `+1`, Golden `+5`, Bomb `-3`; final 10 seconds trigger **Frenzy Time (`2x`)**. |
 
+## Screenshots
+
+| Hunting | Farm Defense | PK room lobby |
+| --- | --- | --- |
+| ![Hunting crosshair and hit feedback](assets/screenshots/hunting.jpg) | ![Carrots growing under attack](assets/screenshots/farm.jpg) | ![PK room setup](assets/screenshots/pk.jpg) |
+
 ## Controls
 
 | Action | Input |
@@ -30,7 +36,11 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 | **Aim & Shoot / Plant** | Mouse / Touch (`pointerdown`) |
 | **Manual Reload** | `R` key or Right-Click on canvas |
 | **Pause / Resume (Solo)** | `P` key or `Pause` button (Hunting & Farm Defense) |
-| **Close Dialogs / Resume** | `Esc` key |
+| **Close Dialogs / Resume** | `Esc` key, or tap Close / Resume |
+| **Aim without firing** | Move the mouse over the stage |
+| **Restart / Quit** | Click or tap the controls below the stage |
+| **PK lobby** | Enter a room code, press Enter or Connect, then Ready |
+| **Menus and setup** | Click, tap, or Tab to a control and press Enter / Space |
 
 ## Economy & Progression
 
@@ -67,11 +77,13 @@ Classic script modules under `js/` keep the codebase modular while preserving ze
 
 ## Development & Testing
 
-Requires Node.js 18+ (no `npm install` needed):
+Development requires Node.js 18+. Install browser-test dependencies with `npm ci`. On Windows the scripts reuse installed Chrome. On other machines run `npx playwright install chromium` once.
 
 ```bash
 npm run check   # Syntax-check all JS files
 npm test        # Run all 22 unit & integration tests (node:test)
+npm run test:e2e # Exercise HTTP and file URLs in a real browser
+npm run screenshots # Refresh the three README images
 npm start       # Optional local HTTP server on http://localhost:8080
 ```
 
@@ -81,6 +93,8 @@ Online PK uses Supabase Realtime Broadcast & Presence. You can point it to your 
 
 1. **In-game UI:** Open **Settings -> Online PK Server (Advanced)**, enter your Supabase URL and Publishable Key, and click **Save Server** (stored locally in your browser; use **Reset Default** anytime).
 2. **Static config file:** Copy [`config.example.js`](config.example.js) to `config.local.js` (git-ignored) and load it in `index.html` before `js/config.js`, or set `window.BIRD_RUSH_CONFIG` inline.
+
+生产环境建议在 Supabase 后台设置 Realtime 配额告警与速率限制。
 
 Offline play (**Hunting** and **Farm Defense**) works completely without Supabase or internet access.
 
