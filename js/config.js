@@ -26,13 +26,14 @@
   const huntingConfig = {
     shotShake: 3.5,
     rushThreshold: 100,
-    rushEnergyPerHit: 20,
-    rushDuration: 8,
+    rushEnergyPerHit: 12,
+    rushDuration: 6,
     goldenSeedChance: 0.5,
     comboSeedChance: 0.35,
   };
 
   const pkConfig = {
+    connectTimeoutMs: 9000,
     duration: 60,
     frenzyAt: 10,
     normalSpawnMs: 1050,

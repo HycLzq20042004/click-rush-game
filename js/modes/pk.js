@@ -59,42 +59,40 @@
       if (typeof window === "undefined" || !window.supabase) return null;
       const cfg = getActiveServerConfig();
       try {
-        return window.supabase.createClient(cfg.url, cfg.publishableKey);
+        return window.supabase.createClient(cfg.url, cfg.publishableKey, {
+          // PK uses anonymous Presence and Broadcast, without a browser auth session.
+          accessToken: async () => null,
+        });
       } catch {
         return null;
       }
     }
 
-    let supabaseClient = createClient();
-    let loadingLibrary;
+    let supabaseClient = null;
+    let cancelLibraryLoad;
     let roomRequest = 0;
 
-    async function loadClient() {
-      if (supabaseClient || typeof document === "undefined") return;
-      if (!loadingLibrary) {
+    async function loadLibrary() {
+      if (typeof document === "undefined" || window.supabase) return;
+      await new Promise(resolve => {
         const source = document.getElementById("pkLibrary").content.querySelector("script");
-        loadingLibrary = new Promise(resolve => {
-          const script = document.createElement("script");
-          script.src = source.src;
-          script.integrity = source.integrity;
-          script.crossOrigin = source.crossOrigin;
-          script.onload = script.onerror = () => {
-            script.onload = script.onerror = null;
-            script.remove();
-            resolve();
-          };
-          document.head.append(script);
-        }).finally(() => { loadingLibrary = null; });
-      }
-      await loadingLibrary;
-      supabaseClient ||= createClient();
+        const script = document.createElement("script");
+        script.src = source.src;
+        script.integrity = source.integrity;
+        script.crossOrigin = source.crossOrigin;
+        cancelLibraryLoad = script.onload = script.onerror = () => {
+          script.onload = script.onerror = cancelLibraryLoad = null;
+          script.remove();
+          resolve();
+        };
+        document.head.append(script);
+      });
     }
 
-    async function reconfigureServer() {
-      if (pk.channel || pk.connected) {
-        await leavePkRoom("Switched Online PK server. Connect to a room to play.");
+    function reconfigureServer() {
+      if (pk.channel || pk.connectTimer !== null || pk.connectionFailed) {
+        leavePkRoom("Switched Online PK server. Connect to a room to play.");
       }
-      supabaseClient = createClient();
     }
 
     function resolvePkRole() {
@@ -705,13 +703,23 @@
       }
     }
 
-    async function leavePkRoom(customMessage = null) {
+    function clearConnectTimer() {
+      clearTimeout(pk.connectTimer);
+      pk.connectTimer = null;
+    }
+
+    function leavePkRoom(customMessage = null, failed = false) {
       const request = ++roomRequest;
-      const previousChannel = pk.channel;
-      if (pk.match.active) {
+      clearConnectTimer();
+      cancelLibraryLoad?.();
+      const previousClient = supabaseClient;
+      const wasResult = game.viewMode === "pk" && pk.match.phase === "ended";
+      pk.connectionFailed = failed;
+      if (pk.match.active && !failed) {
         sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
       }
       pk.channel = null;
+      supabaseClient = null;
       pk.botDifficulty = null;
       pk.connected = false;
       pk.opponent = null;
@@ -720,7 +728,7 @@
       pk.role = null;
       cancelPkCountdown();
       stateApi.resetPkMatch();
-      if (game.activeMode === "pk") {
+      if (game.activeMode === "pk" || wasResult) {
         game.running = false;
         game.activeMode = "idle";
         game.viewMode = "hunting";
@@ -732,28 +740,39 @@
       ui.setReadyButtonLabel(false);
       ui.setPkStatus(customMessage || "Disconnected. Enter a room code to play online.");
       ui.renderOpponent();
-      if (previousChannel && supabaseClient) {
-        try { await supabaseClient.removeChannel(previousChannel); }
-        catch { /* Local state has already been released. */ }
+      if (previousClient) {
+        // A retry has its own client. SDK cleanup must never hold the lobby or Bot hostage.
+        previousClient.removeAllChannels().catch(() => {});
       }
       return request;
     }
 
     async function connectPkRoom() {
-      const request = await leavePkRoom();
-      if (request !== roomRequest) return;
-      await loadClient();
-      if (request !== roomRequest) return;
-      if (!supabaseClient) {
-        ui.setPkStatus("Online PK is unavailable offline (Supabase library could not load).");
-        return;
-      }
-
+      const request = leavePkRoom();
       const roomCode = normalizeRoomCode(ui.getRoomInputValue());
       ui.setRoomInputValue(roomCode);
       pk.roomCode = roomCode;
       ui.setPkStatus(`Connecting to room ${roomCode}...`);
+      const fail = message => {
+        if (request === roomRequest) leavePkRoom(message, true);
+      };
+      const timedOut = () => fail("连接超时。请重试，或选择 Bot 陪练。");
+      pk.connectTimer = setTimeout(timedOut, pkConfig.connectTimeoutMs);
+      try {
+        await loadLibrary();
+        if (request !== roomRequest) return;
+        supabaseClient = createClient();
+        if (!supabaseClient) {
+          fail("无法加载联机服务。可切换 Bot 陪练或检查服务器设置。");
+          return;
+        }
+        subscribeToRoom(roomCode, fail, timedOut);
+      } catch {
+        fail("连接失败。请检查网络或自定义服务器设置。");
+      }
+    }
 
+    function subscribeToRoom(roomCode, fail, timedOut) {
       pk.channel = supabaseClient.channel(`click-rush-pk-${roomCode}`, {
         config: {
           broadcast: { self: false },
@@ -831,22 +850,28 @@
       channel.subscribe(async (status) => {
         if (channel !== pk.channel) return;
         if (status === "SUBSCRIBED") {
+          try {
+            const result = await channel.track({ clientId: pk.clientId, name: ui.getPlayerName(), ready: false });
+            if (result && result !== "ok") throw new Error("Presence not acknowledged");
+          } catch {
+            fail("加入房间失败。请重试或检查服务器设置。");
+            return;
+          }
+          if (channel !== pk.channel) return;
+          clearConnectTimer();
           pk.connected = true;
           pk.ready = false;
           ui.setReadyButtonLabel(false);
           ui.setPkStatus(`Connected to room ${roomCode}. Share this code with your opponent.`);
-          await pk.channel.track({
-            clientId: pk.clientId,
-            name: ui.getPlayerName(),
-            ready: false,
-          });
-          if (channel !== pk.channel) return;
+          syncPresenceMembers();
           sendLobbyState(true);
           ui.renderOpponent();
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          ui.setPkStatus("Could not connect. Try again or use another room code.");
+        } else if (status === "TIMED_OUT") {
+          timedOut();
+        } else if (status === "CHANNEL_ERROR" || status === "CLOSED") {
+          fail(pk.connected ? "联机已断开。可重试连接或切换 Bot 陪练。" : "连接失败。请检查网络或自定义服务器设置。");
         }
-      });
+      }, pkConfig.connectTimeoutMs);
     }
 
     function togglePkReady() {

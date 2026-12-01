@@ -29,5 +29,11 @@ module.exports = function installRoomFixture() {
       close() { bus.onmessage = null; bus.close(); handlers.clear(); },
     };
   }
-  window.supabase = { createClient: () => ({ channel, removeChannel: async room => room.close() }) };
+  window.supabase = { createClient: () => {
+    let active;
+    return {
+      channel(name) { active = channel(name); return active; },
+      async removeAllChannels() { active?.close(); },
+    };
+  } };
 };

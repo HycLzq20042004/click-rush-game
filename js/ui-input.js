@@ -153,6 +153,14 @@
       difficultyButtons.forEach((button) => on(button, "click", () => ui.setDifficulty(button.dataset.difficulty)));
 
       on(els.connectPkButton, "click", () => modes.pk.connectPkRoom());
+      on(els.pkRecovery.querySelector("[data-retry-pk]"), "click", () => modes.pk.connectPkRoom());
+      on(els.pkRecovery.querySelector("[data-practice-pk]"), "click", () => modes.pk.challengeBot("easy"));
+      const configurePk = els.pkRecovery.querySelector("[data-configure-pk]");
+      on(configurePk, "click", () => {
+        ui.openMenu("settings", configurePk);
+        els.menuContent.querySelector(".pk-server-settings").open = true;
+        els.menuContent.querySelector("[data-pk-url]").focus();
+      });
       on(els.leavePkButton, "click", () => modes.pk.leavePkRoom());
       on(els.readyPkButton, "click", () => modes.pk.togglePkReady());
       on(els.pkRoomInput, "keydown", (event) => {
@@ -261,7 +269,7 @@
         clearTimeout(ui.showToast.timerId);
         clearTimeout(ui.showFlockDamage.timerId);
         modes.pk.cancelPkCountdown();
-        if (pk.channel) modes.pk.leavePkRoom();
+        if (pk.channel || pk.connectTimer !== null) modes.pk.leavePkRoom();
         audio.stopMusic();
       });
     }

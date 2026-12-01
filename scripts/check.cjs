@@ -12,6 +12,10 @@ function walk(dir) {
 
 const scripts = walk("js").filter(file => file.endsWith(".js"));
 const html = fs.readFileSync("index.html", "utf8");
+const pkLibrary = html.match(/<template id="pkLibrary">\s*(<script\b[^>]+>)/)?.[1] || "";
+assert.ok(pkLibrary.includes('src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"'));
+assert.ok(pkLibrary.includes('integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"'));
+assert.ok(pkLibrary.includes('crossorigin="anonymous"'));
 const loaded = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map(match => match[1]);
 assert.deepEqual([...loaded].sort(), [...scripts].sort());
 assert.equal(loaded.at(-1), "js/main.js");
@@ -42,4 +46,5 @@ for (const link of links.filter(link => !/^(?:https?:|#)/.test(link))) {
   assert.ok(fs.existsSync(path.resolve(link)), "Missing README target " + link);
 }
 console.log(ids.length + " DOM IDs, " + classes.size + " CSS classes: all referenced");
+console.log("Supabase SDK version, SHA-384 SRI pin and CORS attribute OK");
 console.log(scripts.length + " classic scripts: syntax, HTML references, safety and local README links OK");

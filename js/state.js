@@ -145,6 +145,8 @@
       clientId: makeClientId(),
       channel: null,
       connected: false,
+      connectTimer: null,
+      connectionFailed: false,
       roomCode: "",
       opponent: null,
       ready: false,
@@ -271,7 +273,7 @@
 
     function hunterPosition() {
       return {
-        x: Math.max(70, LOGICAL_WIDTH * 0.17),
+        x: game.viewMode === "farm" ? 30 : Math.max(70, LOGICAL_WIDTH * 0.17),
         y: LOGICAL_HEIGHT - 46,
       };
     }

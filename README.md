@@ -55,7 +55,7 @@ Settings → Transfer save copies a versioned code for progress, settings, daily
 
 ## Rush and farm supplies
 
-Five quick hits fill the Rush meter. After two seconds without a hit, energy begins to decay. A miss costs 40 energy. Rush lasts eight seconds of play time and grants unlimited shells, double points, and shorter waits between flocks. Avoid the birds marked with a fuse and a warning symbol. Shooting one breaks the combo. Turn off Screen Shake in Settings to keep the camera still on this device. The system’s reduced-motion preference also suppresses shake.
+Each hit adds 12 energy. Nine quick hits fill the 100-point Rush meter. After two seconds without a hit, energy begins to decay. A miss costs 40 energy. Rush lasts six seconds of play time and grants unlimited shells, double points, and shorter waits between flocks. Avoid the birds marked with a fuse and a warning symbol. Shooting one breaks the combo. Turn off Screen Shake in Settings to keep the camera still on this device. The system’s reduced-motion preference also suppresses shake.
 
 Golden kills have a 50% seed-drop chance. Every tenth combo hit also has a 35% chance when the golden-kill roll does not apply. Choose a rare seed before starting Farm Defense, then tap a plot. Each planting uses one seed, with free carrots once the selected seeds run out. A ripe crop goes straight into the Hunting Bag.
 

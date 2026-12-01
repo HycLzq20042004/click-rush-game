@@ -157,7 +157,7 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
     const game = BirdRush.debug.stateApi.game;
     game.birds = [{ ...game.birds[0], x: 300, startY: 170, y: 170, speed: 0, type: "normal", radius: 45, hp: 10, maxHp: 10 }];
   });
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 9; i++) {
     await page.waitForFunction(() => !BirdRush.debug.stateApi.game.reloading);
     await stageClick(page, 300, 170);
   }
@@ -167,6 +167,40 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
   assert.match(await page.textContent(".career-grid"), /Accuracy100%/);
   assert.equal(await page.locator("#menuContent .achievement-item").count(), 16);
   assert.ok(await page.locator("#menuContent .unlocked").filter({ hasText: "Gold Fever" }).isVisible());
+});
+
+browserTest("PK timeout offers server settings, retry and offline Bot after disconnect", async (page, url) => {
+  await page.addInitScript(require("./connection-fixture.cjs"));
+  await page.goto(url + "/?room=recovery");
+  await page.click("#tutorialCloseButton");
+  await page.clock.install();
+  await page.click("#connectPkButton");
+  await page.waitForFunction(() => window.pkTransport.attempts.length === 1);
+  await page.clock.fastForward(9100);
+  assert.match(await page.textContent("#pkStatus"), /超时/);
+  assert.ok(await page.isVisible("#pkRecovery"));
+  await page.click("[data-configure-pk]");
+  assert.ok(await page.locator("[data-pk-url]").isVisible());
+  assert.ok(await page.locator("[data-pk-key]").isVisible());
+  await page.click("#menuCloseButton");
+  await page.click("[data-retry-pk]");
+  await page.waitForFunction(() => window.pkTransport.attempts.length === 2);
+  await page.evaluate(() => window.pkTransport.attempts[1].notify("SUBSCRIBED"));
+  assert.equal(await page.isVisible("#pkRecovery"), false);
+  assert.equal(await page.inputValue("#pkRoomInput"), "RECOVERY");
+  await page.evaluate(() => {
+    BirdRush.debug.stateApi.pk.opponent = { clientId: "zz-opponent", name: "Guest", ready: true };
+  });
+  await page.click("#readyPkButton");
+  assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownTimerId !== null));
+  await page.evaluate(() => window.pkTransport.attempts[1].notify("CLOSED"));
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownTimerId), null);
+  assert.match(await page.textContent("#pkStatus"), /断开/);
+  assert.equal(await page.evaluate(() => window.pkTransport.removed.length), 2);
+  await page.click("[data-practice-pk]");
+  await page.clock.runFor(3200);
+  assert.equal(await page.textContent("#pkPlayerTwoName"), "Bot (easy)");
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.match.phase), "playing");
 });
 
 browserTest("two browser players invite, ready, settle and rematch in one local test room", async (host, url) => {
@@ -190,6 +224,12 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
     await page.click("#readyPkButton");
   }
   for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active);
+  const shooter = await host.evaluate(() => BirdRush.debug.stateApi.pk.role === "player1") ? host : guest;
+  const target = await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.find(bird => bird.alive && bird.type === "normal"));
+  // Keep the shared target under the pointer while Playwright scrolls the canvas into view.
+  await target.evaluate(bird => Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 }));
+  await stageClick(shooter, 310, 210);
+  for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0);
   await host.click("#quitButton");
   await guest.locator("#restartPkButton").waitFor();
   await guest.click("#restartPkButton");

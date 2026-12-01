@@ -11,7 +11,7 @@
       "startButton", "restartPkButton", "backToMenuButton", "pkResultActions", "restartButton",
       "pauseButton", "quitButton", "leaderboardList", "leaderboardTitle", "clearLeaderboardButton", "playerNameInput",
       "pkRoomInput", "connectPkButton", "leavePkButton", "readyPkButton", "pkStatus", "opponentPanel", "opponentTitle",
-      "pkOutcome", "opponentName", "opponentScore", "opponentBosses", "opponentTime", "pkPlayerOneName",
+      "pkRecovery", "pkOutcome", "opponentName", "opponentScore", "opponentBosses", "opponentTime", "pkPlayerOneName",
       "pkPlayerOneScore", "pkPlayerTwoName", "pkPlayerTwoScore", "pkRoleLabel", "pkFrenzyLabel",
       "resultPanel", "resultPlayer", "resultScore", "resultBosses", "resultCombo", "resultTime",
       "resultDifficulty", "resultCoins", "resultAccuracy", "resultLoot", "bossIcon", "bossStage",

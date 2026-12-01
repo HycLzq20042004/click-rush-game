@@ -29,6 +29,8 @@ function createStubEnv() {
 
   const ui = {
     getPlayerName: () => "Tester",
+    getRoomInputValue: () => "TEST",
+    setRoomInputValue: () => {},
     setMode: mode => { stateApi.game.selectedMode = mode; },
     enterPlayView: () => {},
     updateHud: () => {},
@@ -272,6 +274,49 @@ test("DOM & CSS integrity: every ID referenced in ui.js exists in index.html and
   assert.deepEqual(unused, [], `unused CSS classes: ${unused.join(", ")}`);
 });
 
+test("room timeout and active disconnect clean up once and ignore late replies", async t => {
+  const oldWindow = global.window;
+  const timeout = config.pkConfig.connectTimeoutMs;
+  global.window = {};
+  require("./connection-fixture.cjs")();
+  const transport = window.pkTransport;
+  const { pk: api, stateApi: { game, pk } } = createStubEnv();
+  t.after(() => {
+    api.leavePkRoom();
+    config.pkConfig.connectTimeoutMs = timeout;
+    if (oldWindow === undefined) delete global.window;
+    else global.window = oldWindow;
+  });
+  config.pkConfig.connectTimeoutMs = 30;
+  await api.connectPkRoom();
+  const [stalled] = transport.attempts;
+  assert.ok(pk.connectTimer);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(pk.connectionFailed, true);
+  assert.equal(pk.channel, null);
+  assert.equal(pk.connectTimer, null);
+  await api.connectPkRoom();
+  const current = transport.attempts[1];
+  await stalled.notify("SUBSCRIBED");
+  await stalled.notify("CLOSED");
+  assert.equal(pk.channel, current);
+  await current.notify("SUBSCRIBED");
+  assert.equal(pk.connectTimer, null);
+  assert.equal(pk.connected, true);
+  api.startPkMatch();
+  assert.ok(game.running);
+  await current.notify("CLOSED");
+  await current.notify("CHANNEL_ERROR");
+  assert.deepEqual(transport.removed, [stalled, current]);
+  assert.equal(transport.disconnected, 2);
+  assert.equal(pk.connectionFailed, true);
+  assert.equal(pk.channel, null);
+  assert.equal(pk.connected, false);
+  assert.equal(pk.countdownTimerId, null);
+  assert.equal(pk.match.active, false);
+  assert.equal(game.running, false);
+});
+
 test("Bot uses local host scoring and the normal timed match lifecycle", async () => {
   const { pk, stateApi } = createStubEnv();
   await pk.challengeBot("hard");
@@ -289,24 +334,30 @@ test("Bot uses local host scoring and the normal timed match lifecycle", async (
   assert.equal(stateApi.pk.botDifficulty, null);
 });
 
-test("five consecutive hits start an eight-second Rush with double score and unlimited shells", () => {
+test("eight hits bank 96 energy, the ninth starts six seconds of Rush", () => {
   const { hunting, stateApi, storage } = createStubEnv();
   const { game } = stateApi;
-  game.maxAmmo = 5;
+  game.maxAmmo = 9;
   hunting.startHunting();
   const bird = { ...game.birds[0], type: "normal", x: 240, y: 150, hp: 100, maxHp: 100 };
   game.birds = [bird];
-  for (let i = 0; i < 5; i++) hunting.clickHunting(240, 150);
-  assert.equal(game.rushLeft, 8);
+  for (let i = 0; i < 8; i++) hunting.clickHunting(240, 150);
+  assert.equal(game.rushEnergy, 96);
+  assert.equal(game.rushLeft, 0);
+  hunting.clickHunting(240, 150);
+  assert.equal(game.rushLeft, 6);
   assert.equal(game.reloading, false);
   const score = game.score;
   hunting.clickHunting(240, 150);
   const { computeHitScore } = require("../js/modes/hunting.js");
-  assert.equal(game.score - score, 2 * computeHitScore({ damageDealt: 1, combo: 6, flockIndex: 0,
+  assert.equal(game.score - score, 2 * computeHitScore({ damageDealt: 1, combo: 10, flockIndex: 0,
     difficultyScoreMultiplier: config.difficulties.normal.scoreMultiplier, comboMultiplier: stateApi.comboScoreMultiplier(),
     killed: false, birdType: "normal" }));
-  assert.equal(game.ammo, 5);
-  for (let i = 0; i < 161; i++) hunting.updateHunting(0.05);
+  assert.equal(game.ammo, 9);
+  for (let i = 0; i < 119; i++) hunting.updateHunting(0.05);
+  assert.ok(game.rushLeft > 0 && game.rushLeft < 0.051);
+  hunting.updateHunting(0.05);
+  hunting.updateHunting(0.001);
   assert.equal(game.rushLeft, 0);
   assert.equal(game.rushEnergy, 0);
   assert.equal(storage.getCareer().rushes, 1);
@@ -321,9 +372,9 @@ test("hazards break streaks without blocking flock clears, idle and misses drain
   const bomb = { ...bird, x: 380, type: "bomb" };
   game.birds = [bird, bomb];
   hunting.clickHunting(bird.x, bird.y);
-  assert.equal(game.rushEnergy, 20);
+  assert.equal(game.rushEnergy, 12);
   for (let i = 0; i < 50; i++) hunting.updateHunting(0.05);
-  assert.ok(game.rushEnergy > 0 && game.rushEnergy < 20);
+  assert.ok(game.rushEnergy > 0 && game.rushEnergy < 12);
   hunting.clickHunting(bomb.x, bomb.y);
   assert.equal(game.combo, 0);
   assert.equal(game.rushEnergy, 0);

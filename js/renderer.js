@@ -68,11 +68,11 @@
 
       ctx.fillStyle = "rgba(255,255,255,0.94)";
       ctx.font = "700 22px Arial";
-      ctx.fillText(`Combo x${game.combo}`, 18, 34);
+      ctx.fillText(`Combo x${game.combo}`, 182, 34);
       if (game.combo >= 5) {
         ctx.fillStyle = "rgba(242,184,75,0.98)";
         ctx.font = "700 14px Arial";
-        ctx.fillText(`Bonus ${stateApi.comboScoreMultiplier().toFixed(2)}x`, 18, 56);
+        ctx.fillText(`Bonus ${stateApi.comboScoreMultiplier().toFixed(2)}x`, 182, 56);
       }
     }
 

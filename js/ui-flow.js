@@ -38,6 +38,7 @@
     function setMode(mode) {
       if (game.running) return;
       if (!["hunting", "pk", "farm"].includes(mode)) return;
+      if (mode !== "pk" && (pk.connectTimer !== null || pk.connectionFailed)) modes.pk.leavePkRoom();
       if (mode !== "pk" && (pk.botDifficulty || pk.countdownActive)) {
         modes.pk.cancelPkCountdown("Countdown canceled.", true);
         pk.botDifficulty = null;

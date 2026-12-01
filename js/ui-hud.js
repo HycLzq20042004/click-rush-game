@@ -165,6 +165,7 @@
     }
 
     function renderOpponent() {
+      els.pkRecovery.hidden = !pk.connectionFailed;
       els.opponentPanel.setAttribute("aria-label", pk.botDifficulty ? "Bot opponent" : "Online opponent");
       els.inviteButton.disabled = !pk.connected;
       if (!pk.connected) els.inviteFallback.hidden = true;
