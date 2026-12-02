@@ -20,6 +20,7 @@
     }
 
     function resetOverlayToMenu() {
+      ui.clearChallengeView();
       ui.setText(els.overlayTitle, DEFAULT_TITLE);
       ui.setText(els.overlayText, DEFAULT_TEXT);
       els.resultPanel.classList.add("hidden");
@@ -61,6 +62,7 @@
 
     function enterPlayView() {
       ui.closeMenu();
+      ui.beginChallengeRun();
       els.overlay.classList.add("hidden");
       els.resultPanel.classList.add("hidden");
       els.pkResultActions.classList.add("hidden");
@@ -128,6 +130,7 @@
       ui.setText(els.startButton, "Play Again");
       els.overlay.classList.remove("hidden");
       els.overlay.scrollTop = 0;
+      ui.finishChallengeRun();
     }
 
     function showFarmResults(reason) {
@@ -168,6 +171,7 @@
       els.overlay.classList.remove("hidden");
       els.overlay.scrollTop = 0;
       ui.updatePkPanel();
+      ui.finishChallengeRun();
     }
 
     return {

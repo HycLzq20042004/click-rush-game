@@ -46,12 +46,14 @@
         ui.setText(els.time, farm.timeLeft);
         ui.setText(els.combo, `x${farm.combo}`);
       } else if (mode === "pk" && (pk.match.active || pk.match.phase === "ended")) {
-        ui.setText(els.score, pk.match.scores[pk.role] || 0);
-        ui.setText(els.time, pk.match.timeLeft);
+        if (!game.ghost) {
+          ui.setText(els.score, pk.match.scores[pk.role] || 0);
+          ui.setText(els.time, pk.match.timeLeft);
+        }
         ui.setText(els.combo, pk.match.frenzy ? "Frenzy" : pk.botDifficulty ? `x${game.combo}` : "PK");
       } else {
         ui.setText(els.score, game.score);
-        ui.setText(els.time, game.timeLeft);
+        if (!game.ghost) ui.setText(els.time, game.timeLeft);
         ui.setText(els.combo, `x${game.combo}`);
       }
       const buff = game.running && (game.shield ? " · Shield" : game.fastReloadLeft > 0 ? " · Quick reload" : "");
@@ -129,6 +131,7 @@
     }
 
     function updatePkPanel() {
+      if (ui.renderGhostScores()) return;
       const players = pk.match.players;
       ui.setText(els.pkPlayerOneName, ui.safeName(players.player1, "Player 1"));
       ui.setText(els.pkPlayerTwoName, ui.safeName(players.player2, "Player 2"));
@@ -166,6 +169,12 @@
 
     function renderOpponent() {
       els.pkRecovery.hidden = !pk.connectionFailed;
+      if (ui.renderGhostScores()) {
+        els.opponentPanel.setAttribute("aria-label", "Ghost opponent");
+        els.inviteButton.disabled = true;
+        els.inviteFallback.hidden = true;
+        return;
+      }
       els.opponentPanel.setAttribute("aria-label", pk.botDifficulty ? "Bot opponent" : "Online opponent");
       els.inviteButton.disabled = !pk.connected;
       if (!pk.connected) els.inviteFallback.hidden = true;

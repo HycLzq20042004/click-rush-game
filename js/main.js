@@ -28,6 +28,7 @@
     game.running = false;
     game.paused = false;
     game.activeMode = "idle";
+    game.ghost = null;
     if (farm.active || farm.phase !== "idle") stateApi.resetFarm();
     if (pk.match.active || pk.match.phase !== "idle") stateApi.resetPkMatch(pk.match.players);
     stateApi.resetSharedEffects();
@@ -48,6 +49,7 @@
       game.lastFrameTime = now;
 
       if (!game.paused) {
+        ui.advanceChallenge(dt);
         if (game.activeMode === "hunting") modes.hunting.updateHunting(dt);
         else if (game.activeMode === "farm") modes.farm.updateFarm(dt);
         else if (game.activeMode === "pk") modes.pk.updatePkMatch(dt);
@@ -80,6 +82,7 @@
     ui.setRoomInputValue(room);
   }
   ui.showTutorialIfNeeded();
+  ui.readChallenge(location.search);
 
   BR.debug = { stateApi, modes, storage };
 })(window);

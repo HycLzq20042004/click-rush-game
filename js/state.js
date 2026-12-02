@@ -86,6 +86,7 @@
       activeMode: "idle", // "idle" | "hunting" | "pk" | "farm"
       viewMode: "hunting", // which scene canvas draws while idle/ended
       running: false,
+      ghost: null,
       paused: false,
       rushEnergy: 0,
       rushLeft: 0,
@@ -239,6 +240,7 @@
     }
 
     function buffsAllowed() {
+      if (game.ghost) return false;
       return game.activeMode === "hunting" || (game.activeMode === "pk" && !!pk.botDifficulty && !pk.connected);
     }
 

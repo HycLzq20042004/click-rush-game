@@ -93,6 +93,12 @@
     function bindEvents() {
       const controller = new AbortController();
       const on = (target, type, handler) => target.addEventListener(type, handler, { signal: controller.signal });
+      on(els.acceptChallenge, "click", ui.startGhost);
+      on(els.replayChallenge, "click", ui.startGhost);
+      on(els.shareChallenge, "click", () => {
+        const link = ui.challengeLink();
+        if (link) copyText(link, els.challengeFallback, "Challenge link copied");
+      });
       on(els.buffSelect, "change", () => { game.selectedBuff = els.buffSelect.value; });
       on(els.cropSelect, "change", () => { game.selectedCrop = els.cropSelect.value || "carrot"; });
       on(els.touchReload, "click", () => modes.hunting.manualReload());

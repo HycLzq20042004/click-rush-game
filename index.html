@@ -37,6 +37,7 @@
 
     <section class="stage-wrap">
       <canvas id="game" width="720" height="480" aria-label="Bird Rush game area"></canvas>
+      <span id="ghostStatus" hidden></span>
       <div class="touch-tools" id="touchTools" hidden>
         <button id="touchReload" type="button" aria-label="Reload">↻</button>
         <button id="touchPause" type="button" aria-label="Pause">Ⅱ</button>
@@ -45,6 +46,16 @@
         <div class="overlay-inner">
         <h1 id="overlayTitle">Bird Rush</h1>
         <p id="overlayText">Pick a mode, tune your hunter, and clear every flying flock.</p>
+        <div id="challengeInvite" hidden>
+          <p id="challengeBrief"></p>
+          <button id="acceptChallenge" type="button">Play Ghost challenge</button>
+        </div>
+        <div id="challengeResult" hidden>
+          <label>Challenge nickname <input id="challengeName" maxlength="32" autocomplete="off"></label>
+          <button id="shareChallenge" type="button">Copy challenge link</button>
+          <button id="replayChallenge" type="button" hidden>Race again</button>
+          <input id="challengeFallback" aria-label="Challenge link to copy" readonly hidden>
+        </div>
         <div class="setup-panel" aria-label="game setup">
           <label class="field">
             <span class="label">Player</span>
@@ -306,6 +317,7 @@
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
   <script src="js/config.js"></script>
+  <script src="js/challenge.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/state.js"></script>
@@ -318,6 +330,7 @@
   <script src="js/ui-progress.js"></script>
   <script src="js/ui-menus.js"></script>
   <script src="js/ui-input.js"></script>
+  <script src="js/ui-challenge.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

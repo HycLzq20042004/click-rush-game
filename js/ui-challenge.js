@@ -1,0 +1,140 @@
+(function (root) {
+  function createChallengeUi(context, ui) {
+    const { els, game, pk, modes } = context;
+    const protocol = root.BirdRush.challenge;
+    let invite = null;
+    let recording = null;
+    let mode = "";
+    let elapsed = 0;
+    let completed = null;
+
+    function readChallenge(search) {
+      try {
+        invite = protocol.fromSearch(search);
+        if (!invite) return;
+        if (location.href.length > 2048) throw new Error("Link too long");
+        ui.setText(els.challengeBrief, `${invite.name} challenges you to ${invite.mode} (${invite.difficulty}). Beat ${invite.score} in ${invite.seconds}s. Farm buffs disabled.`);
+        els.challengeInvite.hidden = false;
+        els.overlay.scrollTop = 0;
+      } catch {
+        invite = null;
+        els.challengeInvite.hidden = true;
+        ui.showToast("This challenge link is invalid or damaged.", "");
+      }
+    }
+
+    function clearChallengeView() {
+      recording = null;
+      completed = null;
+      game.ghost = null;
+      els.ghostStatus.hidden = true;
+      els.challengeResult.hidden = true;
+      els.challengeInvite.hidden = !invite;
+      els.challengeFallback.hidden = true;
+    }
+
+    function startGhost() {
+      if (!invite || game.running) return;
+      modes.pk.leavePkRoom();
+      ui.setMode(invite.mode);
+      if (invite.mode === "hunting") {
+        ui.setDifficulty(invite.difficulty);
+        modes.hunting.startHunting(invite);
+      } else {
+        modes.pk.startPkMatch({ ghost: invite, duration: invite.seconds,
+          players: { player1: ui.getPlayerName(), player2: invite.name } });
+      }
+    }
+
+    function beginChallengeRun() {
+      mode = game.activeMode;
+      elapsed = 0;
+      completed = null;
+      recording = mode === "hunting" || mode === "pk"
+        ? protocol.recorder(mode, mode === "pk" ? "standard" : game.difficulty) : null;
+      els.challengeInvite.hidden = true;
+      els.challengeResult.hidden = true;
+      els.challengeFallback.hidden = true;
+      els.ghostStatus.hidden = !game.ghost;
+      renderGhostScores();
+    }
+
+    function localScore() {
+      return Math.max(0, mode === "pk" ? pk.match.scores[pk.role] || 0 : game.score);
+    }
+
+    function renderGhostScores() {
+      const ghost = game.ghost;
+      if (!ghost) return false;
+      const own = completed ? completed.score : localScore();
+      const other = completed ? ghost.score : protocol.scoreAt(ghost, elapsed);
+      const diff = own - other;
+      const gap = diff > 0 ? "Ahead +" + diff : diff < 0 ? "Behind " + diff : "Tied";
+      const remaining = completed ? 0 : Math.max(0, Math.ceil(ghost.seconds - elapsed));
+      ui.setText(els.time, remaining);
+      ui.setText(els.score, own);
+      ui.setText(els.pkPlayerOneName, mode === "pk" ? pk.match.players.player1 : game.playerName);
+      ui.setText(els.pkPlayerTwoName, ghost.name);
+      ui.setText(els.pkPlayerOneScore, own);
+      ui.setText(els.pkPlayerTwoScore, other);
+      ui.setText(els.opponentTitle, "Ghost challenge");
+      ui.setText(els.opponentName, ghost.name);
+      ui.setText(els.opponentScore, other);
+      ui.setText(els.opponentBosses, "—");
+      ui.setText(els.opponentTime, remaining + "s");
+      ui.setText(els.pkRoleLabel, "Challenger");
+      ui.setText(els.pkFrenzyLabel, mode === "pk" && pk.match.frenzy ? "On" : "Off");
+      ui.setText(els.pkOutcome, gap);
+      ui.setText(els.ghostStatus, `Ghost ${other} · ${gap} · ${remaining}s`);
+      return true;
+    }
+
+    function advanceChallenge(dt) {
+      if (!recording) return;
+      const limit = game.ghost?.seconds || (mode === "pk" ? pk.match.duration : 90);
+      elapsed = recording.tick(Math.min(dt, Math.max(0, limit - elapsed)), localScore());
+      if (!game.ghost) return;
+      if (mode === "pk") pk.match.scores.player2 = protocol.scoreAt(game.ghost, elapsed);
+      renderGhostScores();
+      if (mode === "hunting" && elapsed >= limit) modes.hunting.endHunting("challenge");
+    }
+
+    function finishChallengeRun() {
+      if (!recording) return;
+      try {
+        completed = recording.finish(ui.getPlayerName(), localScore());
+      } catch {
+        els.challengeResult.hidden = true;
+        ui.showToast("This result cannot be shared as a challenge.", "");
+        return;
+      } finally {
+        recording = null;
+      }
+      els.challengeName.value = completed.name;
+      els.challengeResult.hidden = false;
+      els.ghostStatus.hidden = true;
+      els.replayChallenge.hidden = !game.ghost;
+      ui.setText(els.shareChallenge, game.ghost ? "Send counter-challenge" : "Copy challenge link");
+      if (!game.ghost) return;
+      const ghost = game.ghost;
+      const outcome = completed.score > ghost.score ? "Win" : completed.score < ghost.score ? "Loss" : "Draw";
+      ui.setText(els.overlayTitle, "Ghost challenge · " + outcome);
+      ui.setText(els.overlayText, `You ${completed.score} · ${ghost.name} ${ghost.score}`);
+      els.pkResultActions.classList.add("hidden");
+      els.startButton.classList.add("hidden");
+      renderGhostScores();
+    }
+
+    function challengeLink() {
+      if (!completed) return "";
+      const name = protocol.cleanName(els.challengeName.value);
+      els.challengeName.value = name;
+      return protocol.shareUrl({ ...completed, name }, location);
+    }
+
+    return { readChallenge, clearChallengeView, startGhost, beginChallengeRun, advanceChallenge,
+      finishChallengeRun, renderGhostScores, challengeLink };
+  }
+
+  root.BirdRush.createChallengeUi = createChallengeUi;
+})(globalThis);

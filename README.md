@@ -53,6 +53,14 @@ Settings → Transfer save copies a versioned code for progress, settings, daily
 - **Daily Bonus & Tasks:** Claim a daily coin bonus and complete per-run Hunting tasks for extra coins.
 - **Achievements, Appearance & Settings:** Track 16 achievements and lifetime accuracy, combo, harvests, and PK wins, customize hunter gender / outfit / weapon accent color, and adjust music, hit sounds, stage brightness, or custom Online PK server settings.
 
+## Play against a friend or a Bot
+
+- **Live PK** uses Supabase Realtime Presence and Broadcast. Two players open the same room link and press Ready. The game uses a public project key and requires no user accounts or database tables. If the nine-second connection deadline expires, retry, switch to Bot practice or open the custom server settings.
+- **Ghost challenges** work without a server. Finish a hunt or a PK match, choose a nickname and select **Copy challenge link**. The recipient races the recorded score under the original mode and difficulty, sees the live gap and can replay or send a counter-challenge. Farm buffs are disabled during a Ghost race. Challenge points have a floor of zero. Scores are sampled every four seconds and at the finish. Links include a checksum for accidental damage; anyone can author a friendly challenge. From a local file, sharing generates a Pages link. To play an already received challenge offline, append its `?challenge=…` query to your local `index.html`.
+- **Bot practice** runs entirely on the device, with Easy and Hard opponents, a countdown, scoring and rematches.
+
+The [Supabase keepalive workflow](.github/workflows/supabase-keepalive.yml) checks the default project's Auth health endpoint on days 1, 6, 11, 16, 21, 26 and 31 at 03:00 UTC and supports manual runs. Each run makes one read-only GET with the public key and a ten-second timeout. Run `node scripts/supabase-keepalive.cjs` locally to see the HTTP status or connection error. A health check cannot restore a paused project or repair missing DNS.
+
 ## Rush and farm supplies
 
 Each hit adds 12 energy. Nine quick hits fill the 100-point Rush meter. After two seconds without a hit, energy begins to decay. A miss costs 40 energy. Rush lasts six seconds of play time and grants unlimited shells, double points, and shorter waits between flocks. Avoid the birds marked with a fuse and a warning symbol. Shooting one breaks the combo. Turn off Screen Shake in Settings to keep the camera still on this device. The system’s reduced-motion preference also suppresses shake.
@@ -77,6 +85,7 @@ Classic script modules under `js/` keep the codebase modular while preserving ze
 ├── assets/                  # App icon (.ico / 512px PNG / 64px favicon)
 ├── js/
 │   ├── config.js            # Logical stage (720x480), difficulties, rosters, weapons, market
+│   ├── challenge.js         # Portable Ghost challenge protocol and score sampling
 │   ├── storage.js           # Safe localStorage adapter (in-memory fallback) & economy/leaderboard
 │   ├── audio.js             # Web Audio synthesizer & pause/visibility-aware background music
 │   ├── state.js             # Central state machine, dt physics, floating popups, shared effects
@@ -91,10 +100,13 @@ Classic script modules under `js/` keep the codebase modular while preserving ze
 │   ├── ui-progress.js       # Leaderboards, daily tasks and achievements
 │   ├── ui-menus.js          # Shops, settings, career and inventory views
 │   ├── ui-input.js          # Pointer, keyboard, touch and dialog events
+│   ├── ui-challenge.js      # Challenge invites, races, score comparison and replies
 │   └── main.js              # Frame-rate independent loop (deltaTime) and bootstrap
 └── tests/
     ├── core.test.js         # Core storage, economy, physics, and PK helper unit tests
-    └── modes.test.js        # Hunting, Farm, PK host adjudication, and DOM/CSS integrity tests
+    ├── modes.test.js        # Hunting, Farm, PK host adjudication, and DOM/CSS integrity tests
+    ├── challenge.test.cjs   # Ghost protocol, fairness, interpolation and keepalive
+    └── browser.test.cjs     # Browser regressions including offline and two-player play
 ```
 
 ## Development & Testing

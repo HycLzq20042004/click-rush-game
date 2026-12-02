@@ -13,8 +13,12 @@
   const { LOGICAL_WIDTH, LOGICAL_HEIGHT, pkConfig, pkBirdColor, pkBirdScore, supabaseConfig } = config;
 
   function roomFromSearch(search) {
-    const rooms = new URLSearchParams(search).getAll("room");
-    return rooms.length === 1 && /^[a-z0-9-]{1,12}$/i.test(rooms[0]) ? rooms[0].toUpperCase() : "";
+    if (search.length > 1800) return "";
+    const params = new URLSearchParams(search);
+    if (["challenge", "__proto__", "constructor", "prototype"].some(key => params.has(key))) return "";
+    const rooms = params.getAll("room");
+    return rooms.length === 1 && /^[a-z0-9-]{1,12}$/i.test(rooms[0]) &&
+      !/^(constructor|prototype)$/i.test(rooms[0]) ? rooms[0].toUpperCase() : "";
   }
 
   function normalizeRoomCode(value) {
@@ -96,7 +100,7 @@
     }
 
     function resolvePkRole() {
-      if (pk.botDifficulty) return (pk.role = "player1");
+      if (pk.botDifficulty || game.ghost?.mode === "pk") return (pk.role = "player1");
       pk.role = resolveRoleFromIds(pk.clientId, pk.opponent?.clientId);
       return pk.role;
     }
@@ -334,12 +338,13 @@
     }
 
     function startPkMatch(options = {}) {
-      if (!pk.connected && !pk.botDifficulty) {
+      if (!pk.connected && !pk.botDifficulty && !options.ghost) {
         ui.setPkStatus("Connect to a room before starting PK.");
         return;
       }
 
       stopAllModes();
+      game.ghost = options.ghost || null;
       resolvePkRole();
       cancelPkCountdown();
 
@@ -570,7 +575,7 @@
       const p1Score = pk.match.scores.player1 || 0;
       const p2Score = pk.match.scores.player2 || 0;
       pk.match.winner = overrideWinner || computePkWinner(p1Score, p2Score);
-      if (overrideWinner || pk.match.winner === (pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins")) {
+      if (!game.ghost && (overrideWinner || pk.match.winner === (pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins"))) {
         storage.recordCareer({ pkWins: 1 }, ui.unlockAchievement);
       }
       sendPkEvent("pk-finish", { match: serializePkMatch() });
@@ -603,6 +608,10 @@
 
     function quitPkMatch() {
       if (!pk.match.active) return;
+      if (game.ghost) {
+        finishPkMatch();
+        return;
+      }
       sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
       pk.match.active = false;
       pk.match.phase = "idle";

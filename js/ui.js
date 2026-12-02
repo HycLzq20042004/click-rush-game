@@ -6,6 +6,8 @@
     const { game, pk, farm, dailyTasks } = stateApi;
 
     const ids = [
+      "challengeInvite", "challengeBrief", "acceptChallenge", "challengeResult", "challengeName",
+      "shareChallenge", "replayChallenge", "challengeFallback", "ghostStatus",
       "settingsTemplate", "buffSelect", "cropSelect", "touchTools", "touchPause", "touchReload", "inviteButton", "inviteFallback",
       "score", "time", "best", "combo", "powerStatus", "overlay", "overlayTitle", "overlayText",
       "startButton", "restartPkButton", "backToMenuButton", "pkResultActions", "restartButton",
@@ -97,6 +99,7 @@
     Object.assign(ui, root.BirdRush.createProgress(context, ui));
     Object.assign(ui, root.BirdRush.createMenus(context, ui));
     Object.assign(ui, root.BirdRush.createInput(context, ui));
+    Object.assign(ui, root.BirdRush.createChallengeUi(context, ui));
     return ui;
   }
 

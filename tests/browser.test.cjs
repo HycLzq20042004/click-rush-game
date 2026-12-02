@@ -117,6 +117,12 @@ browserTest("invite prefill, offline Bot countdown, full match and rematch", asy
   await page.clock.runFor(62000);
   assert.ok(await page.locator("#restartPkButton").isVisible());
   assert.ok(Number(await page.textContent("#pkPlayerTwoScore")) > 0);
+  await page.click("#shareChallenge");
+  const shared = new URL(await page.inputValue("#challengeFallback"));
+  const recorded = require("../js/challenge").fromSearch(shared.search);
+  assert.equal(recorded.mode, "pk");
+  assert.equal(recorded.seconds, 60);
+  assert.equal(recorded.score, Number(await page.textContent("#pkPlayerOneScore")));
   await page.click("#restartPkButton");
   await page.clock.runFor(3100);
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.match.phase), "playing");
@@ -201,6 +207,72 @@ browserTest("PK timeout offers server settings, retry and offline Bot after disc
   await page.clock.runFor(3200);
   assert.equal(await page.textContent("#pkPlayerTwoName"), "Bot (easy)");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.match.phase), "playing");
+});
+
+browserTest("finished hunt shares a Ghost race, the recipient chases the score and sends a rematch link", async (sender, url) => {
+  await sender.goto(url);
+  await sender.click("#tutorialCloseButton");
+  await sender.clock.install();
+  await sender.click("#startButton");
+  await sender.evaluate(() => {
+    const game = BirdRush.debug.stateApi.game;
+    Object.assign(game.birds[0], { x: 300, startY: 160, y: 160, type: "normal", speed: 0, radius: 45, hp: 2 });
+  });
+  await stageClick(sender, 300, 160);
+  await sender.clock.runFor(67000);
+  assert.ok(await sender.isVisible("#challengeResult"));
+  await sender.fill("#challengeName", "晚风🐦");
+  await sender.click("#shareChallenge");
+  const link = await sender.inputValue("#challengeFallback");
+  const protocol = require("../js/challenge.js");
+  const race = protocol.fromSearch(new URL(link).search);
+  assert.ok(race.score > 0 && race.curve[1] > 0);
+  assert.equal(race.name, "晚风🐦");
+  const receiver = await sender.context().newPage();
+  const errors = [];
+  receiver.on("pageerror", e => errors.push(e.message));
+  receiver.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+  await receiver.goto(link);
+  assert.match(await receiver.textContent("#challengeBrief"), /晚风🐦.*hunting.*Farm buffs disabled/);
+  await receiver.clock.install();
+  await receiver.click("#acceptChallenge");
+  await receiver.clock.runFor(2100);
+  const halfway = Number(await receiver.textContent("#pkPlayerTwoScore"));
+  assert.ok(halfway > 0 && halfway < race.curve[1]);
+  assert.match(await receiver.textContent("#ghostStatus"), /Behind/);
+  await receiver.clock.runFor(65000);
+  assert.match(await receiver.textContent("#overlayTitle"), /Ghost challenge · Loss/);
+  await receiver.fill("#challengeName", "返场");
+  await receiver.click("#shareChallenge");
+  const reply = protocol.fromSearch(new URL(await receiver.inputValue("#challengeFallback")).search);
+  assert.equal(reply.name, "返场");
+  assert.equal(reply.score, 0);
+  await receiver.click("#replayChallenge");
+  assert.ok(await receiver.isVisible("#ghostStatus"));
+  assert.deepEqual(errors, []);
+});
+
+browserTest("offline file PK Ghost finishes, copies a Pages counter-challenge and rejects a damaged invite", async page => {
+  const protocol = require("../js/challenge.js");
+  const token = protocol.encode({ v: 1, mode: "pk", difficulty: "standard", name: "Lark",
+    seconds: 5, score: 7, curve: [0, 4, 7] });
+  await page.context().setOffline(true);
+  await page.goto(fileUrl + "?challenge=" + token);
+  await page.click("#tutorialCloseButton");
+  await page.clock.install();
+  await page.click("#acceptChallenge");
+  await page.clock.runFor(2000);
+  assert.equal(await page.textContent("#pkPlayerTwoName"), "Lark");
+  assert.ok(Number(await page.textContent("#pkPlayerTwoScore")) > 0);
+  await page.clock.runFor(5200);
+  assert.match(await page.textContent("#overlayText"), /You 0 · Lark 7/);
+  await page.click("#shareChallenge");
+  const link = new URL(await page.inputValue("#challengeFallback"));
+  assert.equal(link.origin, "https://hyclzq20042004.github.io");
+  assert.equal(protocol.fromSearch(link.search).mode, "pk");
+  await page.goto(fileUrl + "?challenge=broken!");
+  assert.match(await page.textContent("#achievementToast"), /invalid or damaged/);
+  assert.equal(await page.isVisible("#challengeInvite"), false);
 });
 
 browserTest("two browser players invite, ready, settle and rematch in one local test room", async (host, url) => {

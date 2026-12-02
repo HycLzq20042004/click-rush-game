@@ -166,8 +166,9 @@
       }
     }
 
-    function startHunting() {
+    function startHunting(ghost = null) {
       stopAllModes();
+      game.ghost = ghost;
       game.activeMode = "hunting";
       game.viewMode = "hunting";
       game.running = true;
@@ -407,7 +408,7 @@
 
       // Quit runs keep their loot but are never ranked on the leaderboard.
       let rank = 0;
-      if (reason !== "quit") {
+      if (reason !== "quit" && !game.ghost) {
         rank = storage.addLeaderboardEntry(game.difficulty, {
           name: game.playerName,
           score: game.score,
