@@ -25,9 +25,9 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 
 ## Screenshots
 
-| Hunting | Farm Defense | Bot PK scoreboard |
+| Hunting | Farm Defense | Ghost PK scoreboard |
 | --- | --- | --- |
-| ![Hunting crosshair and hit feedback](assets/screenshots/hunting.jpg) | ![Carrots growing under attack](assets/screenshots/farm.jpg) | ![Live Bot PK with both scores](assets/screenshots/pk.jpg) |
+| ![Hunting crosshair and hit feedback](assets/screenshots/hunting.jpg) | ![Carrots growing under attack](assets/screenshots/farm.jpg) | ![Ghost race against Robin with both scores](assets/screenshots/pk.jpg) |
 
 ## Controls
 
@@ -82,13 +82,14 @@ Classic script modules under `js/` keep the codebase modular while preserving ze
 ├── index.html               # Page layout, modals, HUD, favicons, pinned Supabase CDN (SRI)
 ├── style.css                # Responsive theme, layout, and modal styles
 ├── config.example.js        # Optional template for self-hosting Supabase Online PK
-├── assets/                  # App icon (.ico / 512px PNG / 64px favicon)
+├── assets/                  # Illustrated plates, screenshots and multi-size app icons
 ├── js/
 │   ├── config.js            # Logical stage (720x480), difficulties, rosters, weapons, market
 │   ├── challenge.js         # Portable Ghost challenge protocol and score sampling
 │   ├── storage.js           # Safe localStorage adapter (in-memory fallback) & economy/leaderboard
 │   ├── audio.js             # Web Audio synthesizer & pause/visibility-aware background music
 │   ├── state.js             # Central state machine, dt physics, floating popups, shared effects
+│   ├── art-*.js             # Pen-and-wash sprites, cached landscapes and catalog art
 │   ├── renderer.js          # Fixed 720x480 Canvas renderer (aiming barrel, un-mirrored labels)
 │   ├── modes/
 │   │   ├── hunting.js       # Flock wave progression, golden birds, scoring, manual reload

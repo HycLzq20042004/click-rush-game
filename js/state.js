@@ -114,6 +114,7 @@
       transition: null,
       crosshair: { x: LOGICAL_WIDTH * 0.5, y: LOGICAL_HEIGHT * 0.4, visible: false, kick: 0 },
       muzzleFlash: 0,
+      smoke: null,
       shake: 0,
       ammo: 2,
       maxAmmo: 2,
@@ -315,6 +316,7 @@
       game.hitBursts = [];
       game.floatingTexts = [];
       game.muzzleFlash = 0;
+      game.smoke = null;
       game.shake = 0;
       game.crosshair.kick = 0;
       game.transition = null;
@@ -389,6 +391,10 @@
 
       game.shake *= Math.pow(0.82, step60);
       if (game.shake < 0.1) game.shake = 0;
+      if (game.smoke) {
+        game.smoke.life -= step60;
+        if (game.smoke.life <= 0) game.smoke = null;
+      }
       game.muzzleFlash = Math.max(0, game.muzzleFlash - step60);
 
       game.bullets.forEach((bullet) => {

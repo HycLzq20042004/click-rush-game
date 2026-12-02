@@ -312,3 +312,49 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   }
   assert.deepEqual(guestErrors, []);
 });
+
+browserTest("offline illustration plates and stage backgrounds survive mode and resolution changes", async page => {
+  await page.context().setOffline(true);
+  await page.goto(fileUrl);
+  await page.click("#tutorialCloseButton");
+  for (const [button,selector,count] of [
+    ["#openShopButton", ".weapon-card img", 13],
+    ["#openAchievementsButton", ".achievement-item img", 16],
+  ]) {
+    await page.click(button);
+    const images = page.locator("#menuContent " + selector);
+    assert.equal(await images.count(), count);
+    assert.ok(await images.evaluateAll(async list => {
+      await Promise.all(list.map(img => img.decode()));
+      return list.every(img => img.naturalWidth >= 128) &&
+        new Set(list.map(img => img.src)).size === list.length;
+    }));
+    await page.click("#menuCloseButton");
+  }
+  // Warm each plate, then count expensive gradient creation on genuine Canvas contexts.
+  const counts = await page.evaluate(() => {
+    const { modes, stateApi } = BirdRush.debug;
+    const game = stateApi.game;
+    const proto = CanvasRenderingContext2D.prototype;
+    const original = proto.createLinearGradient;
+    let built = 0;
+    proto.createLinearGradient = function (...args) {
+      built++;
+      return original.apply(this, args);
+    };
+    try {
+      game.viewMode = "farm";
+      modes.renderer.draw();
+      const warm = built;
+      for (const mode of ["hunting","farm","pk","farm"]) {
+        game.viewMode = mode;
+        modes.renderer.draw();
+      }
+      const repeated = built - warm;
+      document.querySelector(".game-shell").style.width = "600px";
+      modes.renderer.resizeCanvas();
+      return [warm, repeated, built - warm - repeated];
+    } finally { proto.createLinearGradient = original; }
+  });
+  assert.deepEqual(counts, [1,0,1]);
+});

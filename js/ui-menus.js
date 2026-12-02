@@ -116,7 +116,7 @@
       const equipped = game.weaponId === weapon.id;
       const specs = `${weapon.magazine} shells | ${weapon.damage} damage | ${weapon.reloadSec.toFixed(2)}s reload`;
       return element("div", "weapon-card" + (equipped ? " equipped" : ""),
-        element("div", "", element("h3", "", weapon.name), element("p", "", specs + (owned ? " | Owned" : ` | ${weapon.price} coins`))),
+        element("div", "", root.BirdRush.art.picture(weapon.id), element("h3", "", weapon.name), element("p", "", specs + (owned ? " | Owned" : ` | ${weapon.price} coins`))),
         action(equipped ? "Equipped" : owned ? "Equip" : `Buy ${weapon.price}`, owned ? "equip" : "buy",
           weapon.id, equipped, owned && !equipped ? "" : "ghost-button"));
     }
@@ -124,7 +124,7 @@
     function itemCard(item, quantity, market) {
       const { element } = ui;
       const card = element("div", "item-card" + (quantity ? "" : " empty"),
-        element("div", "", element("h3", "", item.name), element("p", "",
+        element("div", "", root.BirdRush.art.picture(item.itemId), element("h3", "", item.name), element("p", "",
           `${item.category} | ${item.type} | ${item.sellable ? item.sellPrice + " coins each" : "not sellable"}`)),
         element("div", "item-value", element("strong", "", "x" + quantity),
           element("span", "", "Total " + item.sellPrice * quantity)));
@@ -180,6 +180,7 @@
             const skin = key === "skin";
             const button = action(skin ? "" : item.label, key, id, false,
               (skin ? "skin-button" : "choice-button") + (game[key] === id ? " active" : ""));
+            button.prepend(root.BirdRush.art.picture(skin && id === "gold" ? "gold-swatch" : id));
             if (skin) button.setAttribute("aria-label", item.name);
             return button;
           });

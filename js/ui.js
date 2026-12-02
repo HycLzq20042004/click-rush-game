@@ -76,6 +76,9 @@
     }
 
     function initialRender() {
+      document.querySelectorAll("[data-art]").forEach(el => {
+        if (!el.querySelector("img")) el.prepend(root.BirdRush.art.picture(el.dataset.art));
+      });
       ui.renderLeaderboard();
       ui.renderAchievements();
       ui.renderDailyReward();

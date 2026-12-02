@@ -8,6 +8,12 @@
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+    const art = root.BirdRush.art;
+    const { paint, oval, line, ink, cream } = art;
+    const scenery = art.createScenery(canvas);
+    const speciesByColor = new Map(
+      Object.keys(art.plumage).map((name) => [root.BirdRush.config.birdColor(name), name]),
+    );
     function resizeCanvas() {
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
@@ -39,148 +45,56 @@
       };
     }
 
-    function drawCloud(x, y, size) {
-      ctx.beginPath();
-      ctx.arc(x, y, size * 0.48, 0, Math.PI * 2);
-      ctx.arc(x + size * 0.42, y - size * 0.14, size * 0.58, 0, Math.PI * 2);
-      ctx.arc(x + size * 0.92, y, size * 0.42, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    function drawBackground() {
-      const sky = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-      sky.addColorStop(0, "#7fc7ff");
-      sky.addColorStop(0.62, "#d7f0ff");
-      sky.addColorStop(1, "#d8f3c8");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-
-      ctx.fillStyle = "rgba(255,255,255,0.58)";
-      drawCloud(LOGICAL_WIDTH * 0.18, LOGICAL_HEIGHT * 0.18, 42);
-      drawCloud(LOGICAL_WIDTH * 0.68, LOGICAL_HEIGHT * 0.24, 52);
-
-      ctx.fillStyle = "#7aa55a";
-      ctx.fillRect(0, LOGICAL_HEIGHT - 38, LOGICAL_WIDTH, 38);
+    function drawBackground(mode) {
+      const clock = mode === "farm" ? farm.elapsedSec : mode === "pk" ? pk.match.elapsedSec : game.elapsedSec;
+      scenery(
+        ctx,
+        mode === "farm",
+        reducedMotion.matches ? 0 : clock,
+        mode === "pk" ? pk.match.frenzy : mode === "hunting" && game.rushLeft > 0,
+      );
     }
 
     function drawCombo() {
       if (!game.running || game.combo < 2) return;
-
-      ctx.fillStyle = "rgba(255,255,255,0.94)";
-      ctx.font = "700 22px Arial";
-      ctx.fillText(`Combo x${game.combo}`, 182, 34);
+      plate(182, 12, 120, game.combo >= 5 ? 48 : 32);
+      ctx.fillStyle = ink;
+      ctx.font = "bold 16px Georgia, serif";
+      ctx.fillText("Combo ×" + game.combo, 192, 33);
       if (game.combo >= 5) {
-        ctx.fillStyle = "rgba(242,184,75,0.98)";
-        ctx.font = "700 14px Arial";
-        ctx.fillText(`Bonus ${stateApi.comboScoreMultiplier().toFixed(2)}x`, 182, 56);
+        ctx.font = "12px Georgia, serif";
+        ctx.fillText("Bonus " + stateApi.comboScoreMultiplier().toFixed(2) + "×", 192, 50);
       }
     }
 
-    function drawBird(bird) {
-      const wing = Math.sin(bird.flap) * bird.radius * 0.38;
-      const direction = bird.direction >= 0 ? 1 : -1;
-
+    function drawBird(bird, falling = false) {
+      const kind =
+        bird.type === "golden" || bird.type === "bomb"
+          ? bird.type
+          : speciesByColor.get(bird.color) || (bird.maxHp > 1 ? "eagle" : "sparrow");
+      const r = bird.radius;
       ctx.save();
       ctx.translate(bird.x, bird.y);
-
-      if (bird.type === "golden") {
-        ctx.save();
-        ctx.strokeStyle = "rgba(255, 244, 179, 0.8)";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, bird.radius * 1.24, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       ctx.save();
-      ctx.scale(direction, 1);
-      ctx.fillStyle = bird.color;
-      ctx.strokeStyle = "rgba(23,32,51,0.28)";
-      ctx.lineWidth = 2;
-
-      ctx.beginPath();
-      ctx.ellipse(0, 0, bird.radius * 1.08, bird.radius * 0.62, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      if (bird.hitFlash > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.72, bird.hitFlash / 9)})`;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, bird.radius * 1.15, bird.radius * 0.68, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = bird.color;
-      }
-
-      ctx.beginPath();
-      ctx.arc(bird.radius * 0.72, -bird.radius * 0.12, bird.radius * 0.42, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#f2b84b";
-      ctx.beginPath();
-      ctx.moveTo(bird.radius * 1.08, -bird.radius * 0.1);
-      ctx.lineTo(bird.radius * 1.48, 0);
-      ctx.lineTo(bird.radius * 1.08, bird.radius * 0.12);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(255,255,255,0.78)";
-      ctx.beginPath();
-      ctx.ellipse(
-        -bird.radius * 0.2,
-        -bird.radius * 0.08,
-        bird.radius * 0.9,
-        Math.max(5, Math.abs(wing)),
-        -0.25,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-
-      ctx.fillStyle = "#172033";
-      ctx.beginPath();
-      ctx.arc(bird.radius * 0.84, -bird.radius * 0.22, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (bird.type === "bomb") {
-        ctx.strokeStyle = "#f2b84b";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, -bird.radius * 0.6);
-        ctx.lineTo(-4, -bird.radius * 0.98);
-        ctx.stroke();
-        ctx.fillStyle = "#e23d52";
-        ctx.beginPath();
-        ctx.arc(-4, -bird.radius * 1.02, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.scale(((bird.direction >= 0 ? 1 : -1) * r) / 19, r / 19);
+      art.bird(ctx, kind, bird.flap, bird.hitFlash);
       ctx.restore();
-
-      // Draw labels and HP bar upright (never horizontally mirrored)
-      if (bird.type === "golden" || bird.type === "bomb") {
-        ctx.fillStyle = bird.type === "golden" ? "#172033" : "#f2b84b";
-        ctx.font = `800 ${Math.max(11, Math.round(bird.radius * 0.65))}px Arial`;
+      if (!falling && bird.maxHp > 1) {
+        const left = -r * 0.78,
+          top = -r * 1.3;
+        line(ctx, left, top, -left, top, "#655e51", 3.5);
+        line(ctx, left, top, left + (r * 1.56 * bird.hp) / bird.maxHp, top, "#d49b7b", 2);
+      }
+      if (!falling && game.viewMode === "pk" && (kind === "bomb" || kind === "golden")) {
+        ctx.font = "bold 11px Georgia, serif";
         ctx.textAlign = "center";
-        const label =
-          bird.type === "bomb"
-            ? (game.viewMode === "pk" ? "-3" : "⚠")
-            : game.activeMode === "pk" || game.viewMode === "pk"
-              ? "+5"
-              : "★";
-        ctx.fillText(label, 0, bird.radius * 0.22);
-        ctx.textAlign = "start";
+        ctx.strokeStyle = cream;
+        ctx.lineWidth = 2.5;
+        ctx.fillStyle = ink;
+        const label = kind === "bomb" ? "−3" : "+5";
+        ctx.strokeText(label, 0, r * 0.94);
+        ctx.fillText(label, 0, r * 0.94);
       }
-
-      if (bird.maxHp > 1) {
-        const hpWidth = bird.radius * 1.75;
-        const hpLeft = -hpWidth / 2;
-        const hpTop = -bird.radius * 1.08;
-        ctx.fillStyle = "rgba(23,32,51,0.28)";
-        ctx.fillRect(hpLeft, hpTop, hpWidth, 4);
-        ctx.fillStyle = "#e23d52";
-        ctx.fillRect(hpLeft, hpTop, hpWidth * Math.max(0, bird.hp / bird.maxHp), 4);
-      }
-
       ctx.restore();
     }
 
@@ -191,28 +105,27 @@
         ctx.translate(bird.x, bird.y);
         ctx.rotate(bird.rotation);
         ctx.translate(-bird.x, -bird.y);
-        drawBird(bird);
+        drawBird(bird, true);
         ctx.restore();
       });
     }
 
     function drawFeathers() {
-      game.feathers.forEach((feather) => {
+      game.feathers.forEach((f, index) => {
         ctx.save();
-        ctx.globalAlpha = Math.max(0, feather.life / 52);
-        ctx.translate(feather.x, feather.y);
-        ctx.rotate(feather.rotation);
-        ctx.fillStyle = feather.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 7, 2.2, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = Math.min(1, f.life / 16);
+        ctx.translate(f.x + Math.sin(f.rotation * 2) * 2, f.y);
+        ctx.rotate(f.rotation);
+        ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(f.rotation)));
+        const kind = speciesByColor.get(f.color);
+        art.feather(ctx, kind ? art.plumage[kind][0] : "#e7d9c0", index % 3);
         ctx.restore();
       });
     }
 
     function drawBullets() {
       game.bullets.forEach((bullet) => {
-        ctx.strokeStyle = bullet.color;
+        ctx.strokeStyle = art.skinInk[game.skin];
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(bullet.fromX, bullet.fromY);
@@ -230,8 +143,8 @@
       game.hitBursts.forEach((burst) => {
         ctx.save();
         ctx.globalAlpha = Math.max(0, burst.life / 18);
-        ctx.strokeStyle = burst.color;
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#a37554";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.arc(burst.x, burst.y, burst.radius, 0, Math.PI * 2);
         ctx.stroke();
@@ -241,94 +154,77 @@
 
     function drawHunter() {
       const hunter = stateApi.hunterPosition();
-      const skin = stateApi.getSkin();
-      const character = stateApi.getAvatar();
-      const gender = stateApi.getGender();
-      const angle = stateApi.getAimAngle();
-
+      const recoil = reducedMotion.matches ? 0 : game.muzzleFlash * 0.4;
       ctx.save();
       ctx.translate(hunter.x, hunter.y);
-
-      ctx.fillStyle = gender.hair;
-      ctx.beginPath();
-      ctx.arc(0, -58, 19, Math.PI, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#f4c7a1";
-      ctx.beginPath();
-      ctx.arc(0, -54, 16, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = character.shirt;
-      ctx.fillRect(-gender.shoulder / 2, -38, gender.shoulder, 42);
-
-      ctx.fillStyle = character.stock;
-      ctx.fillRect(-22, -70, 44, 10);
-      ctx.fillRect(-10, -82, 20, 14);
-
-      // Barrel pivots smoothly toward the crosshair and matches hunterGunTip()
+      oval(ctx, 1, 37, 21, 3, "rgba(77,76,58,.26)");
+      paint(ctx, "M-13 1 L14 0 L12 21 L15 33 L7 35 L1 13 L-4 34 L-13 34 L-10 17Z", "#67716a");
+      paint(ctx, "M-14 29 L-4 30 L-5 36 L-17 36Z M6 30 L14 28 L20 34 L19 36 L7 36Z", "#675749");
+      ctx.save();
+      ctx.translate(-recoil * 0.3, -9);
+      art.portrait(ctx, stateApi.getAvatar(), stateApi.getGender());
+      ctx.restore();
       ctx.save();
       ctx.translate(16, -38);
-      ctx.rotate(angle);
-
-      ctx.strokeStyle = character.accent;
-      ctx.lineWidth = 8;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(44, 0);
-      ctx.stroke();
-
-      ctx.strokeStyle = skin.primary;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(4, 2);
-      ctx.lineTo(44, 2);
-      ctx.stroke();
+      ctx.rotate(stateApi.getAimAngle());
+      art.gun(ctx, stateApi.getEquippedWeapon(), art.skinInk[game.skin], recoil);
+      oval(ctx, -2 - recoil, 3, 3.8, 2.8, "#ddb38e", -0.35);
       ctx.restore();
-
-      ctx.fillStyle = "#1f2937";
-      ctx.fillRect(-15, 4, 11, 36);
-      ctx.fillRect(6, 4, 11, 36);
-
+      paint(
+        ctx,
+        "M-11 -31 Q-8 -35 -4 -31 L1 -23 L12 -32 L16 -28 Q10 -18 1 -17 Q-5 -17 -11 -28Z",
+        stateApi.getAvatar().shirt,
+      );
+      paint(ctx, "M10 -30 l6 -5 3 3 -5 6Z", "#dab08c");
       ctx.restore();
     }
 
     function drawMuzzleFlash() {
+      if (game.smoke && !reducedMotion.matches) {
+        const puff = game.smoke,
+          t = 1 - puff.life / 26;
+        ctx.save();
+        ctx.globalAlpha = 0.42 * (1 - t);
+        for (let i = 0; i < 3; i++) {
+          const travel = 4 + t * (10 + i * 5);
+          oval(
+            ctx,
+            puff.x + Math.cos(puff.angle) * travel + Math.sin(i + t * 4) * 2,
+            puff.y + Math.sin(puff.angle) * travel - t * (5 + i * 3),
+            1.4 + t * (2 + i),
+            1.2 + t * (2 + i),
+            "#adae9d",
+          );
+        }
+        ctx.restore();
+      }
       if (game.muzzleFlash <= 0) return;
-      const tip = stateApi.hunterGunTip();
-      const size = 10 + game.muzzleFlash * 2;
+      const tip = game.smoke || stateApi.hunterGunTip();
       ctx.save();
       ctx.translate(tip.x, tip.y);
       ctx.rotate(tip.angle);
-      ctx.fillStyle = "rgba(255,247,153,0.92)";
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(size, -size * 0.35);
-      ctx.lineTo(size * 0.74, 0);
-      ctx.lineTo(size, size * 0.35);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "rgba(226,61,82,0.65)";
-      ctx.beginPath();
-      ctx.arc(2, 0, size * 0.36, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.scale(0.4 + game.muzzleFlash / 8, 0.45 + game.muzzleFlash / 9);
+      paint(ctx, "M0 0 L7 -5 L6 -2 L21 -7 L13 -1 L25 0 L12 2 L16 6 L5 3Z", "#dc9d56", "#ab7754", 0.8);
+      paint(ctx, "M0 0 L14 -2 L9 0 L14 2 L4 2Z", cream, null);
+      ctx.restore();
+    }
+
+    function drawNotice(title, subtitle) {
+      ctx.save();
+      ctx.fillStyle = "rgba(59,65,53,.40)";
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      plate(103, 163, 514, 118);
+      ctx.textAlign = "center";
+      ctx.fillStyle = ink;
+      ctx.font = "bold 34px Georgia, serif";
+      ctx.fillText(title, 360, 213, 465);
+      ctx.font = "16px Georgia, serif";
+      ctx.fillText(subtitle, 360, 249, 465);
       ctx.restore();
     }
 
     function drawTransition() {
-      if (!game.transition) return;
-      ctx.save();
-      ctx.fillStyle = "rgba(11,18,32,0.58)";
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.font = "700 34px Arial";
-      ctx.fillText(game.transition.title, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT * 0.42);
-      ctx.font = "700 16px Arial";
-      ctx.fillStyle = "#dbe5f2";
-      ctx.fillText(game.transition.subtitle, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT * 0.5);
-      ctx.restore();
+      if (game.transition) drawNotice(game.transition.title, game.transition.subtitle);
     }
 
     function drawCrosshair() {
@@ -338,7 +234,7 @@
       const length = 14 + kick * 0.4;
 
       ctx.save();
-      ctx.strokeStyle = game.reloading ? "rgba(226,61,82,0.85)" : stateApi.getSkin().primary;
+      ctx.strokeStyle = game.reloading ? "#ac624a" : art.skinInk[game.skin];
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x - gap - length, y);
@@ -355,10 +251,14 @@
       ctx.arc(x, y, 5 + kick * 0.12, 0, Math.PI * 2);
       ctx.stroke();
 
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        line(ctx, x + Math.cos(a) * 14, y + Math.sin(a) * 14, x + Math.cos(a) * 16, y + Math.sin(a) * 16, ink, 0.9);
+      }
       if (game.reloading) {
         const total = stateApi.getActiveReloadDuration();
         const pct = Math.max(0, Math.min(1, 1 - game.reloadRemaining / total));
-        ctx.strokeStyle = "#f2b84b";
+        ctx.strokeStyle = "#bc8a43";
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(x, y, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
@@ -367,73 +267,15 @@
       ctx.restore();
     }
 
-    function drawFarmPlot(item) {
-      const { plot, x, y, width, height } = item;
-      const crop = plot.crop;
-      ctx.save();
-      ctx.fillStyle = crop?.status === "dead" ? "#5a3d28" : "#6f4a2d";
-      ctx.strokeStyle = crop?.status === "dead" ? "rgba(226,61,82,0.72)" : "rgba(23,32,51,0.28)";
-      ctx.lineWidth = 2;
-      ctx.fillRect(x, y, width, height);
-      ctx.strokeRect(x, y, width, height);
-
-      ctx.fillStyle = "rgba(255,255,255,0.16)";
-      for (let row = 1; row < 4; row += 1) {
-        ctx.fillRect(x + 6, y + row * (height / 4), width - 12, 2);
-      }
-
-      if (!crop) {
-        ctx.fillStyle = "rgba(255,255,255,0.9)";
-        ctx.font = "700 12px Arial";
-        ctx.textAlign = "center";
-        ctx.fillText("Click to Plant", x + width / 2, y + height / 2 + 4);
-        ctx.restore();
-        return;
-      }
-
-      const progress = farmApi.cropProgress(crop);
-      const centerX = x + width / 2;
-      const baseY = y + height - 28;
-      const stemHeight = 10 + progress * 0.16;
-
-      ctx.strokeStyle = crop.status === "dead" ? "#8b5a2b" : "#2f7d42";
-      ctx.lineWidth = 3.5;
+    function plate(x, y, w, h) {
       ctx.beginPath();
-      ctx.moveTo(centerX, baseY);
-      ctx.lineTo(centerX, baseY - stemHeight);
+      ctx.roundRect(x, y, w, h, 4);
+      ctx.fillStyle = "rgba(249,239,212,.94)";
+      ctx.fill();
+      ctx.strokeStyle = "#837e67";
+      ctx.lineWidth = 0.85;
       ctx.stroke();
-
-      ctx.fillStyle = crop.status === "dead" ? "#9ca3af" : "#2f9f5f";
-      ctx.beginPath();
-      ctx.ellipse(centerX - 7, baseY - stemHeight + 6, 10, 4, -0.45, 0, Math.PI * 2);
-      ctx.ellipse(centerX + 7, baseY - stemHeight + 7, 10, 4, 0.45, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = crop.status === "dead" ? "#8b5a2b" : "#f97316";
-      ctx.beginPath();
-      ctx.moveTo(centerX - 8, baseY - 2);
-      ctx.lineTo(centerX + 8, baseY - 2);
-      ctx.lineTo(centerX + 2, baseY + 11);
-      ctx.lineTo(centerX - 2, baseY + 11);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(23,32,51,0.28)";
-      ctx.fillRect(x + 8, y + 7, width - 16, 4);
-      ctx.fillStyle = crop.status === "dead" ? "#9ca3af" : "#2f9f5f";
-      ctx.fillRect(x + 8, y + 7, (width - 16) * (progress / 100), 4);
-
-      ctx.fillStyle = "rgba(23,32,51,0.28)";
-      ctx.fillRect(x + 8, y + 14, width - 16, 4);
-      ctx.fillStyle = crop.hp <= 1 ? "#e23d52" : "#f2b84b";
-      ctx.fillRect(x + 8, y + 14, (width - 16) * Math.max(0, crop.hp / crop.maxHp), 4);
-
-      ctx.fillStyle = crop.status === "dead" ? "#ffd6db" : "rgba(255,255,255,0.94)";
-      ctx.font = "700 11px Arial";
-      ctx.textAlign = "center";
-      const cropLabel = crop.cropType === "shield_berry" ? "Berry" : crop.cropType === "golden_carrot" ? "Gold" : "";
-      ctx.fillText(crop.status === "dead" ? "Replant" : `${cropLabel} ${progress}%`.trim(), centerX, y + height - 6);
-      ctx.restore();
+      line(ctx, x + 5, y + 5, x + 5, y + h - 5, "#b89360", 2);
     }
 
     function applyScreenShake() {
@@ -441,17 +283,10 @@
       ctx.translate((Math.random() - 0.5) * game.shake, (Math.random() - 0.5) * game.shake);
     }
 
-    function drawFarmScene() {
-      drawBackground();
-      ctx.save();
-      ctx.fillStyle = "rgba(82,121,73,0.34)";
-      ctx.fillRect(0, LOGICAL_HEIGHT - 126, LOGICAL_WIDTH, 88);
-      ctx.restore();
-
+    function actors(birds) {
       ctx.save();
       applyScreenShake();
-      farmApi.farmPlotRects().forEach((item) => drawFarmPlot(item));
-      farm.birds.forEach((bird) => drawBird(bird));
+      for (const bird of birds) if (bird.alive !== false) drawBird(bird);
       drawFallingBirds();
       drawFeathers();
       drawBullets();
@@ -459,94 +294,87 @@
       drawHunter();
       drawMuzzleFlash();
       ctx.restore();
+    }
 
+    function drawFarmScene() {
+      drawBackground("farm");
+      for (const item of farmApi.farmPlotRects())
+        art.plot(ctx, item, farmApi.cropProgress(item.plot.crop), reducedMotion.matches ? 0 : farm.elapsedSec);
+      actors(farm.birds);
       ctx.save();
-      ctx.fillStyle = "rgba(23,32,51,0.68)";
-      ctx.fillRect(10, 10, 320, 56);
-      ctx.fillRect(LOGICAL_WIDTH - 210, 10, 200, 32);
-      ctx.fillStyle = "rgba(255,255,255,0.96)";
-      ctx.font = "700 16px Arial";
-      ctx.fillText(`Farm Defense | ${farm.timeLeft}s`, 18, 32);
-      ctx.fillText(`Harvest ×${Object.values(farm.harvest).reduce((sum, n) => sum + n, 0)} | Lost ${farm.lostCrops} | Birds ${farm.birdsDefeated}`, 18, 54);
+      plate(10, 10, 248, 50);
+      plate(523, 10, 187, 31);
+      ctx.fillStyle = ink;
+      ctx.font = "bold 16px Georgia, serif";
+      ctx.fillText("Farm Defense  ·  " + farm.timeLeft + "s", 24, 31);
+      const harvested = Object.values(farm.harvest).reduce((sum, n) => sum + n, 0);
+      ctx.font = "12px Georgia, serif";
+      ctx.fillText(
+        "Harvest ×" + harvested + "   |   Lost " + farm.lostCrops + "   |   Birds " + farm.birdsDefeated,
+        24,
+        49,
+      );
       ctx.textAlign = "right";
-      ctx.fillText(`${stateApi.getEquippedWeapon().name} | ${stateApi.getPowerStatus()}`, LOGICAL_WIDTH - 18, 31);
+      ctx.font = "bold 13px Georgia, serif";
+      ctx.fillText(stateApi.getEquippedWeapon().name + "  ·  " + stateApi.getPowerStatus(), 699, 31, 163);
       ctx.restore();
-
       drawCrosshair();
     }
 
     function drawPkScene() {
-      drawBackground();
-      if (pk.match.frenzy) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(242,184,75,0.88)";
-        ctx.lineWidth = 8;
-        ctx.strokeRect(4, 4, LOGICAL_WIDTH - 8, LOGICAL_HEIGHT - 8);
-        ctx.fillStyle = "rgba(226,61,82,0.16)";
-        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-        ctx.restore();
+      drawBackground("pk");
+      actors(pk.match.birds);
+      ctx.save();
+      for (const [role, x] of [
+        ["player1", 10],
+        ["player2", 508],
+      ]) {
+        plate(x, 10, 202, 39);
+        ctx.fillStyle = ink;
+        ctx.font = "bold 14px Georgia, serif";
+        ctx.fillText(pk.match.players[role], x + 14, 34, 125);
+        ctx.textAlign = "right";
+        ctx.font = "bold 22px Georgia, serif";
+        ctx.fillText(pk.match.scores[role], x + 190, 37);
+        ctx.textAlign = "start";
       }
-
-      ctx.save();
-      applyScreenShake();
-      pk.match.birds.filter((bird) => bird.alive).forEach((bird) => drawBird(bird));
-      drawFallingBirds();
-      drawFeathers();
-      drawBullets();
-      drawHitBursts();
-      drawHunter();
-      drawMuzzleFlash();
-      ctx.restore();
-
-      ctx.save();
-      ctx.fillStyle = "rgba(23,32,51,0.68)";
-      ctx.fillRect(10, 10, 220, 56);
-      ctx.fillRect(LOGICAL_WIDTH - 160, 10, 150, pk.match.frenzy ? 64 : 34);
-      ctx.fillStyle = "rgba(255,255,255,0.96)";
-      ctx.font = "700 17px Arial";
-      ctx.fillText(`${pk.match.players.player1}: ${pk.match.scores.player1}`, 18, 32);
-      ctx.fillText(`${pk.match.players.player2}: ${pk.match.scores.player2}`, 18, 56);
-      ctx.textAlign = "right";
-      ctx.fillText(`${pk.match.timeLeft}s`, LOGICAL_WIDTH - 18, 32);
+      plate(310, 10, 100, 32);
+      ctx.fillStyle = ink;
+      ctx.textAlign = "center";
+      ctx.font = "bold 16px Georgia, serif";
+      ctx.fillText(pk.match.timeLeft + "s", 360, 31);
       if (pk.match.frenzy) {
-        ctx.fillStyle = "#f2b84b";
-        ctx.font = "800 18px Arial";
-        ctx.fillText("FRENZY x2", LOGICAL_WIDTH - 18, 60);
+        plate(310, 46, 100, 23);
+        ctx.fillStyle = ink;
+        ctx.font = "bold 12px Georgia, serif";
+        ctx.fillText("FRENZY ×2", 360, 62);
       }
       ctx.restore();
-
       drawCrosshair();
     }
 
     function drawHuntingScene() {
-      drawBackground();
-      ctx.save();
-      applyScreenShake();
-      drawCombo();
-      game.birds.forEach((bird) => drawBird(bird));
-      drawFallingBirds();
-      drawFeathers();
-      drawBullets();
-      drawHitBursts();
-      drawHunter();
-      drawMuzzleFlash();
-      ctx.restore();
+      drawBackground("hunting");
+      actors(game.birds);
       if (game.running) {
         ctx.save();
-        ctx.fillStyle = "rgba(23,32,51,.82)";
-        ctx.fillRect(12, 12, 156, 32);
-        ctx.fillStyle = "#ffce67";
-        const rushFraction = game.rushLeft > 0 ? game.rushLeft / huntingConfig.rushDuration : game.rushEnergy / huntingConfig.rushThreshold;
-        ctx.fillRect(12, 40, 156 * rushFraction, 4);
-        ctx.font = "bold 14px Arial";
-        ctx.fillText(game.rushLeft > 0 ? `RUSH ×2  ·  ${Math.ceil(game.rushLeft)}s` : `Rush  ${Math.round(rushFraction * 100)}%`, 20, 32);
-        if (game.rushLeft > 0) {
-          ctx.strokeStyle = "#ff9940";
-          ctx.shadowColor = "#dc3c20";
-          ctx.shadowBlur = 12;
-          ctx.lineWidth = 7;
-          ctx.strokeRect(3, 3, LOGICAL_WIDTH - 6, LOGICAL_HEIGHT - 6);
-        }
+        drawCombo();
+        plate(12, 12, 156, 32);
+        const fraction =
+          game.rushLeft > 0
+            ? game.rushLeft / huntingConfig.rushDuration
+            : game.rushEnergy / huntingConfig.rushThreshold;
+        ctx.fillStyle = ink;
+        ctx.font = "bold 14px Georgia, serif";
+        ctx.fillText(
+          game.rushLeft > 0
+            ? "RUSH ×2  ·  " + Math.ceil(game.rushLeft) + "s"
+            : "Rush   " + Math.round(fraction * 100) + "%",
+          26,
+          32,
+        );
+        line(ctx, 24, 39, 156, 39, "#ccbea2", 1.4);
+        if (fraction > 0) line(ctx, 24, 39, 24 + 132 * fraction, 39, "#b77447", 2.4);
         ctx.restore();
       }
       drawTransition();
@@ -557,34 +385,24 @@
       if (!game.floatingTexts || game.floatingTexts.length === 0) return;
       ctx.save();
       ctx.textAlign = "center";
-      ctx.font = "800 15px Arial";
+      ctx.font = "italic bold 16px Georgia, serif";
       ctx.lineWidth = 3.5;
-      ctx.strokeStyle = "rgba(15,23,42,0.78)";
+      ctx.strokeStyle = "#fff1cf";
       game.floatingTexts.forEach((item) => {
         ctx.globalAlpha = Math.max(0, Math.min(1, item.life / item.maxLife));
         ctx.strokeText(item.text, item.x, item.y);
-        ctx.fillStyle = item.color || "#ffffff";
+        ctx.fillStyle = item.text.startsWith("-") ? "#974f41" : "#4a5346";
         ctx.fillText(item.text, item.x, item.y);
       });
       ctx.restore();
     }
 
     function drawPausedOverlay() {
-      if (!game.running || !game.paused) return;
-      ctx.save();
-      ctx.fillStyle = "rgba(11,18,32,0.58)";
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.font = "800 38px Arial";
-      ctx.fillText("PAUSED", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT * 0.45);
-      ctx.font = "700 16px Arial";
-      ctx.fillStyle = "#dbe5f2";
-      ctx.fillText("Press P or click Resume to continue", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT * 0.54);
-      ctx.restore();
+      if (game.running && game.paused) drawNotice("Paused", "Press P or click Resume to continue");
     }
 
     function draw() {
+      ctx.lineJoin = ctx.lineCap = "round";
       const modeToRender = game.activeMode !== "idle" ? game.activeMode : game.viewMode;
       if (modeToRender === "farm") {
         drawFarmScene();

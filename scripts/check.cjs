@@ -12,12 +12,34 @@ function walk(dir) {
 
 const scripts = walk("js").filter(file => file.endsWith(".js"));
 const html = fs.readFileSync("index.html", "utf8");
+const config = require("../js/config.js");
+const drawings = fs.readdirSync("assets/plates").filter(name => name.endsWith(".png"));
+const illustrated = new Set(drawings.map(name => name.slice(0, -4)));
+const aliases = { normal_bird: "sparrow", tough_bird: "falcon", golden_bird: "golden" };
+for (const id of [
+  ...config.achievements.map(item => item.id), ...config.weaponCatalog.map(item => item.id),
+  ...config.marketItems.map(item => aliases[item.itemId] || item.itemId),
+  "gold-swatch", ...Object.keys(config.avatarOptions), ...Object.keys(config.skinOptions), ...Object.keys(config.genderOptions),
+]) assert.ok(illustrated.has(id), "Missing illustration " + id);
+const ico = fs.readFileSync("assets/bird-rush.ico");
+assert.equal(ico.readUInt16LE(2), 1);
+const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + 16*i] || 256);
+assert.deepEqual(sizes, [16, 32, 48, 64, 128, 256]);
+console.log(drawings.length + " artwork PNGs; ICO contains " + sizes.join("/") + " px");
+
 const pkLibrary = html.match(/<template id="pkLibrary">\s*(<script\b[^>]+>)/)?.[1] || "";
 assert.ok(pkLibrary.includes('src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"'));
 assert.ok(pkLibrary.includes('integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"'));
 assert.ok(pkLibrary.includes('crossorigin="anonymous"'));
 const loaded = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map(match => match[1]);
 assert.deepEqual([...loaded].sort(), [...scripts].sort());
+for (const dependency of ["art-sprites", "art-scene", "art-catalog"]) {
+  assert.ok(loaded.indexOf("js/art-sprites.js") <= loaded.indexOf("js/" + dependency + ".js"));
+  assert.ok(loaded.indexOf("js/" + dependency + ".js") < loaded.indexOf("js/renderer.js"));
+}
+for (const asset of ["assets/favicon.png", "assets/icon-512.png", "assets/bird-rush.ico"]) {
+  assert.ok(html.includes(asset) && fs.existsSync(asset), "Missing icon " + asset);
+}
 assert.equal(loaded.at(-1), "js/main.js");
 for (const file of scripts) {
   execFileSync(process.execPath, ["--check", file]);

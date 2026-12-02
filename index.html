@@ -14,23 +14,23 @@
   <main class="game-shell">
     <section class="hud" aria-label="game stats">
       <div>
-        <span class="label">Score</span>
+        <span class="label" data-art="target">Score</span>
         <strong id="score">0</strong>
       </div>
       <div>
-        <span class="label">Time</span>
+        <span class="label" data-art="sun">Time</span>
         <strong><span id="time">65</span>s</strong>
       </div>
       <div>
-        <span class="label">Best</span>
+        <span class="label" data-art="summit">Best</span>
         <strong id="best">0</strong>
       </div>
       <div>
-        <span class="label">Combo</span>
+        <span class="label" data-art="comet">Combo</span>
         <strong id="combo">x0</strong>
       </div>
       <div>
-        <span class="label">Ammo</span>
+        <span class="label" data-art="reticle">Ammo</span>
         <strong id="powerStatus">Ready</strong>
       </div>
     </section>
@@ -48,7 +48,7 @@
         <p id="overlayText">Pick a mode, tune your hunter, and clear every flying flock.</p>
         <div id="challengeInvite" hidden>
           <p id="challengeBrief"></p>
-          <button id="acceptChallenge" type="button">Play Ghost challenge</button>
+          <button id="acceptChallenge" data-art="ghost" type="button">Play Ghost challenge</button>
         </div>
         <div id="challengeResult" hidden>
           <label>Challenge nickname <input id="challengeName" maxlength="32" autocomplete="off"></label>
@@ -64,9 +64,9 @@
           <div class="field">
             <span class="label">Mode</span>
             <div class="mode-picker" aria-label="mode selector">
-              <button class="mode-button active" type="button" data-mode="hunting">Hunting</button>
-              <button class="mode-button" type="button" data-mode="pk">Two Player PK</button>
-              <button class="mode-button" type="button" data-mode="farm">Farm Defense</button>
+              <button class="mode-button active" type="button" data-mode="hunting" data-art="hunting">Hunting</button>
+              <button class="mode-button" type="button" data-mode="pk" data-art="pk">Two Player PK</button>
+              <button class="mode-button" type="button" data-mode="farm" data-art="farm">Farm Defense</button>
             </div>
           </div>
           <div class="field">
@@ -82,7 +82,7 @@
             <div class="loadout-row">
               <strong id="appearanceSummary">Male | Classic | Coral</strong>
             </div>
-            <button id="openAppearanceButton" class="ghost-button" type="button">Appearance</button>
+            <button id="openAppearanceButton" data-art="classic" class="ghost-button" type="button">Appearance</button>
           </div>
           <div class="field">
             <span class="label">Weapon</span>
@@ -91,17 +91,17 @@
               <span id="coinBalance" class="helper-text">0 coins</span>
             </div>
             <div class="menu-buttons">
-              <button id="openShopButton" type="button">Gun Shop</button>
-              <button id="openBagButton" class="ghost-button" type="button">Weapon Backpack</button>
-              <button id="openHuntingBagButton" class="ghost-button" type="button">Hunting Bag</button>
-              <button id="openMarketButton" class="ghost-button" type="button">Market</button>
-              <button id="openAchievementsButton" class="ghost-button" type="button">Career &amp; Achievements</button>
-              <button id="openSettingsButton" class="ghost-button" type="button">Settings</button>
+              <button id="openShopButton" data-art="starter-2" type="button">Gun Shop</button>
+              <button id="openBagButton" data-art="bag" class="ghost-button" type="button">Weapon Backpack</button>
+              <button id="openHuntingBagButton" data-art="wing" class="ghost-button" type="button">Hunting Bag</button>
+              <button id="openMarketButton" data-art="market" class="ghost-button" type="button">Market</button>
+              <button id="openAchievementsButton" data-art="normal-clear" class="ghost-button" type="button">Career &amp; Achievements</button>
+              <button id="openSettingsButton" data-art="settings" class="ghost-button" type="button">Settings</button>
             </div>
           </div>
           <div class="field">
-            <label>Hunting / Bot buff <select id="buffSelect"></select></label>
-            <label>Farm seeds <select id="cropSelect"></select></label>
+            <label data-art="shield_berry">Hunting / Bot buff <select id="buffSelect"></select></label>
+            <label data-art="gold_seed">Farm seeds <select id="cropSelect"></select></label>
             <small>真人联机为公平竞技，不生效农场增益</small>
           </div>
           <div class="field">
@@ -114,8 +114,8 @@
             </div>
             <div class="pk-connect">
               <button id="inviteButton" class="ghost-button" type="button" disabled>Copy invite link</button>
-              <button data-bot="easy" type="button">Easy Bot</button>
-              <button data-bot="hard" type="button">Hard Bot</button>
+              <button data-art="practice" data-bot="easy" type="button">Easy Bot</button>
+              <button data-art="practice" data-bot="hard" type="button">Hard Bot</button>
             </div>
             <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
             <span id="pkStatus" class="helper-text" role="status" aria-live="polite">Enter the same room code on two devices.</span>
@@ -223,7 +223,7 @@
     <section class="tasks" aria-label="daily tasks">
       <div class="leaderboard-heading">
         <div>
-          <span class="label">Daily (Hunting runs)</span>
+          <span class="label" data-art="coins">Daily (Hunting runs)</span>
           <h2>Tasks</h2>
         </div>
         <button id="claimDailyButton" class="ghost-button" type="button">Claim +20</button>
@@ -236,7 +236,7 @@
 
     <div id="tutorialOverlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-label="how to play">
       <div class="tutorial-panel">
-        <span class="label">First Hunt</span>
+        <span class="label" data-art="hunting">First Hunt</span>
         <h2>Bird Rush Basics</h2>
         <ul>
           <li>Aim with the crosshair and click (or tap) to fire. Your gun reloads automatically when the magazine is empty.</li>
@@ -321,6 +321,9 @@
   <script src="js/storage.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/state.js"></script>
+  <script src="js/art-sprites.js"></script>
+  <script src="js/art-scene.js"></script>
+  <script src="js/art-catalog.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/modes/hunting.js"></script>
   <script src="js/modes/farm.js"></script>

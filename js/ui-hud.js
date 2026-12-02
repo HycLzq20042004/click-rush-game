@@ -92,6 +92,12 @@
       els.bossDamageText.textContent = "";
     }
 
+    function panelIllustration(id) {
+      if (els.bossIcon.dataset.art === id) return;
+      els.bossIcon.replaceChildren(root.BirdRush.art.picture(id));
+      els.bossIcon.dataset.art = id;
+    }
+
     function renderFlockPanel() {
       if (currentViewMode() !== "hunting") return;
       const flocks = stateApi.getFlocks();
@@ -102,7 +108,7 @@
       const progress = cleared ? 100 : ((total - remaining) / total) * 100;
 
       els.bossIcon.className = `boss-icon ${cleared ? "cleared" : flock.className}`;
-      ui.setText(els.bossIcon, cleared ? "KO" : flock.icon);
+      panelIllustration(cleared ? "summit" : flock.className);
       ui.setText(els.bossStage, cleared ? "All clear" : `Flock ${game.flockIndex + 1} / ${flocks.length}`);
       ui.setText(els.bossName, cleared ? "Bird Rush Cleared" : flock.name);
       ui.setText(els.bossSkillText, cleared ? "Pattern: cleared" : flock.skillText);
@@ -119,7 +125,7 @@
       if (currentViewMode() !== "farm") return;
       const cfg = config.farmConfig;
       els.bossIcon.className = "boss-icon sparrow";
-      ui.setText(els.bossIcon, "\u{1F955}");
+      panelIllustration("carrot");
       ui.setText(els.bossStage, "Farm Defense");
       ui.setText(els.bossName, "Carrot Field");
       ui.setText(
@@ -144,7 +150,7 @@
       const alive = pk.match.birds.filter((bird) => bird.alive).length;
       const inMatch = pk.match.active || pk.match.phase === "ended";
       els.bossIcon.className = `boss-icon ${pk.match.frenzy ? "cardinal" : "jay"}`;
-      ui.setText(els.bossIcon, pk.match.frenzy ? "PK!" : "PK");
+      panelIllustration(pk.match.frenzy ? "first-rush" : "pk");
       ui.setText(els.bossStage, `Room ${pk.roomCode || "-"}`);
       ui.setText(els.bossName, "Two Player PK");
       ui.setText(

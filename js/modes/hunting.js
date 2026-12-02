@@ -107,6 +107,7 @@
     function fireBullet(target) {
       const start = stateApi.hunterGunTip();
       game.muzzleFlash = 7;
+      game.smoke = { ...start, life: 26 };
       game.shake = Math.max(game.shake, huntingConfig.shotShake);
       game.bullets.push({
         x: start.x,

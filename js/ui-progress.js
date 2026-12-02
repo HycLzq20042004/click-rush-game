@@ -39,6 +39,7 @@
         const earned = unlocked.has(badge.id);
         const progress = badge.stat ? ` · ${Math.min(career[badge.stat], badge.goal)}/${badge.goal}` : "";
         return ui.element("div", "achievement-item " + (earned ? "unlocked" : "locked"),
+          root.BirdRush.art.picture(badge.id),
           ui.element("strong", "", (earned ? "✓ " : "◇ ") + badge.title),
           ui.element("span", "", badge.description + progress));
       });
@@ -80,7 +81,7 @@
         const claimed = completed.has(task.id);
         const ready = !claimed && progress >= task.target;
         return ui.element("div", "task-item " + (claimed ? "done" : ready ? "ready" : ""),
-          ui.element("div", "", ui.element("strong", "", task.title), ui.element("span", "", task.description)),
+          ui.element("div", "", root.BirdRush.art.picture(task.id), ui.element("strong", "", task.title), ui.element("span", "", task.description)),
           ui.element("div", "task-progress", ui.element("span", "", claimed ? "Done" : `${progress} / ${task.target}`),
             ui.element("small", "", "+" + task.reward + " coins")));
       }));
