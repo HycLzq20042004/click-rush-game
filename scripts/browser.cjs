@@ -7,7 +7,7 @@ const { pathToFileURL } = require("node:url");
 const root = path.resolve(__dirname, "..");
 const fileUrl = pathToFileURL(path.join(root, "index.html")).href;
 const chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".ico": "image/x-icon" };
+const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".ico": "image/x-icon", ".mp3": "audio/mpeg" };
 
 async function withBrowser(run) {
   const browser = await chromium.launch({
@@ -16,13 +16,26 @@ async function withBrowser(run) {
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url, "http://localhost").pathname;
-      if (!/^\/(?:index\.html|style\.css|js\/[\w/-]+\.js|assets\/[\w/-]+\.(?:ico|png))?$/.test(pathname)) {
+      if (!/^\/(?:index\.html|style\.css|js\/[\w/-]+\.js|assets\/[\w/-]+\.(?:ico|png|mp3))?$/.test(pathname)) {
         res.writeHead(404).end();
         return;
       }
       const file = path.join(root, pathname === "/" ? "index.html" : pathname);
       const data = await fs.promises.readFile(file);
-      res.writeHead(200, { "Content-Type": mime[path.extname(file)] }).end(data);
+      const headers = { "Content-Type": mime[path.extname(file)] };
+      if (path.extname(file) === ".mp3") {
+        headers["Accept-Ranges"] = "bytes";
+        const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || "");
+        if (range) {
+          const start = Number(range[1]);
+          const end = Math.min(range[2] ? Number(range[2]) : data.length - 1, data.length - 1);
+          if (start > end) { res.writeHead(416).end(); return; }
+          res.writeHead(206, { ...headers, "Content-Range": "bytes " + start + "-" + end + "/" + data.length,
+            "Content-Length": end - start + 1 }).end(data.subarray(start, end + 1));
+          return;
+        }
+      }
+      res.writeHead(200, { ...headers, "Content-Length": data.length }).end(data);
     } catch {
       res.writeHead(404).end();
     }

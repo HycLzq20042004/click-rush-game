@@ -118,6 +118,7 @@
       if (!game.ghost) return;
       const ghost = game.ghost;
       const outcome = completed.score > ghost.score ? "Win" : completed.score < ghost.score ? "Loss" : "Draw";
+      if (outcome !== "Draw") context.audio.playResult(outcome === "Win");
       ui.setText(els.overlayTitle, "Ghost challenge · " + outcome);
       ui.setText(els.overlayText, `You ${completed.score} · ${ghost.name} ${ghost.score}`);
       els.pkResultActions.classList.add("hidden");

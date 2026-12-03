@@ -1,113 +1,207 @@
 (function (root) {
-  root.BirdRush = root.BirdRush || {};
+  const BR = root.BirdRush;
+  const shots = [
+    // Start and end pitch, noise filter, duration, oscillator.
+    [340, 115, 900, .055, "sine"],
+    [220, 70, 2300, .065, "triangle"],
+    [135, 42, 1350, .13, "triangle"],
+    [310, 58, 3600, .075, "sawtooth"],
+    [270, 65, 2800, .048, "triangle"],
+  ];
+  const cues = {
+    miss: [180, 105, .06], boss: [440, 660, .16], start: [330, 495, .1],
+    plant: [190, 115, .07], water: [520, 730, .07], harvest: [390, 650, .13],
+    empty: [150, 100, .025], reload: [300, 175, .04], hazard: [155, 75, .16],
+    coin: [920, 1250, .09], paper: [340, 220, .027],
+  };
 
-  function createAudioController(state) {
-    let audioContext = null;
-    let musicTimer = null;
-    let musicStep = 0;
-
-    function ensureAudioContext() {
-      const AudioCtor = root.AudioContext || root.webkitAudioContext;
-      if (!AudioCtor) return null;
-      if (!audioContext) {
-        try {
-          audioContext = new AudioCtor();
-        } catch {
-          return null;
-        }
-      }
-      if (audioContext.state === "suspended") {
-        audioContext.resume().catch(() => {});
-      }
-      return audioContext;
+  function createAudioController(state, weaponTier) {
+    let ctx, noiseBuffer, unlocked = false, disposed = false;
+    const tracks = new Map();
+    const jingles = new Map();
+    let activeJingle = null;
+    let current, fade = 0, gain = -1;
+    function voice(source, duration, level, delay, filter) {
+      const at = ctx.currentTime + delay;
+      const envelope = ctx.createGain();
+      envelope.gain.setValueAtTime(.0001, at);
+      envelope.gain.exponentialRampToValueAtTime(Math.max(.0002, level * state.sfxVolume), at + .003);
+      envelope.gain.exponentialRampToValueAtTime(.0001, at + duration);
+      if (filter) { source.connect(filter); filter.connect(envelope); }
+      else source.connect(envelope);
+      envelope.connect(ctx.destination);
+      source.onended = () => { source.disconnect(); filter?.disconnect(); envelope.disconnect(); };
+      source.start(at);
+      source.stop(at + duration);
     }
-
+    function tone(from, to, duration, shape = "sine", delay = 0, level = .045) {
+      const oscillator = ctx.createOscillator();
+      oscillator.type = shape;
+      oscillator.frequency.setValueAtTime(from, ctx.currentTime + delay);
+      oscillator.frequency.exponentialRampToValueAtTime(to, ctx.currentTime + delay + duration);
+      voice(oscillator, duration, level, delay);
+    }
+    function noise(hz, duration, delay = 0) {
+      if (!noiseBuffer) {
+        noiseBuffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .2), ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(hz, ctx.currentTime + delay);
+      filter.frequency.exponentialRampToValueAtTime(300, ctx.currentTime + delay + duration);
+      voice(source, duration, .095, delay, filter);
+    }
     function playSound(type, combo = 1) {
-      if (state.muted || !state.sfxVolume || !state.hitSoundEnabled) return;
-      const ctx = ensureAudioContext();
-      if (!ctx) return;
-
-      const settings = {
-        hit: { frequency: 520 * 2 ** (Math.min(12, Math.max(0, combo - 1)) / 12), duration: 0.05, gain: 0.045 },
-        miss: { frequency: 160, duration: 0.08, gain: 0.035 },
-        boss: { frequency: 760, duration: 0.16, gain: 0.055 },
-        start: { frequency: 420, duration: 0.1, gain: 0.04 },
-        shot: { frequency: 96, duration: 0.055, gain: 0.05 },
-        plant: { frequency: 340, duration: 0.06, gain: 0.03 },
-        harvest: { frequency: 660, duration: 0.12, gain: 0.045 },
-      }[type];
-      if (!settings) return;
-
-      try {
-        const oscillator = ctx.createOscillator();
-        const gainNode = ctx.createGain();
-        oscillator.type = "triangle";
-        oscillator.frequency.value = settings.frequency;
-        gainNode.gain.setValueAtTime(settings.gain * state.sfxVolume, ctx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + settings.duration);
-        oscillator.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        oscillator.start();
-        oscillator.stop(ctx.currentTime + settings.duration);
-      } catch {
-        // ignore audio errors
+      if (!ctx || ctx.state !== "running" || state.muted || !state.sfxVolume || !state.hitSoundEnabled) return;
+      if (type === "shot") {
+        const tier = weaponTier();
+        const [from, to, hz, duration, shape] = shots[tier];
+        tone(from, to, duration, shape);
+        noise(hz, duration);
+        if (tier === 4) noise(hz * .8, duration, .043);
+      } else if (type === "hit") {
+        const pitch = 260 * 2 ** (Math.min(12, Math.max(0, combo - 1)) / 12);
+        noise(840, .04);
+        tone(pitch, pitch * .8, .075);
+        if (combo > 1) tone(pitch * 1.5, pitch * 1.4, .09, "sine", .017, .025);
+      } else if (["golden", "achievement", "rush"].includes(type)) {
+        const notes = type === "rush" ? [220, 277, 330, 440] : type === "golden" ? [880, 1320, 1760] : [440, 554, 660, 880];
+        notes.forEach((n, i) => tone(n, n * .998, .23, type === "rush" ? "triangle" : "sine", i * .045));
+      } else if (cues[type]) {
+        tone(...cues[type]);
+        if (["reload", "empty", "plant", "paper", "water"].includes(type)) noise(type === "water" ? 2000 : 1100, .035);
+        if (type === "reload") noise(1900, .035, .085);
+        if (type === "harvest") tone(790, 860, .12, "sine", .078);
       }
     }
 
-    function playMusicNote() {
-      if (state.muted || !state.bgmVolume || !state.musicEnabled || !state.running || state.paused || (typeof document !== "undefined" && document.hidden)) {
+    function silence() {
+      cancelAnimationFrame(fade);
+      fade = 0; current = null; gain = -1;
+      tracks.forEach(track => { track.media.pause(); track.media.volume = 0; });
+    }
+    function stopJingle() {
+      if (!activeJingle) return;
+      activeJingle.pause();
+      activeJingle = null;
+    }
+    function syncJingle() {
+      if (!activeJingle) return;
+      if (state.running || state.muted || !state.sfxVolume || !state.hitSoundEnabled) {
+        stopJingle();
+      } else if (document.hidden) {
+        activeJingle.pause();
+      } else {
+        activeJingle.volume = state.sfxVolume;
+        if (activeJingle.paused) activeJingle.play().catch(() => {});
+      }
+    }
+    function resultPhrase(win) {
+      if (document.hidden || state.muted || !state.hitSoundEnabled || !state.sfxVolume || ctx?.state !== "running") return;
+      const notes = win ? [392, 494, 587, 784] : [392, 349, 294, 262];
+      notes.forEach((hz, index) => tone(hz, hz, index === 3 ? .48 : .18, "sine", index * .13));
+    }
+    function playResult(win) {
+      stopJingle();
+      if (!unlocked || disposed || state.muted || !state.sfxVolume || !state.hitSoundEnabled || document.hidden) return;
+      const slot = jingles.get(win ? "win" : "lose");
+      if (!slot?.ready) return resultPhrase(win);
+      const media = slot.media;
+      activeJingle = media;
+      media.currentTime = 0;
+      media.volume = state.sfxVolume;
+      media.play().catch(() => {
+        if (activeJingle !== media) return;
+        stopJingle();
+        resultPhrase(win);
+      });
+    }
+    function sync() {
+      if (!unlocked || disposed) return;
+      syncJingle();
+      if (document.hidden || state.paused || state.muted || !state.musicEnabled || !state.bgmVolume) {
+        if (current || fade) silence();
         return;
       }
-      const ctx = ensureAudioContext();
-      if (!ctx) return;
-
-      const notes = [220, 277, 330, 370, 330, 277];
-      const frequency = notes[musicStep % notes.length];
-      musicStep += 1;
-
-      try {
-        const oscillator = ctx.createOscillator();
-        const gainNode = ctx.createGain();
-        oscillator.type = "sine";
-        oscillator.frequency.value = frequency;
-        gainNode.gain.setValueAtTime(0.018 * state.bgmVolume, ctx.currentTime);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
-        oscillator.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        oscillator.start();
-        oscillator.stop(ctx.currentTime + 0.58);
-      } catch {
-        // ignore audio errors
+      const hunting = state.running && state.activeMode !== "farm";
+      let key = hunting ? "hunting" : "menu";
+      if (hunting && (state.activeMode === "pk" || state.ghost) && tracks.get("pk")?.ready) key = "pk";
+      const rush = hunting && state.rushLeft > 0;
+      if (rush && tracks.get("rush")?.ready) key = "rush";
+      const track = tracks.get(key);
+      const next = track?.ready ? track.media : null;
+      if (next) next.playbackRate = rush && key !== "rush" ? 1.06 : 1;
+      if (next === current && gain === state.bgmVolume) return;
+      current = next; gain = state.bgmVolume;
+      cancelAnimationFrame(fade);
+      const began = performance.now();
+      const mix = Array.from(tracks.values(), ({media}) => [media, media.volume, media === next ? gain : 0]);
+      if (next?.paused) next.play().catch(error => {
+        if (current !== next || error.name === "AbortError") return;
+        track.ready = false;
+        sync();
+      });
+      function step(now) {
+        const t = Math.min(1, Math.max(0, (now - began) / 400));
+        for (const [media, from, to] of mix) {
+          media.volume = Math.max(0, Math.min(1, from + (to - from) * t));
+          if (t === 1 && !to) media.pause();
+        }
+        fade = t < 1 ? requestAnimationFrame(step) : 0;
       }
+      fade = requestAnimationFrame(step);
     }
-
-    function startMusic() {
-      if (musicTimer || !state.musicEnabled) return;
-      playMusicNote();
-      musicTimer = setInterval(playMusicNote, 900);
-    }
-
-    function stopMusic() {
-      clearInterval(musicTimer);
-      musicTimer = null;
-    }
-
-    function handleVisibilityChange() {
-      if (typeof document === "undefined") return;
-      if (document.hidden) {
-        stopMusic();
-      } else if (state.running && !state.paused && state.musicEnabled) {
-        startMusic();
+    function unlock() {
+      if (disposed) return;
+      if (!ctx) {
+        const Constructor = root.AudioContext || root.webkitAudioContext;
+        if (Constructor) try { ctx = new Constructor(); } catch { /* Device unavailable. */ }
       }
+      if (ctx?.state === "suspended") ctx.resume().catch(() => {});
+      if (unlocked) return;
+      unlocked = true;
+      for (const key of ["menu", "hunting", "rush", "pk", "win", "lose"]) {
+        const media = new Audio();
+        const track = { media, ready: false };
+        const jingle = key === "win" || key === "lose";
+        (jingle ? jingles : tracks).set(key, track);
+        media.preload = "metadata";
+        media.loop = !jingle;
+        media.volume = 0;
+        media.onended = () => { if (activeJingle === media) activeJingle = null; };
+        media.onloadedmetadata = () => { track.ready = media.duration > .25; sync(); };
+        media.onerror = () => {
+          track.ready = false;
+          if (activeJingle === media) {
+            stopJingle();
+            resultPhrase(key === "win");
+          }
+          sync();
+        };
+        media.src = "assets/audio/" + (jingle ? "jingle-" : "bgm-") + key + ".mp3";
+      }
+      sync();
     }
-
-    return {
-      playSound,
-      startMusic,
-      stopMusic,
-      handleVisibilityChange,
-    };
+    function dispose() {
+      disposed = true;
+      silence();
+      stopJingle();
+      for (const pool of [tracks, jingles]) {
+        pool.forEach(({media}) => {
+          media.onloadedmetadata = media.onerror = media.onended = null;
+          media.removeAttribute("src");
+          media.load();
+        });
+        pool.clear();
+      }
+      ctx?.close().catch(() => {});
+    }
+    return { playSound, playResult, unlock, sync, startMusic: sync, stopMusic: () => queueMicrotask(sync), handleVisibilityChange: sync, dispose };
   }
 
-  root.BirdRush.createAudioController = createAudioController;
-})(typeof globalThis !== "undefined" ? globalThis : window);
+  BR.createAudioController = createAudioController;
+})(globalThis);

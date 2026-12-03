@@ -327,7 +327,7 @@
             incoming.y - incoming.radius - 6,
             incoming.type === "bomb" ? "#ff8090" : incoming.type === "golden" ? "#ffe066" : "#ffffff",
           );
-          audio.playSound(incoming.type === "bomb" ? "miss" : "hit");
+          audio.playSound(incoming.type === "bomb" ? "hazard" : "hit");
         }
         if (oldBird && incoming.alive) {
           // Smoothly blend small network position drift rather than hard-teleporting
@@ -437,7 +437,7 @@
         bird.y - bird.radius - 6,
         bird.type === "bomb" ? "#ff8090" : bird.type === "golden" ? "#ffe066" : "#ffffff",
       );
-      audio.playSound(bird.type === "bomb" ? "miss" : "hit");
+      audio.playSound(bird.type === "bomb" ? "hazard" : "hit");
       return true;
     }
 

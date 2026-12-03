@@ -448,3 +448,23 @@ test("direct hits outrank the five-pixel gold margin and feedback stays bounded"
   api.game.weaponId="starter-2";assert.equal(api.weaponTier(),0);
   api.game.weaponId="legend-10";assert.equal(api.weaponTier(),4);
 });
+
+test("weapon progression preserves reload and handling within each upgrade line", () => {
+  const state = createInitialState();
+  const weapons = config.weaponCatalog;
+  assert.equal(weapons.length, 13);
+  assert.equal(weapons[0].reloadSec, 0.76);
+  assert.equal(weapons.at(-1).reloadSec, 0.54);
+  for (const prefix of ["mag-", "dmg-"]) {
+    let previous = weapons[0], previousTier = 0;
+    for (const weapon of weapons.filter(w => w.id.startsWith(prefix) || w.id === "legend-10")) {
+      state.game.weaponId = weapon.id;
+      assert.ok(weapon.reloadSec <= previous.reloadSec);
+      assert.ok(state.weaponTier() >= previousTier);
+      previousTier = state.weaponTier();
+      previous = weapon;
+    }
+  }
+  state.game.activeMode = "pk";
+  assert.equal(state.getActiveReloadDuration(), config.pkConfig.reloadSec);
+});

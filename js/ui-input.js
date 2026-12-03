@@ -93,6 +93,13 @@
     function bindEvents() {
       const controller = new AbortController();
       const on = (target, type, handler) => target.addEventListener(type, handler, { signal: controller.signal });
+      on(document, "pointerdown", audio.unlock);
+      on(document, "keydown", audio.unlock);
+      on(document, "click", event => {
+        audio.unlock();
+        if (event.target.closest("button")) audio.playSound("paper");
+        audio.sync();
+      });
       const mute = document.querySelector("[data-mute]");
       game.muted = storage.getItem("audio-muted") === "true";
       const syncMute = () => {
@@ -114,6 +121,7 @@
         if (key !== "bgm" && key !== "sfx") return;
         game[key + "Volume"] = Number(event.target.value)/100;
         storage.setItem("volume-" + key, event.target.value);
+        audio.sync();
       });
       document.querySelectorAll("[data-journal]").forEach(tab => on(tab,"click",() => {
         document.querySelectorAll("[data-journal]").forEach(button => button.setAttribute("aria-pressed", String(button === tab)));
@@ -302,7 +310,7 @@
         clearTimeout(ui.showFlockDamage.timerId);
         modes.pk.cancelPkCountdown();
         if (pk.channel || pk.connectTimer !== null) modes.pk.leavePkRoom();
-        audio.stopMusic();
+        audio.dispose();
       });
     }
 

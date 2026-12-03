@@ -4,7 +4,7 @@
   const storage = BR.storage.defaultStorage;
   const stateApi = BR.stateFactory.createInitialState();
   const { game, pk, farm } = stateApi;
-  const audio = BR.createAudioController(game);
+  const audio = BR.createAudioController(game, stateApi.weaponTier);
   const modes = {};
   const canvas = document.getElementById("game");
 
@@ -55,6 +55,7 @@
         else if (game.activeMode === "pk") modes.pk.updatePkMatch(dt);
       }
 
+      audio.sync();
       modes.renderer.draw();
       if (game.running) game.animationId = requestAnimationFrame(frame);
     };

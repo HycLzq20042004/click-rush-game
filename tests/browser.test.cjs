@@ -9,7 +9,16 @@ function browserTest(name, fn, options = {}) {
     const errors = [];
     page.on("pageerror", err => errors.push(err.message));
     page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
-    page.on("requestfailed", req => errors.push(req.url() + " " + req.failure().errorText));
+    const mediaResponses = new WeakSet();
+    page.on("response", res => {
+      if (res.request().resourceType() === "media" && res.ok()) mediaResponses.add(res.request());
+    });
+    page.on("requestfailed", req => {
+      const failure = req.failure().errorText;
+      // Chromium cancels successful byte ranges after reading the requested metadata.
+      if (failure === "net::ERR_ABORTED" && mediaResponses.has(req)) return;
+      errors.push(req.url() + " " + failure);
+    });
     await fn(page, url);
     assert.deepEqual(errors, []);
   }));
@@ -400,4 +409,115 @@ browserTest("journal and device audio preferences", async (page,url) => {
   await page.reload(); await page.click("#openSettingsButton");
   assert.equal(await page.getAttribute("[data-mute]","aria-pressed"),"true");
   for(const key of ["bgm","sfx"]) assert.equal(await page.inputValue('[data-volume="'+key+'"]'),"32");
+});
+
+async function observeMusic(page) {
+  await page.addInitScript(() => {
+    window.musicSlots = [];
+    const AudioElement = window.Audio;
+    window.Audio = function () {
+      const media = new AudioElement();
+      window.musicSlots.push(media);
+      return media;
+    };
+  });
+}
+
+browserTest("all six supplied music files decode and settlement phrases play over HTTP and file", async (page, url) => {
+  await observeMusic(page);
+  for (const address of [url, fileUrl]) {
+    await page.goto(address);
+    await page.click("#tutorialCloseButton");
+    await page.waitForFunction(() => musicSlots.length === 6 && musicSlots.every(m => m.duration > .25));
+    assert.ok(await page.evaluate(() => musicSlots.slice(4).every(m => !m.loop && m.duration >= 3 && m.duration <= 4)));
+    for (const [index, reason] of [[4, "cleared"], [5, "timeout"]]) {
+      await page.click("#startButton");
+      await page.evaluate(r => BirdRush.debug.modes.hunting.endHunting(r), reason);
+      await page.waitForFunction(i => !musicSlots[i].paused && musicSlots[i].currentTime > 0, index);
+    }
+  }
+});
+
+browserTest("mode controls follow the selected mode without scrolling the desktop overlay", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  for (const mode of ["pk", "farm", "hunting"]) {
+    await page.click('[data-mode="' + mode + '"]');
+    assert.equal(await page.isVisible("#pkRoomInput"), mode === "pk");
+    assert.equal(await page.isVisible("#cropSelect"), mode === "farm");
+    assert.equal(await page.isVisible("#buffSelect"), mode === "hunting");
+    assert.equal(await page.isVisible("#opponentPanel"), mode === "pk");
+    assert.ok(await page.locator("#overlay").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    assert.ok(await page.locator("#startButton").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  }
+}, {viewport: {width: 1440, height: 960}});
+
+browserTest("music crossfades and a vacant Rush slot keeps the hunting loop", async (page, url) => {
+  const rate = 8000, samples = rate * 3, wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(samples * 2, 40);
+  // Empty or undecodable media is a decoder failure, independent of HTTP status.
+  await page.route(/(?:bgm-(?:rush|pk)|jingle-(?:win|lose))\.mp3$/, route =>
+    route.fulfill({contentType: "audio/mpeg", body: Buffer.alloc(0)}));
+  await page.route(/bgm-(menu|hunting)\.mp3$/, route => route.fulfill({contentType: "audio/wav", body: wav}));
+  await page.addInitScript(() => {
+    const AudioElement = window.Audio;
+    window.musicSlots = [];
+    window.Audio = function () { const m = new AudioElement(); musicSlots.push(m); return m; };
+  });
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.waitForFunction(() => !musicSlots[0].paused && musicSlots[0].volume > .7);
+  await page.click("#startButton");
+  await page.waitForFunction(() => musicSlots[0].volume > 0 && musicSlots[1].volume > 0);
+  await page.waitForFunction(() => musicSlots[0].paused && musicSlots[1].volume > .7);
+  await page.evaluate(() => { BirdRush.debug.stateApi.game.rushLeft = 2; });
+  await page.waitForFunction(() => musicSlots[1].playbackRate > 1 && musicSlots[2].paused);
+  assert.ok(await page.evaluate(() => !musicSlots[1].paused && musicSlots[3].paused));
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.ok(await page.evaluate(() => musicSlots.every(m => m.paused)));
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForFunction(() => !musicSlots[1].paused && musicSlots[1].volume > .7);
+  await page.click("[data-mute]");
+  assert.ok(await page.evaluate(() => musicSlots.every(m => m.paused)));
+});
+
+browserTest("competitive scenes select their score and unavailable result clips synthesize both cadences", async (page, url) => {
+  await page.route(/jingle-(win|lose)\.mp3$/, route =>
+    route.fulfill({contentType: "audio/mpeg", body: Buffer.from("damaged audio")}));
+  await observeMusic(page);
+  await page.goto(url);
+  await page.evaluate(() => {
+    const state = {running: true, activeMode: "pk", bgmVolume: .6, sfxVolume: .7, musicEnabled: true, hitSoundEnabled: true};
+    const controller = BirdRush.createAudioController(state, () => 1);
+    window.fixture = {state, controller, tones: 0};
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      fixture.tones++;
+      return create.call(this);
+    };
+    document.addEventListener("click", () => controller.unlock(), {once: true});
+  });
+  await page.click("#tutorialCloseButton");
+  // The first six elements belong to the page; the isolated scene uses the second pool.
+  await page.waitForFunction(() => musicSlots.length === 12 && musicSlots[9].currentTime > 0 && musicSlots[10].error && musicSlots[11].error);
+  await page.evaluate(() => { fixture.state.activeMode = "hunting"; fixture.state.ghost = {}; fixture.controller.sync(); });
+  assert.ok(await page.evaluate(() => !musicSlots[9].paused));
+  await page.evaluate(() => { fixture.state.rushLeft = 2; fixture.controller.sync(); });
+  await page.waitForFunction(() => musicSlots[8].currentTime > 0);
+  assert.equal(await page.evaluate(() => {
+    const before = fixture.tones;
+    fixture.controller.playResult(true);
+    fixture.controller.playResult(false);
+    fixture.controller.dispose();
+    return fixture.tones - before;
+  }), 8);
 });

@@ -58,6 +58,7 @@
       storage.saveUnlockedAchievements([...unlocked]);
       renderAchievements();
       ui.renderCurrentMenu();
+      context.audio.playSound("achievement");
       ui.showToast(achievement.title);
     }
 

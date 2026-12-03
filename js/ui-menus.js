@@ -31,6 +31,7 @@
     const coins = [];
     let coinIndex = 0;
     function coinFlight(point) {
+      audio.playSound("coin");
       if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
       let img=coins[coinIndex];
       if(!img){img=root.BirdRush.art.picture("coins"); document.body.append(img);coins[coinIndex]=img;}
@@ -100,7 +101,7 @@
     function setMusicEnabled(enabled) {
       game.musicEnabled = enabled;
       storage.setItem(config.storageKeys.music, enabled ? "true" : "false");
-      if (enabled && game.running) audio.startMusic();
+      if (enabled) audio.startMusic();
       if (!enabled) audio.stopMusic();
     }
 

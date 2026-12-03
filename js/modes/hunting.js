@@ -126,6 +126,7 @@
 
     function startReload() {
       if (game.reloading || game.rushLeft > 0) return;
+      audio.playSound("reload");
       game.reloading = true;
       game.reloadRemaining = stateApi.getActiveReloadDuration();
       const hunter = stateApi.hunterPosition();
@@ -146,7 +147,10 @@
         game.crosshair.kick = 9-stateApi.weaponTier();
         return true;
       }
-      if (game.reloading) return false;
+      if (game.reloading) {
+        if (!game.ammo) audio.playSound("empty");
+        return false;
+      }
       if (game.ammo <= 0) {
         startReload();
         return false;
@@ -250,6 +254,7 @@
         game.rushEnergy = Math.min(huntingConfig.rushThreshold, game.rushEnergy + huntingConfig.rushEnergyPerHit);
         if (game.rushEnergy === huntingConfig.rushThreshold) {
           game.rushLeft = huntingConfig.rushDuration;
+          audio.playSound("rush");
           game.reloading = false;
           game.reloadRemaining = 0;
           game.ammo = game.maxAmmo;
@@ -289,7 +294,10 @@
       if (game.runHits >= 20) ui.unlockAchievement("sharpshooter");
 
       if (killed) {
-        if (bird.type === "golden") ui.unlockAchievement("golden-kill");
+        if (bird.type === "golden") {
+          audio.playSound("golden");
+          ui.unlockAchievement("golden-kill");
+        }
         game.fallingBirds.push({
           ...bird,
           vx: bird.direction * (1.4 + Math.random() * 1.2),
@@ -342,6 +350,7 @@
         fireBullet(hit);
         game.birds = game.birds.filter(b => b !== hit);
         stateApi.addFloatingText("⚠ Hazard!", hit.x, hit.y, "#ffbe7a");
+        audio.playSound("hazard");
         handleMiss(true);
       } else if (hit) {
         hitBird(hit);

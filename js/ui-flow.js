@@ -105,6 +105,7 @@
       ui.setText(els.resultAccuracy, `${accuracy}%`);
       ui.setText(els.resultLoot, lootText);
 
+      if (!game.ghost && reason !== "quit") context.audio.playResult(reason === "cleared" || (rank === 1 && game.score > 0));
       const rankText = reason === "quit"
         ? "Quit runs are not ranked."
         : rank > 0
@@ -137,6 +138,7 @@
     function showFarmResults(reason) {
       const totalShots = farm.runHits + farm.runMisses;
       const accuracy = totalShots > 0 ? Math.round((farm.runHits / totalShots) * 100) : 0;
+      if (reason !== "quit") context.audio.playResult(Object.values(farm.harvest).some(count => count > 0));
       const harvest = storage.formatLootList(farm.harvest, "No crops");
       els.resultPanel.classList.add("hidden");
       els.pkResultActions.classList.remove("hidden");
@@ -154,6 +156,11 @@
     }
 
     function showPkResults() {
+      if (!game.ghost && pk.match.winner && pk.match.winner !== "Draw") {
+        const ownWin = pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins";
+        context.audio.playResult(pk.match.winner === ownWin || pk.match.winner === "Opponent Disconnected" ||
+          pk.match.winner === ui.getPlayerName() + " Wins (Opponent Left)");
+      }
       const stats = pk.match.stats;
       const p1 = pk.match.scores.player1 || 0;
       const p2 = pk.match.scores.player2 || 0;
