@@ -35,7 +35,27 @@
       if (modes.renderer) modes.renderer.draw();
     }
 
+    let scoreFrame = 0;
+    let scoreTarget = null;
     function setText(el, value) {
+      if (el === els.score && Number.isFinite(Number(value))) {
+        if (scoreTarget === value) return;
+        scoreTarget = value;
+        cancelAnimationFrame(scoreFrame);
+        if (game.running && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          const from = Number(el.textContent) || 0, start = performance.now();
+          const animate = now => {
+            const t = Math.min(1, (now-start)/130);
+            el.textContent = String(Math.round(from+(Number(value)-from)*t));
+            if (t < 1) scoreFrame = requestAnimationFrame(animate);
+          };
+          scoreFrame = requestAnimationFrame(animate);
+          return;
+        }
+      }
+      if (el === els.combo && el.textContent !== String(value) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.animate([{transform:"scale(1.12)"},{transform:"scale(1)"}],{duration:140});
+      }
       const next = String(value);
       if (el && el.textContent !== next) el.textContent = next;
     }

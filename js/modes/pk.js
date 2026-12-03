@@ -779,7 +779,7 @@
       const fail = message => {
         if (request === roomRequest) leavePkRoom(message, true);
       };
-      const timedOut = () => fail("连接超时。请重试，或选择 Bot 陪练。");
+      const timedOut = () => fail("Connection timed out. Retry or play a Bot.");
       const renewDeadline = () => {
         if (request !== roomRequest || pk.connected) return;
         clearConnectTimer();
@@ -787,21 +787,21 @@
       };
       if (typeof document !== "undefined" && !window.supabase) {
         ui.setPkStatus("Loading Online PK library…");
-        pk.connectTimer = setTimeout(() => fail("联机组件下载超时。请重试或切换 Bot 陪练。"), 30000);
+        pk.connectTimer = setTimeout(() => fail("Download timed out. Retry or play a Bot."), 30000);
       }
       try {
         await loadLibrary();
         if (request !== roomRequest) return;
         supabaseClient = createClient(renewDeadline);
         if (!supabaseClient) {
-          fail("无法加载联机服务。可切换 Bot 陪练或检查服务器设置。");
+          fail("Online service unavailable. Try Bot practice or server settings.");
           return;
         }
         ui.setPkStatus("Connecting to room " + roomCode + "...");
         renewDeadline();
         subscribeToRoom(roomCode, fail, timedOut, renewDeadline);
       } catch {
-        fail("连接失败。请检查网络或自定义服务器设置。");
+        fail("Connection failed. Check your network or server settings.");
       }
     }
 
@@ -888,7 +888,7 @@
             const result = await channel.track({ clientId: pk.clientId, name: ui.getPlayerName(), ready: false });
             if (result && result !== "ok") throw new Error("Presence not acknowledged");
           } catch {
-            fail("加入房间失败。请重试或检查服务器设置。");
+            fail("Could not join. Retry or check server settings.");
             return;
           }
           if (channel !== pk.channel) return;
@@ -903,7 +903,7 @@
         } else if (status === "TIMED_OUT") {
           timedOut();
         } else if (status === "CHANNEL_ERROR" || status === "CLOSED") {
-          fail(pk.connected ? "联机已断开。可重试连接或切换 Bot 陪练。" : "连接失败。请检查网络或自定义服务器设置。");
+          fail(pk.connected ? "Disconnected. Retry or play a Bot." : "Connection failed. Check your network or server settings.");
         }
       // The SDK starts this clock before WS open. The application bounds each stage separately.
       }, 2 * pkConfig.connectTimeoutMs);

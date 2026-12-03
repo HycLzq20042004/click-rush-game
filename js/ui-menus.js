@@ -198,6 +198,7 @@
         ui.setText(els.menuEyebrow, "Options");
         ui.setText(els.menuTitle, "Settings");
         els.menuContent.replaceChildren(els.settingsTemplate.content.cloneNode(true));
+        els.menuContent.querySelectorAll("[data-volume]").forEach(slider => { slider.value = Math.round(game[slider.dataset.volume + "Volume"]*100); });
         els.menuContent.querySelector("[data-setting=music]").checked = game.musicEnabled;
         els.menuContent.querySelector("[data-setting=hitSound]").checked = game.hitSoundEnabled;
         els.menuContent.querySelector("[data-setting=screenShake]").checked = game.screenShakeEnabled;

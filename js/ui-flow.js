@@ -47,6 +47,7 @@
         modes.pk.sendLobbyState(true);
       }
       game.selectedMode = mode;
+      document.querySelectorAll("[data-for]").forEach(el => { el.hidden = el.dataset.for !== mode; });
       modeButtons.forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
       if (farm.phase === "ended") stateApi.resetFarm();
       if (!pk.match.active && pk.match.phase !== "idle") stateApi.resetPkMatch(pk.match.players);

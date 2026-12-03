@@ -174,6 +174,7 @@
     }
 
     function renderOpponent() {
+      els.opponentPanel.hidden = !(game.selectedMode === 'pk' || pk.connected || pk.botDifficulty || game.ghost);
       els.pkRecovery.hidden = !pk.connectionFailed;
       if (ui.renderGhostScores()) {
         els.opponentPanel.setAttribute("aria-label", "Ghost opponent");

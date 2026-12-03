@@ -23,7 +23,7 @@
     }
 
     function playSound(type, combo = 1) {
-      if (!state.hitSoundEnabled) return;
+      if (state.muted || !state.sfxVolume || !state.hitSoundEnabled) return;
       const ctx = ensureAudioContext();
       if (!ctx) return;
 
@@ -43,7 +43,7 @@
         const gainNode = ctx.createGain();
         oscillator.type = "triangle";
         oscillator.frequency.value = settings.frequency;
-        gainNode.gain.setValueAtTime(settings.gain, ctx.currentTime);
+        gainNode.gain.setValueAtTime(settings.gain * state.sfxVolume, ctx.currentTime);
         gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + settings.duration);
         oscillator.connect(gainNode);
         gainNode.connect(ctx.destination);
@@ -55,7 +55,7 @@
     }
 
     function playMusicNote() {
-      if (!state.musicEnabled || !state.running || state.paused || (typeof document !== "undefined" && document.hidden)) {
+      if (state.muted || !state.bgmVolume || !state.musicEnabled || !state.running || state.paused || (typeof document !== "undefined" && document.hidden)) {
         return;
       }
       const ctx = ensureAudioContext();
@@ -70,7 +70,7 @@
         const gainNode = ctx.createGain();
         oscillator.type = "sine";
         oscillator.frequency.value = frequency;
-        gainNode.gain.setValueAtTime(0.018, ctx.currentTime);
+        gainNode.gain.setValueAtTime(0.018 * state.bgmVolume, ctx.currentTime);
         gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
         oscillator.connect(gainNode);
         gainNode.connect(ctx.destination);

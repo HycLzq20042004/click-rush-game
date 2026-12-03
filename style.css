@@ -1090,3 +1090,19 @@ button .field-illustration { width: 25px; height: 25px; margin-right: 4px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+[hidden] { display:none !important; }
+.hud { grid-template-columns:repeat(5,minmax(0,1fr)) auto; align-items:center; }
+.overlay h1 {font-size:clamp(30px,4vw,48px)}
+.setup-panel {width:min(680px,100%);grid-template-columns:1fr 1fr;gap:7px 14px}
+.setup-panel .field:has(.mode-picker){grid-column:1/-1;grid-row:1}
+.setup-panel .field:has(.menu-buttons),.setup-panel .field:has(.pk-connect){grid-column:1/-1}
+.menu-buttons {grid-template-columns:repeat(6,1fr)}
+.menu-buttons button {padding:4px;font-size:13px}
+.overlay-inner {gap:6px}
+.overlay:has(#resultPanel:not(.hidden)) .setup-panel {order:2}
+nav[aria-label="Field journal"] {display:flex;gap:6px;margin-top:14px}
+[data-journal][aria-pressed=false]{background:var(--panel);color:var(--ink)}
+@keyframes paper-open {from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:none}}
+.menu-panel,.tutorial-panel {animation:paper-open 160ms ease-out}
+@media(max-width:620px){.hud{grid-template-columns:repeat(3,1fr)}.setup-panel{grid-template-columns:1fr}.menu-buttons{grid-template-columns:repeat(3,1fr)}.stage-wrap:has(.overlay:not(.hidden)){aspect-ratio:auto}.stage-wrap:has(.overlay:not(.hidden)) canvas{position:absolute;inset:0}.overlay:not(.hidden){position:relative}.mode-picker,.difficulty-picker{grid-template-columns:repeat(3,1fr)}}

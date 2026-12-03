@@ -33,6 +33,7 @@
         <span class="label" data-art="reticle">Ammo</span>
         <strong id="powerStatus">Ready</strong>
       </div>
+      <button type="button" data-mute aria-label="Mute audio">♪</button>
     </section>
 
     <section class="stage-wrap">
@@ -69,7 +70,7 @@
               <button class="mode-button" type="button" data-mode="farm" data-art="farm">Farm Defense</button>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-for="hunting">
             <span class="label">Difficulty (Hunting)</span>
             <div class="difficulty-picker" aria-label="difficulty selector">
               <button class="difficulty-button" type="button" data-difficulty="easy">Easy</button>
@@ -77,7 +78,7 @@
               <button class="difficulty-button" type="button" data-difficulty="hard">Hard</button>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-for="hunting">
             <span class="label">Appearance</span>
             <div class="loadout-row">
               <strong id="appearanceSummary">Male | Classic | Coral</strong>
@@ -85,8 +86,8 @@
             <button id="openAppearanceButton" data-art="classic" class="ghost-button" type="button">Appearance</button>
           </div>
           <div class="field">
-            <span class="label">Weapon</span>
-            <div class="loadout-row">
+            <span class="label" data-for="hunting">Weapon</span>
+            <div class="loadout-row" data-for="hunting">
               <strong id="selectedWeaponName">Starter 2</strong>
               <span id="coinBalance" class="helper-text">0 coins</span>
             </div>
@@ -100,11 +101,11 @@
             </div>
           </div>
           <div class="field">
-            <label data-art="shield_berry">Hunting / Bot buff <select id="buffSelect"></select></label>
-            <label data-art="gold_seed">Farm seeds <select id="cropSelect"></select></label>
-            <small>真人联机为公平竞技，不生效农场增益</small>
+            <label data-for="hunting" data-art="shield_berry">Hunting / Bot buff <select id="buffSelect"></select></label>
+            <label data-for="farm" data-art="gold_seed">Farm seeds <select id="cropSelect"></select></label>
+            <small data-for="pk">Fair play: farm buffs are disabled in Online PK.</small>
           </div>
-          <div class="field">
+          <div class="field" data-for="pk">
             <span class="label">Online PK</span>
             <div class="pk-connect">
               <input id="pkRoomInput" maxlength="12" placeholder="Room code" autocomplete="off">
@@ -120,9 +121,9 @@
             <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
             <span id="pkStatus" class="helper-text" role="status" aria-live="polite">Enter the same room code on two devices.</span>
             <div id="pkRecovery" hidden>
-              <button type="button" data-retry-pk>重试连接</button>
-              <button type="button" data-practice-pk>切换 Bot 陪练</button>
-              <button type="button" data-configure-pk>自定义服务器设置</button>
+              <button type="button" data-retry-pk>Retry connection</button>
+              <button type="button" data-practice-pk>Practice with Bot</button>
+              <button type="button" data-configure-pk>Server settings</button>
             </div>
           </div>
         </div>
@@ -199,7 +200,8 @@
       </div>
     </section>
 
-    <section class="leaderboard" aria-label="local leaderboard">
+    <nav aria-label="Field journal"><button type="button" data-journal="0" aria-pressed="true">Leaderboard</button> <button type="button" data-journal="1" aria-pressed="false">Achievements</button> <button type="button" data-journal="2" aria-pressed="false">Daily Tasks</button></nav>
+    <section data-sheet="0" class="leaderboard" aria-label="local leaderboard">
       <div class="leaderboard-heading">
         <div>
           <span class="label">Local</span>
@@ -210,7 +212,7 @@
       <ol id="leaderboardList" class="leaderboard-list"></ol>
     </section>
 
-    <section class="achievements" aria-label="achievements">
+    <section data-sheet="1" hidden class="achievements" aria-label="achievements">
       <div class="leaderboard-heading">
         <div>
           <span class="label">Progress</span>
@@ -220,7 +222,7 @@
       <div id="achievementList" class="achievement-list"></div>
     </section>
 
-    <section class="tasks" aria-label="daily tasks">
+    <section data-sheet="2" hidden class="tasks" aria-label="daily tasks">
       <div class="leaderboard-heading">
         <div>
           <span class="label" data-art="coins">Daily (Hunting runs)</span>
@@ -264,7 +266,7 @@
     </div>
   </main>
 
-  <template id="settingsTemplate">
+  <template id="settingsTemplate"><label class="setting-row">BGM volume <input type="range" min="0" max="100" data-volume="bgm"></label><label class="setting-row">SFX volume <input type="range" min="0" max="100" data-volume="sfx"></label>
     <div class="settings-list">
       <label class="setting-row">
         <span><strong>Game Music</strong><small>Soft background music during a run.</small></span>

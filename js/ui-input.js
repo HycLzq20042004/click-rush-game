@@ -93,6 +93,32 @@
     function bindEvents() {
       const controller = new AbortController();
       const on = (target, type, handler) => target.addEventListener(type, handler, { signal: controller.signal });
+      const mute = document.querySelector("[data-mute]");
+      game.muted = storage.getItem("audio-muted") === "true";
+      const syncMute = () => {
+        mute.textContent = game.muted ? "🔇" : "♪";
+        mute.setAttribute("aria-pressed", String(game.muted));
+      };
+      syncMute();
+      on(mute, "click", () => {
+        game.muted = !game.muted;
+        storage.setItem("audio-muted", String(game.muted));
+        syncMute();
+      });
+      for (const key of ["bgm","sfx"]) {
+        const saved = storage.getItem("volume-" + key);
+        game[key + "Volume"] = saved == null ? .75 : Math.min(1, Math.max(0, Number(saved)/100)) || 0;
+      }
+      on(els.menuContent, "input", event => {
+        const key = event.target.dataset.volume;
+        if (key !== "bgm" && key !== "sfx") return;
+        game[key + "Volume"] = Number(event.target.value)/100;
+        storage.setItem("volume-" + key, event.target.value);
+      });
+      document.querySelectorAll("[data-journal]").forEach(tab => on(tab,"click",() => {
+        document.querySelectorAll("[data-journal]").forEach(button => button.setAttribute("aria-pressed", String(button === tab)));
+        document.querySelectorAll("[data-sheet]").forEach(panel => { panel.hidden = panel.dataset.sheet !== tab.dataset.journal; });
+      }));
       on(els.acceptChallenge, "click", ui.startGhost);
       on(els.replayChallenge, "click", ui.startGhost);
       on(els.shareChallenge, "click", () => {

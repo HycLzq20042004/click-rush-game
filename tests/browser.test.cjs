@@ -183,7 +183,7 @@ browserTest("PK timeout offers server settings, retry and offline Bot after disc
   await page.click("#connectPkButton");
   await page.waitForFunction(() => window.pkTransport.attempts.length === 1);
   await page.clock.fastForward(9100);
-  assert.match(await page.textContent("#pkStatus"), /超时/);
+  assert.match(await page.textContent("#pkStatus"), /timed out/);
   assert.ok(await page.isVisible("#pkRecovery"));
   await page.click("[data-configure-pk]");
   assert.ok(await page.locator("[data-pk-url]").isVisible());
@@ -201,7 +201,7 @@ browserTest("PK timeout offers server settings, retry and offline Bot after disc
   assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownTimerId !== null));
   await page.evaluate(() => window.pkTransport.attempts[1].notify("CLOSED"));
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownTimerId), null);
-  assert.match(await page.textContent("#pkStatus"), /断开/);
+  assert.match(await page.textContent("#pkStatus"), /Disconnected/);
   assert.equal(await page.evaluate(() => window.pkTransport.removed.length), 2);
   await page.click("[data-practice-pk]");
   await page.clock.runFor(3200);
@@ -388,4 +388,16 @@ browserTest("a successful WebSocket upgrade and channel join each start a fresh 
   await page.clock.fastForward(10000);
   assert.equal(await page.isVisible("#pkRecovery"), false);
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.connectTimer), null);
+});
+
+browserTest("journal and device audio preferences", async (page,url) => {
+  await page.goto(url); await page.click("#tutorialCloseButton");
+  await page.click('[data-journal="1"]');
+  assert.ok(await page.isVisible('[data-sheet="1"]'));
+  assert.equal(await page.isVisible('[data-sheet="0"]'),false);
+  await page.click("[data-mute]"); await page.click("#openSettingsButton");
+  for(const key of ["bgm","sfx"]) await page.locator('[data-volume="'+key+'"]').evaluate(el=>{el.value=32;el.dispatchEvent(new Event("input",{bubbles:true}))});
+  await page.reload(); await page.click("#openSettingsButton");
+  assert.equal(await page.getAttribute("[data-mute]","aria-pressed"),"true");
+  for(const key of ["bgm","sfx"]) assert.equal(await page.inputValue('[data-volume="'+key+'"]'),"32");
 });
