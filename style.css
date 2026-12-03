@@ -1106,3 +1106,5 @@ nav[aria-label="Field journal"] {display:flex;gap:6px;margin-top:14px}
 @keyframes paper-open {from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:none}}
 .menu-panel,.tutorial-panel {animation:paper-open 160ms ease-out}
 @media(max-width:620px){.hud{grid-template-columns:repeat(3,1fr)}.setup-panel{grid-template-columns:1fr}.menu-buttons{grid-template-columns:repeat(3,1fr)}.stage-wrap:has(.overlay:not(.hidden)){aspect-ratio:auto}.stage-wrap:has(.overlay:not(.hidden)) canvas{position:absolute;inset:0}.overlay:not(.hidden){position:relative}.mode-picker,.difficulty-picker{grid-template-columns:repeat(3,1fr)}}
+
+@media(min-width:621px){.hud{grid-template-columns:repeat(6,minmax(0,1fr)) auto}}

@@ -75,6 +75,7 @@
       };
       const center = plotCenter(plot.id);
       stateApi.addFloatingText(replanted ? "Replanted!" : "Planted!", center.x, center.y - 26, replanted ? "#ffe066" : "#86efac");
+      stateApi.emit("soil",center.x,center.y,7);
       audio.playSound("plant");
       ui.showToast(`${cropName} planted`, "");
       return true;
@@ -91,6 +92,8 @@
       plot.crop = null;
       const center = plotCenter(plot.id);
       stateApi.addFloatingText(`+1 ${name}!`, center.x, center.y - 28, "#86efac");
+      stateApi.emit("soil",center.x,center.y,8);
+      ui.coinFlight?.(center);
       audio.playSound("harvest");
       ui.showToast(`${name} harvested into Bag`, "");
       storage.recordCareer({ harvests: 1 }, ui.unlockAchievement);
@@ -262,15 +265,14 @@
       game.crosshair.visible = true;
 
       // Priority 1: check flying birds first so birds flying over plots can always be shot
-      const birdHit = [...farm.birds]
-        .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
-        .find((bird) => stateApi.pointInside(bird, x, y));
+      const birdHit = stateApi.pickBird(farm.birds, x, y);
 
       if (birdHit) {
         if (!huntingApi.spendShell()) return;
         huntingApi.fireBullet({ x, y });
         birdHit.hp -= game.weaponDamage;
         birdHit.hitFlash = 7;
+        stateApi.feedback(birdHit,farm.combo);
         farm.runHits += 1;
         storage.recordCareer({ shots: 1, hits: 1, kills: Number(birdHit.hp <= 0), bestCombo: farm.combo + 1 }, ui.unlockAchievement);
         farm.combo += 1;
@@ -316,12 +318,15 @@
           ui.renderFarmPanel();
           return;
         }
+        stateApi.emit("water",x,y,7);
+        audio.playSound("water");
         return;
       }
 
       // Priority 3: missed shot in sky
       if (!huntingApi.spendShell()) return;
       huntingApi.fireBullet({ x, y });
+      stateApi.emit("ring",x,y);
       farm.runMisses += 1;
       storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
       farm.combo = 0;

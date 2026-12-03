@@ -40,6 +40,7 @@
     }
 
     function updateHud(opts = {}) {
+      els.opponentPanel.hidden = !(game.selectedMode === 'pk' || pk.connected || pk.botDifficulty || game.ghost);
       const mode = currentViewMode();
       if (mode === "farm" && (farm.active || farm.phase === "ended")) {
         ui.setText(els.score, farm.birdsDefeated);

@@ -108,6 +108,8 @@
       bullets: [],
       fallingBirds: [],
       feathers: [],
+      inkDrops: Array.from({length:96},()=>({life:0})),
+      inkCursor: 0, driftClock: 0, rushWash: 0,
       hitBursts: [],
       floatingTexts: [],
       flockTotal: 0,
@@ -120,7 +122,7 @@
       maxAmmo: 2,
       weaponId: "starter-2",
       weaponDamage: 1,
-      reloadDuration: 0.82,
+      reloadDuration: 0.76,
       reloading: false,
       reloadRemaining: 0,
       gender: "male",
@@ -306,6 +308,8 @@
     }
 
     function resetSharedEffects() {
+      for(const p of game.inkDrops)p.life=0;
+      game.rushWash=game.driftClock=0;
       game.rushEnergy = game.rushLeft = game.sinceHit = 0;
       game.fastReloadLeft = 0;
       game.shield = false;
@@ -346,6 +350,36 @@
       pk.match = createFreshPkMatch(players);
     }
 
+    function weaponTier() {
+      const w = getEquippedWeapon();
+      return game.activeMode === "pk" ? 2 : Math.min(4, Math.floor((w.magazine - 2)/2) + w.damage - 1);
+    }
+    function emit(kind,x,y,count=1) {
+      for(let i=0;i<count;i++){
+        const p=game.inkDrops[game.inkCursor++ % game.inkDrops.length];
+        const a=i*2.4+game.inkCursor, speed=24+(i%5)*12;
+        p.kind=kind; p.x=x; p.y=y; p.age=0; p.life=kind==="leaf"?4:.48+(i%3)*.09;
+        p.vx=kind==="shell"?65:kind==="leaf"?26:Math.cos(a)*speed;
+        p.vy=kind==="shell"?-55:kind==="leaf"?6:-18+Math.sin(a)*speed;
+        p.angle=a;
+      }
+    }
+    function feedback(bird, combo) {
+      emit("ink",bird.x,bird.y,6);
+      if ((bird.hp<=0 && (bird.type==="golden" || bird.maxHp>1)) || (combo>0 && combo%5===0)) {
+        bird.stillX=bird.x;bird.stillY=bird.y;bird.stillFlap=bird.flap;bird.stillUntil=performance.now()+30;
+      }
+    }
+    function pickBird(birds,x,y){
+      let direct=null,near=null,dist=Infinity,edge=Infinity;
+      for(const b of birds){
+        if(b.alive===false) continue;
+        const d=Math.hypot(x-b.x,y-b.y);
+        if(d<=b.radius+3 && d<dist){direct=b;dist=d;}
+        else if(b.type!=="bomb" && (b.type==="golden" || (b.speed>=1.6 && b.radius<=23)) && d<=b.radius+5 && d<edge){near=b;edge=d;}
+      }
+      return direct || near;
+    }
     function pointInside(circle, x, y) {
       if (!circle) return false;
       return Math.hypot(x - circle.x, y - circle.y) <= circle.radius + 3;
@@ -385,7 +419,22 @@
     function updateSharedEffects(dt) {
       game.fastReloadLeft = Math.max(0, game.fastReloadLeft - dt);
       const step60 = dt * 60;
-      const decay = Math.pow(0.78, step60);
+      game.rushWash += ((game.rushLeft>0 ? 1 : 0)-game.rushWash)*Math.min(1,dt*5);
+      game.driftClock+=dt;
+      if(game.driftClock>=.2){
+        game.driftClock=0;
+        const birds=game.activeMode==="pk"?pk.match.birds:game.birds;
+        for(const b of birds) if(b.type==="golden" && b.alive!==false)emit("star",b.x-b.direction*b.radius,b.y);
+        if(game.activeMode==="hunting" && !game.inkDrops.some(p=>p.kind==="leaf" && p.life>0))emit("leaf",10,270+game.inkCursor%110);
+      }
+      for(const p of game.inkDrops){
+        if(p.life<=0)continue;
+        p.age+=dt;p.life-=dt;
+        if(p.kind!=="ring" && p.kind!=="smoke"){p.x+=p.vx*dt;p.y+=p.vy*dt;}
+        if(p.kind==="shell" || p.kind==="soil" || p.kind==="water")p.vy+=220*dt;
+        p.angle+=dt*3;
+      }
+      const decay = Math.pow(.78-.025*weaponTier(), step60);
       game.crosshair.kick *= decay;
       if (game.crosshair.kick < 0.2) game.crosshair.kick = 0;
 
@@ -395,7 +444,7 @@
         game.smoke.life -= step60;
         if (game.smoke.life <= 0) game.smoke = null;
       }
-      game.muzzleFlash = Math.max(0, game.muzzleFlash - step60);
+      game.muzzleFlash = Math.max(0, game.muzzleFlash - step60*(1+.09*weaponTier()));
 
       game.bullets.forEach((bullet) => {
         bullet.progress += 0.22 * step60;
@@ -484,7 +533,7 @@
       resetSharedEffects,
       resetFarm,
       resetPkMatch,
-      pointInside,
+      pointInside, pickBird, emit, feedback, weaponTier,
       applyBirdMotion,
       updateSharedEffects,
       createFeathers,

@@ -438,3 +438,13 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
   assert.equal(game.combo, 0);
   assert.equal(storage.getHuntingBag().shield_berry, undefined);
 });
+
+test("direct hits outrank the five-pixel gold margin and feedback stays bounded",()=>{
+  const api=createInitialState(), gold={x:0,y:0,radius:12,type:"golden"}, hazard={...gold,type:"bomb",x:29};
+  assert.equal(api.pickBird([gold],17,0),gold);
+  assert.equal(api.pickBird([hazard],46,0),null);
+  assert.equal(api.pickBird([gold,hazard],16,0),hazard);
+  api.emit("ink",0,0,200);assert.equal(api.game.inkDrops.length,96);
+  api.game.weaponId="starter-2";assert.equal(api.weaponTier(),0);
+  api.game.weaponId="legend-10";assert.equal(api.weaponTier(),4);
+});

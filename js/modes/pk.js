@@ -410,6 +410,7 @@
 
       bird.hitFlash = 7;
       bird.hp -= 1;
+      stateApi.feedback(bird,0);
       if (bird.type === "bomb") bird.hp = 0;
       if (bird.hp > 0) return true;
 
@@ -472,13 +473,11 @@
 
       if (!huntingApi.spendShell()) return;
 
-      const hit = [...pk.match.birds]
-        .filter((bird) => bird.alive)
-        .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
-        .find((bird) => stateApi.pointInside(bird, x, y));
+      const hit = stateApi.pickBird(pk.match.birds, x, y);
 
       huntingApi.fireBullet({ x, y });
       if (!hit) {
+        stateApi.emit("ring",x,y);
         game.runMisses += 1;
         storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
         stateApi.breakCombo();

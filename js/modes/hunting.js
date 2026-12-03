@@ -107,6 +107,8 @@
     function fireBullet(target) {
       const start = stateApi.hunterGunTip();
       game.muzzleFlash = 7;
+      stateApi.emit("shell",start.x,start.y);
+      stateApi.emit("smoke",start.x,start.y);
       game.smoke = { ...start, life: 26 };
       game.shake = Math.max(game.shake, huntingConfig.shotShake);
       game.bullets.push({
@@ -141,7 +143,7 @@
 
     function spendShell() {
       if (game.activeMode === "hunting" && game.rushLeft > 0) {
-        game.crosshair.kick = 9;
+        game.crosshair.kick = 9-stateApi.weaponTier();
         return true;
       }
       if (game.reloading) return false;
@@ -150,7 +152,7 @@
         return false;
       }
       game.ammo -= 1;
-      game.crosshair.kick = 9;
+      game.crosshair.kick = 9-stateApi.weaponTier();
       if (game.ammo === 0) startReload();
       ui.updateHud();
       return true;
@@ -280,6 +282,7 @@
       );
 
       ui.showFlockDamage(killed ? (bird.type === "golden" ? "Golden!" : "Down!") : `${Math.max(0, bird.hp)} HP`);
+      stateApi.feedback(bird,game.combo);
       audio.playSound("hit", game.combo);
       ui.unlockAchievement("first-shot");
       if (game.combo >= 10) ui.unlockAchievement("combo-10");
@@ -333,9 +336,7 @@
 
       if (!spendShell()) return;
 
-      const hit = [...game.birds]
-        .sort((a, b) => Math.hypot(x - a.x, y - a.y) - Math.hypot(x - b.x, y - b.y))
-        .find((bird) => stateApi.pointInside(bird, x, y));
+      const hit = stateApi.pickBird(game.birds, x, y);
 
       if (hit?.type === "bomb") {
         fireBullet(hit);
@@ -346,6 +347,7 @@
         hitBird(hit);
         pkApi.sendLobbyState();
       } else {
+        stateApi.emit("ring",x,y);
         fireBullet({ x, y });
         stateApi.addFloatingText("Miss", x, Math.max(24, y - 10), "#ff8090");
         handleMiss();

@@ -373,7 +373,7 @@
         paint(c, "M0 17 Q-1 0 -9 -10 M0 14 Q3 -1 8 -6 M-1 7 Q-6 -1 -11 0", null, "#667c60", 1.2);
         c.restore();
       }
-      if (rush) c.drawImage(layer("rush", W, H, rushWash), 0, 0, W, H);
+      if (rush > .005) { c.save(); c.globalAlpha=Number(rush)*(.94+.06*Math.cos(time*3)); c.drawImage(layer("rush",W,H,rushWash),0,0,W,H); c.restore(); }
     };
   }
   function plot(c, item, progress, time) {

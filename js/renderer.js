@@ -51,7 +51,7 @@
         ctx,
         mode === "farm",
         reducedMotion.matches ? 0 : clock,
-        mode === "pk" ? pk.match.frenzy : mode === "hunting" && game.rushLeft > 0,
+        mode === "pk" ? pk.match.frenzy : mode === "hunting" && game.rushWash,
       );
     }
 
@@ -74,10 +74,11 @@
           : speciesByColor.get(bird.color) || (bird.maxHp > 1 ? "eagle" : "sparrow");
       const r = bird.radius;
       ctx.save();
-      ctx.translate(bird.x, bird.y);
+      const held = !reducedMotion.matches && performance.now()<bird.stillUntil;
+      ctx.translate(held?bird.stillX:bird.x,held?bird.stillY:bird.y);
       ctx.save();
       ctx.scale(((bird.direction >= 0 ? 1 : -1) * r) / 19, r / 19);
-      art.bird(ctx, kind, bird.flap, bird.hitFlash);
+      art.bird(ctx, kind, held?bird.stillFlap:bird.flap, bird.hitFlash);
       ctx.restore();
       if (!falling && bird.maxHp > 1) {
         const left = -r * 0.78,
@@ -203,7 +204,7 @@
       ctx.save();
       ctx.translate(tip.x, tip.y);
       ctx.rotate(tip.angle);
-      ctx.scale(0.4 + game.muzzleFlash / 8, 0.45 + game.muzzleFlash / 9);
+      ctx.scale(0.4 + game.muzzleFlash / 8 + stateApi.weaponTier()*.12, 0.45 + game.muzzleFlash / 9);
       paint(ctx, "M0 0 L7 -5 L6 -2 L21 -7 L13 -1 L25 0 L12 2 L16 6 L5 3Z", "#dc9d56", "#ab7754", 0.8);
       paint(ctx, "M0 0 L14 -2 L9 0 L14 2 L4 2Z", cream, null);
       ctx.restore();
@@ -410,6 +411,17 @@
         drawPkScene();
       } else {
         drawHuntingScene();
+      }
+      if(!reducedMotion.matches)for(const p of game.inkDrops){
+        if(p.life<=0)continue;
+        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);ctx.globalAlpha=Math.min(.8,p.life*2);
+        if(p.kind==="ring" || p.kind==="smoke"){
+          ctx.strokeStyle=p.kind==="smoke"?"#a8a895":"#c5b59c";ctx.lineWidth=.9;
+          ctx.beginPath();ctx.ellipse(0,0,3+p.age*22,2+p.age*18,0,0,Math.PI*2);ctx.stroke();
+        }else if(p.kind==="star") art.sparkle(ctx,0,0,2.4);
+        else if(p.kind==="shell"){ctx.fillStyle="#b49357";ctx.fillRect(-3,-1.4,6,2.8);}
+        else oval(ctx,0,0,p.kind==="leaf"?5:2.8,1.6,({leaf:"#899b74",soil:"#926f54",water:"#86acb6",ink:"#78685a"})[p.kind]);
+        ctx.restore();
       }
       drawFloatingTexts();
       drawPausedOverlay();

@@ -132,19 +132,19 @@
   ];
 
   const weaponCatalog = [
-    { id: "starter-2", name: "Starter 2", magazine: 2, damage: 1, reloadSec: 0.82, price: 0 },
-    { id: "mag-3", name: "Pocket 3", magazine: 3, damage: 1, reloadSec: 0.8, price: 12 },
-    { id: "mag-4", name: "Field 4", magazine: 4, damage: 1, reloadSec: 0.78, price: 18 },
-    { id: "mag-5", name: "Trail 5", magazine: 5, damage: 1, reloadSec: 0.78, price: 24 },
-    { id: "mag-6", name: "Ranger 6", magazine: 6, damage: 1, reloadSec: 0.76, price: 30 },
-    { id: "mag-7", name: "Hawk 7", magazine: 7, damage: 1, reloadSec: 0.76, price: 36 },
-    { id: "mag-8", name: "Eagle 8", magazine: 8, damage: 1, reloadSec: 0.74, price: 42 },
-    { id: "mag-9", name: "Storm 9", magazine: 9, damage: 1, reloadSec: 0.74, price: 48 },
-    { id: "mag-10", name: "Sky 10", magazine: 10, damage: 1, reloadSec: 0.72, price: 55 },
-    { id: "dmg-2", name: "Power 2", magazine: 3, damage: 2, reloadSec: 0.78, price: 32 },
-    { id: "dmg-3", name: "Power 3", magazine: 3, damage: 3, reloadSec: 0.76, price: 46 },
-    { id: "dmg-4", name: "Power 4", magazine: 4, damage: 4, reloadSec: 0.74, price: 60 },
-    { id: "legend-10", name: "Legend 10", magazine: 10, damage: 5, reloadSec: 0.6, price: 90 },
+    { id: "starter-2", name: "Starter 2", magazine: 2, damage: 1, reloadSec: 0.76, price: 0 },
+    { id: "mag-3", name: "Pocket 3", magazine: 3, damage: 1, reloadSec: 0.74, price: 12 },
+    { id: "mag-4", name: "Field 4", magazine: 4, damage: 1, reloadSec: 0.72, price: 18 },
+    { id: "mag-5", name: "Trail 5", magazine: 5, damage: 1, reloadSec: 0.72, price: 24 },
+    { id: "mag-6", name: "Ranger 6", magazine: 6, damage: 1, reloadSec: 0.70, price: 30 },
+    { id: "mag-7", name: "Hawk 7", magazine: 7, damage: 1, reloadSec: 0.70, price: 36 },
+    { id: "mag-8", name: "Eagle 8", magazine: 8, damage: 1, reloadSec: 0.68, price: 42 },
+    { id: "mag-9", name: "Storm 9", magazine: 9, damage: 1, reloadSec: 0.68, price: 48 },
+    { id: "mag-10", name: "Sky 10", magazine: 10, damage: 1, reloadSec: 0.66, price: 55 },
+    { id: "dmg-2", name: "Power 2", magazine: 3, damage: 2, reloadSec: 0.72, price: 32 },
+    { id: "dmg-3", name: "Power 3", magazine: 3, damage: 3, reloadSec: 0.70, price: 46 },
+    { id: "dmg-4", name: "Power 4", magazine: 4, damage: 4, reloadSec: 0.68, price: 60 },
+    { id: "legend-10", name: "Legend 10", magazine: 10, damage: 5, reloadSec: 0.54, price: 90 },
   ];
 
   const difficulties = {

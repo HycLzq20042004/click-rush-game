@@ -28,9 +28,26 @@
       if (result.status === "purchased") ui.showToast(`Purchased: ${result.weapon.name}`, "");
     }
 
+    const coins = [];
+    let coinIndex = 0;
+    function coinFlight(point) {
+      if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+      let img=coins[coinIndex];
+      if(!img){img=root.BirdRush.art.picture("coins"); document.body.append(img);coins[coinIndex]=img;}
+      coinIndex=(coinIndex+1)%4;
+      const target=els.coinBalance.getBoundingClientRect();
+      const from=point?document.querySelector("#game").getBoundingClientRect():els.menuContent.getBoundingClientRect();
+      const x=from.left+from.width*(point?point.x/720:.5),y=from.top+from.height*(point?point.y/480:.5);
+      img.style.cssText="position:fixed;z-index:30;pointer-events:none;width:22px;height:22px;left:0;top:0;opacity:0";
+      img.getAnimations().forEach(a=>a.cancel());
+      const dx=target.left-x,dy=target.top-y;
+      img.animate(Array.from({length:13},(_,i)=>{const t=i/12;return {transform:"translate("+(x+dx*t)+"px,"+(y+dy*t-160*t*(1-t))+"px)",opacity:1-t*.6};}),{duration:440});
+      els.coinBalance.animate([{transform:"scale(1)"},{transform:"scale(1.12)"},{transform:"scale(1)"}],{delay:350,duration:180});
+    }
     function sellItem(itemId, amount) {
       const result = storage.sellBagItem(itemId, amount);
       if (result.sold > 0) {
+        coinFlight();
         ui.showToast(`Sold ${result.sold} ${result.item.name} for ${result.coins} coins`, "");
       }
       ui.updateLoadoutDisplay();
@@ -275,7 +292,7 @@
     return {
       equipWeapon,
       buyWeapon,
-      sellItem,
+      coinFlight, sellItem,
       setDifficulty,
       setGender,
       setAvatar,
