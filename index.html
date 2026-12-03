@@ -46,8 +46,10 @@
       </div>
       <div id="overlay" class="overlay">
         <div class="overlay-inner">
+        <div data-result-art aria-hidden="true"></div>
         <h1 id="overlayTitle">Bird Rush</h1>
         <p id="overlayText">Pick a mode, tune your hunter, and clear every flying flock.</p>
+        <section data-result-summary aria-label="Round results"></section>
         <div id="challengeInvite" hidden>
           <p id="challengeBrief"></p>
           <button id="acceptChallenge" data-art="ghost" type="button">Play Ghost challenge</button>
@@ -139,6 +141,7 @@
           <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
         </div>
         <button id="startButton" type="button">Start</button>
+        <button type="button" data-result-menu class="ghost-button">Back to Menu</button>
         <div id="pkResultActions" class="pk-result-actions hidden">
           <button id="restartPkButton" type="button">Restart PK</button>
           <button id="backToMenuButton" class="ghost-button" type="button">Back to Menu</button>
@@ -170,11 +173,11 @@
         <div><span class="label">Flocks</span><strong id="opponentBosses">0 / 0</strong></div>
         <div><span class="label">Status</span><strong id="opponentTime">-</strong></div>
         <div>
-          <span class="label">Player 1</span>
+          <span class="label">You</span>
           <strong><span id="pkPlayerOneName">Waiting</span> <span id="pkPlayerOneScore">0</span></strong>
         </div>
         <div>
-          <span class="label">Player 2</span>
+          <span class="label">Opponent</span>
           <strong><span id="pkPlayerTwoName">Waiting</span> <span id="pkPlayerTwoScore">0</span></strong>
         </div>
         <div><span class="label">You Are</span><strong id="pkRoleLabel">Not joined</strong></div>

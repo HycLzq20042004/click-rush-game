@@ -153,6 +153,10 @@
         clientId: pk.clientId,
         roomCode: pk.roomCode,
         name: ui.getPlayerName(),
+        avatar: game.avatar,
+        gender: game.gender,
+        weapon: game.weaponId,
+        skin: game.skin,
         score: game.score,
         difficulty: stateApi.getDifficulty().label,
         bossesDefeated: game.flocksDefeated,
@@ -307,7 +311,9 @@
       pk.match.nextBirdId = matchState.nextBirdId || pk.match.nextBirdId;
       pk.match.winner = matchState.winner || "";
 
-      pk.match.birds = (matchState.birds || []).map((incoming) => {
+      pk.match.birds = (matchState.birds || []).map((bird) => {
+        // The host owns the shared coordinate system. Project each snapshot exactly once.
+        const incoming = pk.role === "player2" ? { ...bird, x: LOGICAL_WIDTH - bird.x, direction: -bird.direction } : bird;
         const oldBird = previous.get(incoming.id);
         if (oldBird?.alive && !incoming.alive) {
           createPkKillVisual(incoming);
@@ -473,6 +479,7 @@
 
       if (!huntingApi.spendShell()) return;
 
+      sendPkEvent("pk-shot", { x, y });
       const hit = stateApi.pickBird(pk.match.birds, x, y);
 
       huntingApi.fireBullet({ x, y });
@@ -505,6 +512,7 @@
       huntingApi.updateReload(dt);
       stateApi.updateSharedEffects(dt);
 
+      pk.match.rivalAim.flash = Math.max(0, pk.match.rivalAim.flash - dt);
       const prevTimeLeft = pk.match.timeLeft;
       const prevFrenzy = pk.match.frenzy;
       pk.match.elapsedSec += dt;
@@ -544,6 +552,7 @@
             if (pk.match.botCooldown <= 0) {
               const target = pk.match.birds.find(b => b.alive && b.type !== "bomb" && b.x > 0 && b.x < LOGICAL_WIDTH);
               if (target) {
+                Object.assign(pk.match.rivalAim, { x: LOGICAL_WIDTH - target.x, y: target.y, flash: .14 });
                 applyPkHit(target.id, "player2");
                 pk.match.botCooldown = pk.botDifficulty === "hard" ? 1.25 : 3.5;
                 ui.renderOpponent();
@@ -588,6 +597,7 @@
       const p1Score = pk.match.scores.player1 || 0;
       const p2Score = pk.match.scores.player2 || 0;
       pk.match.winner = overrideWinner || computePkWinner(p1Score, p2Score);
+      pk.match.finishNote = overrideWinner ? "Opponent left the match. " : "";
       if (!game.ghost && (overrideWinner || pk.match.winner === (pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins"))) {
         storage.recordCareer({ pkWins: 1 }, ui.unlockAchievement);
       }
@@ -627,15 +637,19 @@
       }
       sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
       pk.match.active = false;
-      pk.match.phase = "idle";
+      pk.match.phase = "ended";
+      pk.match.winner = pk.role === "player1" ? "Player 2 Wins" : "Player 1 Wins";
+      pk.match.finishNote = "You left the match. ";
       game.running = false;
       game.activeMode = "idle";
-      game.viewMode = "hunting";
+      game.viewMode = "pk";
       cancelAnimationFrame(game.animationId);
       game.animationId = null;
       audio.stopMusic();
       ui.setPkStatus("You left the PK match.");
-      ui.backToMenu();
+      ui.showPkResults();
+      ui.updateHud();
+      ui.renderOpponent();
     }
 
     async function challengeBot(difficulty) {
@@ -703,7 +717,7 @@
         // Opponent disconnected
         const wasPlaying = pk.match.active;
         pk.opponent = null;
-        resolvePkRole();
+        if (!wasPlaying) resolvePkRole();
         cancelPkCountdown("Opponent disconnected.", false);
         if (wasPlaying) {
           finishPkMatch("Opponent Disconnected");
@@ -860,6 +874,13 @@
       on("broadcast", { event: "pk-sync" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         if (!isPkHost()) applyPkSync(payload.match);
+      });
+
+      on("broadcast", { event: "pk-shot" }, ({ payload }) => {
+        if (!pk.match.active || !payload || payload.roomCode !== pk.roomCode || payload.clientId !== pk.opponent?.clientId) return;
+        const { x, y } = payload;
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > LOGICAL_WIDTH || y < 0 || y > LOGICAL_HEIGHT) return;
+        Object.assign(pk.match.rivalAim, { x, y, flash: .14 });
       });
 
       on("broadcast", { event: "pk-hit" }, ({ payload }) => {

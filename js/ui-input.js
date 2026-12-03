@@ -159,6 +159,7 @@
         }
         modes.pk.readyForRematch();
       });
+      on(els.overlay.querySelector("[data-result-menu]"), "click", ui.backToMenu);
       on(els.backToMenuButton, "click", ui.backToMenu);
       on(els.restartButton, "click", handleRestart);
       if (els.pauseButton) on(els.pauseButton, "click", togglePause);

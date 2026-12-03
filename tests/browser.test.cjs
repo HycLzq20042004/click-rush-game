@@ -41,11 +41,13 @@ browserTest("HTTP canvas, shot, reload, pause, farm and server settings", async 
   await page.keyboard.press("p");
   assert.equal(await page.textContent("#pauseButton"), "Pause");
   await page.click("#quitButton");
+  await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
   await page.click('[data-mode="farm"]');
   await page.click("#startButton");
   await stageClick(page, 115, 425);
   assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[0].crop));
   await page.click("#quitButton");
+  await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
   await page.click("#openSettingsButton");
   await page.click(".pk-server-settings summary");
   assert.ok(await page.locator("[data-pk-url]").isEditable());
@@ -178,6 +180,7 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
   }
   assert.match(await page.textContent("#powerStatus"), /Rush/);
   await page.click("#quitButton");
+  await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
   await page.click("#openAchievementsButton");
   assert.match(await page.textContent(".career-grid"), /Accuracy100%/);
   assert.equal(await page.locator("#menuContent .achievement-item").count(), 16);
@@ -311,10 +314,26 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   await target.evaluate(bird => Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 }));
   await stageClick(shooter, 310, 210);
   for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0);
+  const second = shooter === host ? guest : host;
+  await target.evaluate(bird => {
+    BirdRush.debug.stateApi.pk.match.birds.push({ ...bird, id: "mirror-target", x: 180,
+      y: 210, startY: 210, direction: 1, speed: 0, radius: 35, hp: 1, alive: true });
+  });
+  await second.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.some(b =>
+    b.id === "mirror-target" && Math.abs(b.x - 540) < 12 && b.direction === -1));
+  await stageClick(second, 540, 210);
+  await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.rivalAim.x > 530 &&
+    BirdRush.debug.stateApi.pk.match.scores.player2 > 0);
+  await second.waitForFunction(() => Number(document.querySelector("#pkPlayerOneScore").textContent) > 0);
   await host.click("#quitButton");
   await guest.locator("#restartPkButton").waitFor();
+  assert.ok(await guest.isVisible('[data-result="pk"] [data-result-summary]'));
+  assert.equal(await guest.isVisible("#readyPkButton"), false);
+  assert.equal(await guest.locator("[data-result-summary] span").first().textContent(), "You");
+  assert.equal(await host.textContent("#overlayTitle"), "Defeat");
+  assert.equal(await guest.textContent("#overlayTitle"), "Victory");
   await guest.click("#restartPkButton");
-  await host.click("#readyPkButton");
+  await host.click("#restartPkButton");
   for (const page of [host, guest]) {
     await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active, null, { timeout: 10000 });
     assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.roomCode), "BIRDS-2");

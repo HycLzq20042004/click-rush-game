@@ -140,10 +140,12 @@
     function updatePkPanel() {
       if (ui.renderGhostScores()) return;
       const players = pk.match.players;
-      ui.setText(els.pkPlayerOneName, ui.safeName(players.player1, "Player 1"));
-      ui.setText(els.pkPlayerTwoName, ui.safeName(players.player2, "Player 2"));
-      ui.setText(els.pkPlayerOneScore, pk.match.scores.player1 || 0);
-      ui.setText(els.pkPlayerTwoScore, pk.match.scores.player2 || 0);
+      const own = pk.role || "player1";
+      const other = own === "player1" ? "player2" : "player1";
+      ui.setText(els.pkPlayerOneName, ui.safeName(players[own], "You"));
+      ui.setText(els.pkPlayerTwoName, ui.safeName(players[other], "Opponent"));
+      ui.setText(els.pkPlayerOneScore, pk.match.scores[own] || 0);
+      ui.setText(els.pkPlayerTwoScore, pk.match.scores[other] || 0);
       ui.setText(els.pkRoleLabel, pk.botDifficulty ? "You are Player 1" : pk.connected ? `You are ${pk.role === "player2" ? "Player 2" : "Player 1 (Host)"}` : "Not joined");
       ui.setText(els.pkFrenzyLabel, pk.match.frenzy ? "Frenzy Time" : "Off");
 

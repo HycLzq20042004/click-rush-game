@@ -19,7 +19,18 @@
       updateStartButtonLabel();
     }
 
+    function showSettlement(mode, cards) {
+      els.overlay.dataset.result = mode;
+      const summary = els.overlay.querySelector("[data-result-summary]");
+      summary.replaceChildren(...cards.map(([label, value]) =>
+        ui.element("div", "", ui.element("span", "", label), ui.element("strong", "", String(value)))));
+      const illustration = els.overlay.querySelector("[data-result-art]");
+      illustration.replaceChildren(root.BirdRush.art.picture(game.ghost ? "ghost" : mode));
+      els.overlay.querySelector("[data-result-menu]").hidden = mode !== "hunting" && !game.ghost;
+    }
+
     function resetOverlayToMenu() {
+      delete els.overlay.dataset.result;
       ui.clearChallengeView();
       ui.setText(els.overlayTitle, DEFAULT_TITLE);
       ui.setText(els.overlayText, DEFAULT_TEXT);
@@ -62,6 +73,7 @@
     }
 
     function enterPlayView() {
+      delete els.overlay.dataset.result;
       ui.closeMenu();
       ui.beginChallengeRun();
       els.overlay.classList.add("hidden");
@@ -94,6 +106,10 @@
       const flocks = stateApi.getFlocks();
       const totalShots = game.runHits + game.runMisses;
       const accuracy = totalShots > 0 ? Math.round((game.runHits / totalShots) * 100) : 0;
+      const cards = game.ghost
+        ? [["You", game.score], [game.ghost.name, game.ghost.score]]
+        : [["Final score", game.score], ["Flocks cleared", game.flocksDefeated + " / " + flocks.length]];
+      showSettlement("hunting", cards);
       const lootText = storage.formatLootList(game.lootEarnedThisRun, "No birds collected");
       ui.setText(els.resultPlayer, game.playerName);
       ui.setText(els.resultScore, game.score);
@@ -139,6 +155,10 @@
       const totalShots = farm.runHits + farm.runMisses;
       const accuracy = totalShots > 0 ? Math.round((farm.runHits / totalShots) * 100) : 0;
       if (reason !== "quit") context.audio.playResult(Object.values(farm.harvest).some(count => count > 0));
+      showSettlement("farm", [
+        ["Harvested", Object.values(farm.harvest).reduce((sum, n) => sum + n, 0)],
+        ["Birds defeated", farm.birdsDefeated], ["Lost crops", farm.lostCrops]
+      ]);
       const harvest = storage.formatLootList(farm.harvest, "No crops");
       els.resultPanel.classList.add("hidden");
       els.pkResultActions.classList.remove("hidden");
@@ -156,24 +176,25 @@
     }
 
     function showPkResults() {
-      if (!game.ghost && pk.match.winner && pk.match.winner !== "Draw") {
-        const ownWin = pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins";
-        context.audio.playResult(pk.match.winner === ownWin || pk.match.winner === "Opponent Disconnected" ||
-          pk.match.winner === ui.getPlayerName() + " Wins (Opponent Left)");
-      }
+      const winner = pk.match.winner;
+      const draw = !winner || winner === "Draw";
+      const won = winner === (pk.role === "player2" ? "Player 2 Wins" : "Player 1 Wins") ||
+        winner === "Opponent Disconnected" || winner === ui.getPlayerName() + " Wins (Opponent Left)";
+      if (!game.ghost && !draw) context.audio.playResult(won);
       const stats = pk.match.stats;
       const p1 = pk.match.scores.player1 || 0;
       const p2 = pk.match.scores.player2 || 0;
-      const n1 = ui.safeName(pk.match.players.player1, "Player 1");
-      const n2 = ui.safeName(pk.match.players.player2, "Player 2");
+      const localFirst = pk.role !== "player2";
+      const rivalName = game.ghost?.name || pk.match.players[localFirst ? "player2" : "player1"];
+      showSettlement("pk", [["You", localFirst ? p1 : p2], [rivalName, game.ghost?.score ?? (localFirst ? p2 : p1)]]);
       els.resultPanel.classList.add("hidden");
       els.startButton.classList.add("hidden");
       els.pkResultActions.classList.remove("hidden");
       ui.setText(els.restartPkButton, pk.connected || pk.botDifficulty ? "Rematch" : "Back to Lobby");
-      ui.setText(els.overlayTitle, pk.match.winner || "Draw");
+      ui.setText(els.overlayTitle, draw ? "Draw" : won ? "Victory" : "Defeat");
       ui.setText(
         els.overlayText,
-        `${n1}: ${p1} | ${n2}: ${p2}. Normal birds ${stats.normal.player1 + stats.normal.player2}, ` +
+        `${pk.match.finishNote}Normal birds ${stats.normal.player1 + stats.normal.player2}, ` +
           `golden birds ${stats.golden.player1 + stats.golden.player2}, bomb birds ${stats.bomb.player1 + stats.bomb.player2}.`,
       );
       els.overlay.classList.remove("hidden");

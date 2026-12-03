@@ -51,7 +51,9 @@
       spawnCooldown: 0,
       endingElapsed: 0,
       winner: "",
+      finishNote: "",
       lastOpponentHitAt: 0,
+      rivalAim: { x: 360, y: 175, flash: 0 },
     };
   }
 

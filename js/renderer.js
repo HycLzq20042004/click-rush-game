@@ -153,28 +153,46 @@
       });
     }
 
-    function drawHunter() {
+    function drawHunter(rival = false) {
+      const config = root.BirdRush.config;
+      const look = pk.opponent || {};
+      const avatar = rival ? (Object.hasOwn(config.avatarOptions, look.avatar) ? config.avatarOptions[look.avatar] : config.avatarOptions.night) : stateApi.getAvatar();
+      const gender = rival && Object.hasOwn(config.genderOptions, look.gender) ? config.genderOptions[look.gender] : stateApi.getGender();
+      const weapon = rival ? config.getWeapon(look.weapon) : stateApi.getEquippedWeapon();
+      const skin = rival && Object.hasOwn(art.skinInk, look.skin) ? look.skin : rival ? "teal" : game.skin;
+      const aim = pk.match.rivalAim;
       const hunter = stateApi.hunterPosition();
-      const recoil = reducedMotion.matches ? 0 : game.muzzleFlash * 0.4;
+      const recoil = reducedMotion.matches ? 0 : rival ? aim.flash * 18 : game.muzzleFlash * 0.4;
       ctx.save();
+      if (rival) {
+        ctx.translate(LOGICAL_WIDTH, 0);
+        ctx.scale(-1, 1);
+      }
       ctx.translate(hunter.x, hunter.y);
       oval(ctx, 1, 37, 21, 3, "rgba(77,76,58,.26)");
       paint(ctx, "M-13 1 L14 0 L12 21 L15 33 L7 35 L1 13 L-4 34 L-13 34 L-10 17Z", "#67716a");
       paint(ctx, "M-14 29 L-4 30 L-5 36 L-17 36Z M6 30 L14 28 L20 34 L19 36 L7 36Z", "#675749");
       ctx.save();
       ctx.translate(-recoil * 0.3, -9);
-      art.portrait(ctx, stateApi.getAvatar(), stateApi.getGender());
+      art.portrait(ctx, avatar, gender);
       ctx.restore();
       ctx.save();
       ctx.translate(16, -38);
-      ctx.rotate(stateApi.getAimAngle());
-      art.gun(ctx, stateApi.getEquippedWeapon(), art.skinInk[game.skin], recoil);
+      const angle = rival ? Math.atan2(aim.y - hunter.y + 38, aim.x - hunter.x - 16) : stateApi.getAimAngle();
+      ctx.rotate(angle);
+      art.gun(ctx, weapon, art.skinInk[skin], recoil);
+      if (rival && aim.flash > 0 && !reducedMotion.matches) {
+        ctx.globalAlpha = Math.min(1, aim.flash * 8);
+        line(ctx, 44, 0, Math.hypot(aim.x - hunter.x - 16, aim.y - hunter.y + 38), 0, "#c29a60", 1);
+        art.sparkle(ctx, 44, 0, 5);
+        ctx.globalAlpha = 1;
+      }
       oval(ctx, -2 - recoil, 3, 3.8, 2.8, "#ddb38e", -0.35);
       ctx.restore();
       paint(
         ctx,
         "M-11 -31 Q-8 -35 -4 -31 L1 -23 L12 -32 L16 -28 Q10 -18 1 -17 Q-5 -17 -11 -28Z",
-        stateApi.getAvatar().shirt,
+        avatar.shirt,
       );
       paint(ctx, "M10 -30 l6 -5 3 3 -5 6Z", "#dab08c");
       ctx.restore();
@@ -292,6 +310,7 @@
       drawFeathers();
       drawBullets();
       drawHitBursts();
+      if (game.viewMode === "pk") drawHunter(true);
       drawHunter();
       drawMuzzleFlash();
       ctx.restore();
@@ -323,17 +342,23 @@
     }
 
     function drawPkScene() {
+      ctx.save();
+      if (pk.role === "player2") {
+        ctx.translate(LOGICAL_WIDTH, 0);
+        ctx.scale(-1, 1);
+      }
       drawBackground("pk");
+      ctx.restore();
       actors(pk.match.birds);
       ctx.save();
       for (const [role, x] of [
-        ["player1", 10],
-        ["player2", 508],
+        [pk.role || "player1", 10],
+        [pk.role === "player2" ? "player1" : "player2", 508],
       ]) {
         plate(x, 10, 202, 39);
         ctx.fillStyle = ink;
         ctx.font = "bold 14px Georgia, serif";
-        ctx.fillText(pk.match.players[role], x + 14, 34, 125);
+        ctx.fillText((x === 10 ? "You · " : "") + pk.match.players[role], x + 14, 34, 125);
         ctx.textAlign = "right";
         ctx.font = "bold 22px Georgia, serif";
         ctx.fillText(pk.match.scores[role], x + 190, 37);
