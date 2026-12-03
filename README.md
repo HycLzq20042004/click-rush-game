@@ -59,6 +59,8 @@ Settings → Transfer save copies a versioned code for progress, settings, daily
 - **Ghost challenges** work without a server. Finish a hunt or a PK match, choose a nickname and select **Copy challenge link**. The recipient races the recorded score under the original mode and difficulty, sees the live gap and can replay or send a counter-challenge. Farm buffs are disabled during a Ghost race. Challenge points have a floor of zero. Scores are sampled every four seconds and at the finish. Links include a checksum for accidental damage; anyone can author a friendly challenge. From a local file, sharing generates a Pages link. To play an already received challenge offline, append its `?challenge=…` query to your local `index.html`.
 - **Bot practice** runs entirely on the device, with Easy and Hard opponents, a countdown, scoring and rematches.
 
+Online PK downloads its SHA-384-pinned SDK on first use (up to 30 seconds). Opening the WebSocket, joining the channel and confirming presence each have a nine-second deadline.
+
 The [Supabase keepalive workflow](.github/workflows/supabase-keepalive.yml) checks the default project's Auth health endpoint on days 1, 6, 11, 16, 21, 26 and 31 at 03:00 UTC and supports manual runs. Each run makes one read-only GET with the public key and a ten-second timeout. Run `node scripts/supabase-keepalive.cjs` locally to see the HTTP status or connection error. A health check cannot restore a paused project or repair missing DNS.
 
 ## Rush and farm supplies

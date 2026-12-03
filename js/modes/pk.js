@@ -59,13 +59,21 @@
       return custom || config.defaultSupabaseConfig || supabaseConfig;
     }
 
-    function createClient() {
+    function createClient(onOpen) {
       if (typeof window === "undefined" || !window.supabase) return null;
       const cfg = getActiveServerConfig();
       try {
         return window.supabase.createClient(cfg.url, cfg.publishableKey, {
           // PK uses anonymous Presence and Broadcast, without a browser auth session.
           accessToken: async () => null,
+          realtime: window.WebSocket ? {
+            transport: class extends window.WebSocket {
+              constructor(...args) {
+                super(...args);
+                this.addEventListener("open", onOpen, { once: true });
+              }
+            },
+          } : {},
         });
       } catch {
         return null;
@@ -80,12 +88,18 @@
       if (typeof document === "undefined" || window.supabase) return;
       await new Promise(resolve => {
         const source = document.getElementById("pkLibrary").content.querySelector("script");
+        const preconnect = document.createElement("link");
+        preconnect.rel = "preconnect";
+        preconnect.href = getActiveServerConfig().url;
+        preconnect.crossOrigin = "anonymous";
+        document.head.append(preconnect);
         const script = document.createElement("script");
         script.src = source.src;
         script.integrity = source.integrity;
         script.crossOrigin = source.crossOrigin;
         cancelLibraryLoad = script.onload = script.onerror = () => {
           script.onload = script.onerror = cancelLibraryLoad = null;
+          preconnect.remove();
           script.remove();
           resolve();
         };
@@ -766,22 +780,32 @@
         if (request === roomRequest) leavePkRoom(message, true);
       };
       const timedOut = () => fail("连接超时。请重试，或选择 Bot 陪练。");
-      pk.connectTimer = setTimeout(timedOut, pkConfig.connectTimeoutMs);
+      const renewDeadline = () => {
+        if (request !== roomRequest || pk.connected) return;
+        clearConnectTimer();
+        pk.connectTimer = setTimeout(timedOut, pkConfig.connectTimeoutMs);
+      };
+      if (typeof document !== "undefined" && !window.supabase) {
+        ui.setPkStatus("Loading Online PK library…");
+        pk.connectTimer = setTimeout(() => fail("联机组件下载超时。请重试或切换 Bot 陪练。"), 30000);
+      }
       try {
         await loadLibrary();
         if (request !== roomRequest) return;
-        supabaseClient = createClient();
+        supabaseClient = createClient(renewDeadline);
         if (!supabaseClient) {
           fail("无法加载联机服务。可切换 Bot 陪练或检查服务器设置。");
           return;
         }
-        subscribeToRoom(roomCode, fail, timedOut);
+        ui.setPkStatus("Connecting to room " + roomCode + "...");
+        renewDeadline();
+        subscribeToRoom(roomCode, fail, timedOut, renewDeadline);
       } catch {
         fail("连接失败。请检查网络或自定义服务器设置。");
       }
     }
 
-    function subscribeToRoom(roomCode, fail, timedOut) {
+    function subscribeToRoom(roomCode, fail, timedOut, renewDeadline) {
       pk.channel = supabaseClient.channel(`click-rush-pk-${roomCode}`, {
         config: {
           broadcast: { self: false },
@@ -859,6 +883,7 @@
       channel.subscribe(async (status) => {
         if (channel !== pk.channel) return;
         if (status === "SUBSCRIBED") {
+          renewDeadline();
           try {
             const result = await channel.track({ clientId: pk.clientId, name: ui.getPlayerName(), ready: false });
             if (result && result !== "ok") throw new Error("Presence not acknowledged");
@@ -880,7 +905,8 @@
         } else if (status === "CHANNEL_ERROR" || status === "CLOSED") {
           fail(pk.connected ? "联机已断开。可重试连接或切换 Bot 陪练。" : "连接失败。请检查网络或自定义服务器设置。");
         }
-      }, pkConfig.connectTimeoutMs);
+      // The SDK starts this clock before WS open. The application bounds each stage separately.
+      }, 2 * pkConfig.connectTimeoutMs);
     }
 
     function togglePkReady() {

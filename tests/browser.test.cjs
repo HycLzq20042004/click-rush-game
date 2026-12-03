@@ -358,3 +358,34 @@ browserTest("offline illustration plates and stage backgrounds survive mode and 
   });
   assert.deepEqual(counts, [1,0,1]);
 });
+
+browserTest("a successful WebSocket upgrade and channel join each start a fresh presence deadline", async (page, url) => {
+  await page.addInitScript(require("./connection-fixture.cjs"));
+  await page.goto(url + "/?room=deadlines");
+  await page.click("#tutorialCloseButton");
+  await page.evaluate(() => {
+    window.WebSocket = class extends EventTarget {};
+    const create = window.supabase.createClient;
+    window.supabase.createClient = (...args) => {
+      window.testSocket = new args[2].realtime.transport();
+      return create(...args);
+    };
+  });
+  await page.clock.install();
+  await page.click("#connectPkButton");
+  await page.waitForFunction(() => window.pkTransport.attempts.length === 1);
+  await page.clock.fastForward(8000);
+  await page.evaluate(() => window.testSocket.dispatchEvent(new Event("open")));
+  await page.clock.fastForward(8000);
+  await page.evaluate(() => {
+    const room = window.pkTransport.attempts[0];
+    room.track = () => new Promise(resolve => { window.ackPresence = resolve; });
+    room.notify("SUBSCRIBED");
+  });
+  await page.clock.fastForward(8000);
+  await page.evaluate(() => window.ackPresence("ok"));
+  await page.waitForFunction(() => BirdRush.debug.stateApi.pk.connected);
+  await page.clock.fastForward(10000);
+  assert.equal(await page.isVisible("#pkRecovery"), false);
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.connectTimer), null);
+});

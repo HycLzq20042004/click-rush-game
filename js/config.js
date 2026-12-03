@@ -15,10 +15,10 @@
       : {};
 
   const defaultSupabaseConfig = {
-    url: userConfig.supabaseUrl || "https://rsinnvatonswvvvaeila.supabase.co",
+    url: userConfig.supabaseUrl || "https://hgoeyswwtlufodlrbdjt.supabase.co",
     publishableKey:
       userConfig.supabasePublishableKey ||
-      "sb_publishable_nevhagAJS7LcGshDxTK0Hw_Qare-apH",
+      "sb_publishable_mkw7MBlMsSxCWbXuEXphXQ__GhkPVbi",
   };
 
   const supabaseConfig = { ...defaultSupabaseConfig };
