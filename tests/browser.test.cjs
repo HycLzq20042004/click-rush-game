@@ -315,6 +315,21 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   await stageClick(shooter, 310, 210);
   for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0);
   const second = shooter === host ? guest : host;
+  // A delayed host snapshot must never undo a confirmed hit or rewind the match.
+  await second.evaluate(() => {
+    const {pk} = BirdRush.debug.stateApi;
+    const bus = new BroadcastChannel("click-rush-pk-" + pk.roomCode);
+    bus.postMessage({type: "broadcast", event: "pk-sync", payload: {
+      clientId: pk.opponent.clientId, roomCode: pk.roomCode, match: {
+        roundId: pk.match.roundId, sequence: 1, phase: "playing", elapsedSec: 0,
+        duration: 60, timeLeft: 60, scores: {player1: 0, player2: 0}, birds: []
+      }
+    }});
+    bus.close();
+  });
+  await second.waitForTimeout(30);
+  assert.ok(await second.evaluate(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0));
+
   await target.evaluate(bird => {
     BirdRush.debug.stateApi.pk.match.birds.push({ ...bird, id: "mirror-target", x: 180,
       y: 210, startY: 210, direction: 1, speed: 0, radius: 35, hp: 1, alive: true });

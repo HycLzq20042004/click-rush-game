@@ -141,6 +141,7 @@
         payload: {
           roomCode: pk.roomCode,
           clientId: pk.clientId,
+          roundId: pk.match.roundId,
           ...payload,
         },
       });
@@ -246,6 +247,8 @@
 
     function serializePkMatch() {
       return {
+        roundId: pk.match.roundId,
+        sequence: ++pk.match.sequence,
         phase: pk.match.phase,
         elapsedSec: Number(pk.match.elapsedSec.toFixed(2)),
         duration: pk.match.duration,
@@ -293,12 +296,24 @@
     }
 
     function applyPkSync(matchState) {
-      if (!matchState) return;
+      if (!matchState || !pk.match.active) return false;
+      if (pk.match.roundId && matchState.roundId !== pk.match.roundId) return false;
+      if (Number.isSafeInteger(matchState.sequence)) {
+        if (matchState.sequence <= pk.match.sequence) return false;
+        pk.match.sequence = matchState.sequence;
+      } else if (matchState.elapsedSec < pk.match.lastHostTime) return false;
+      pk.match.lastHostTime = matchState.elapsedSec;
+      const oldTime = pk.match.timeLeft;
+      const oldPhase = pk.match.phase;
+      const oldScores = pk.match.scores;
       const previous = new Map(pk.match.birds.map((bird) => [bird.id, bird]));
       pk.match.phase = matchState.phase;
-      pk.match.elapsedSec = matchState.elapsedSec ?? pk.match.elapsedSec;
+      const drift = matchState.elapsedSec - pk.match.elapsedSec;
+      const catchingUp = drift > 1;
+      if (catchingUp) pk.match.elapsedSec = matchState.elapsedSec;
+      pk.match.clockDrift = catchingUp ? 0 : drift;
       pk.match.duration = matchState.duration || pkConfig.duration;
-      pk.match.timeLeft = matchState.timeLeft;
+      pk.match.timeLeft = Math.min(pk.match.timeLeft, matchState.timeLeft);
       pk.match.frenzy = Boolean(matchState.frenzy);
       pk.match.scores = matchState.scores || pk.match.scores;
       pk.match.players = matchState.players || pk.match.players;
@@ -335,18 +350,24 @@
           );
           audio.playSound(incoming.type === "bomb" ? "hazard" : "hit");
         }
-        if (oldBird && incoming.alive) {
-          // Smoothly blend small network position drift rather than hard-teleporting
-          const dx = Math.abs(incoming.x - oldBird.x);
-          const blendedX = dx < 120 ? oldBird.x + (incoming.x - oldBird.x) * 0.45 : incoming.x;
-          const blendedY = oldBird.y + (incoming.y - oldBird.y) * 0.45;
-          return { ...oldBird, ...incoming, x: blendedX, y: blendedY };
+        if (oldBird?.alive && incoming.alive && !catchingUp) {
+          // Correct along the shortest path around the wrapping stage over subsequent frames.
+          const span = LOGICAL_WIDTH + 2 * incoming.radius;
+          let dx = incoming.x - oldBird.x;
+          dx -= span * Math.round(dx / span);
+          return { ...incoming, x: oldBird.x, y: oldBird.y, flap: oldBird.flap, driftX: dx };
         }
         return { ...oldBird, ...incoming };
       });
 
-      ui.updateHud();
-      ui.renderOpponent();
+      const changed = oldTime !== pk.match.timeLeft || oldPhase !== pk.match.phase ||
+        oldScores.player1 !== pk.match.scores.player1 || oldScores.player2 !== pk.match.scores.player2 ||
+        previous.size !== pk.match.birds.length || pk.match.birds.some(b => previous.get(b.id)?.alive !== b.alive);
+      if (changed) {
+        ui.updateHud();
+        ui.renderOpponent();
+      }
+      return true;
     }
 
     function sendPkSync(force = false) {
@@ -371,6 +392,10 @@
       stateApi.resetPkMatch(options.players || pkPlayers());
       pk.ready = false;
       if (pk.opponent) pk.opponent.ready = false;
+      pk.match.roundId = options.roundId || (isPkHost() ? pk.clientId + "-" + Date.now() : "");
+      pk.match.sequence = 0;
+      pk.match.lastHostTime = 0;
+      pk.match.clockDrift = 0;
       pk.match.active = true;
       pk.match.phase = "playing";
       pk.match.duration = options.duration || pkConfig.duration;
@@ -399,6 +424,7 @@
       if (isPkHost()) {
         for (let i = 0; i < 5; i += 1) pk.match.birds.push(makePkBird());
         sendPkEvent("pk-start", {
+          roundId: pk.match.roundId,
           duration: pk.match.duration,
           players: pk.match.players,
         });
@@ -515,14 +541,11 @@
       pk.match.rivalAim.flash = Math.max(0, pk.match.rivalAim.flash - dt);
       const prevTimeLeft = pk.match.timeLeft;
       const prevFrenzy = pk.match.frenzy;
-      pk.match.elapsedSec += dt;
-
-      if (isPkHost()) {
-        pk.match.timeLeft = Math.max(0, Math.ceil(pk.match.duration - pk.match.elapsedSec));
-      } else {
-        // Follow local smooth countdown bounded by host sync
-        pk.match.timeLeft = Math.max(0, Math.ceil(pk.match.duration - pk.match.elapsedSec));
-      }
+      const guest = pk.role === "player2";
+      const correction = guest ? Math.max(-dt * .2, Math.min(dt * .2, pk.match.clockDrift)) : 0;
+      pk.match.clockDrift -= correction;
+      pk.match.elapsedSec += dt + correction;
+      pk.match.timeLeft = Math.min(pk.match.timeLeft, Math.max(0, Math.ceil(pk.match.duration - pk.match.elapsedSec)));
       pk.match.frenzy = pk.match.timeLeft <= pkConfig.frenzyAt && pk.match.phase === "playing";
 
       const step60 = dt * 60;
@@ -534,6 +557,13 @@
             return;
           }
           const skill = bird.type === "golden" ? "dash" : bird.type === "bomb" ? "swoop" : "zigzag";
+          if (guest && bird.driftX) {
+            // Even when a delayed packet trails the bird, keep it moving forward.
+            const limit = step60 * bird.speed * .7;
+            const dx = Math.max(-limit, Math.min(limit, bird.driftX * (1 - Math.exp(-9 * dt))));
+            bird.x += dx;
+            bird.driftX -= dx;
+          }
           stateApi.applyBirdMotion(bird, skill, pk.match.elapsedSec, step60);
         });
 
@@ -609,7 +639,7 @@
 
     function showRemotePkFinish(matchState) {
       if (!pk.match.active) return;
-      if (matchState) applyPkSync(matchState);
+      if (matchState && !applyPkSync(matchState)) return;
       pk.match.phase = "ended";
       pk.match.active = false;
       game.running = false;
@@ -829,7 +859,10 @@
       const channel = pk.channel;
       function on(type, filter, callback) {
         channel.on(type, filter, message => {
-          if (channel === pk.channel) callback(message);
+          if (channel !== pk.channel) return;
+          if (["pk-hit", "pk-shot", "pk-forfeit"].includes(filter.event) &&
+              message.payload?.roundId && message.payload.roundId !== pk.match.roundId) return;
+          callback(message);
         });
       }
 
@@ -864,8 +897,9 @@
 
       on("broadcast", { event: "pk-start" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
-        if (isPkHost()) return;
+        if (isPkHost() || pk.match.active || (payload.roundId && pk.match.roundId === payload.roundId)) return;
         startPkMatch({
+          roundId: payload.roundId,
           duration: payload.duration,
           players: payload.players,
         });
@@ -873,7 +907,7 @@
 
       on("broadcast", { event: "pk-sync" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
-        if (!isPkHost()) applyPkSync(payload.match);
+        if (pk.match.active && pk.role === "player2" && payload.clientId === pk.opponent?.clientId) applyPkSync(payload.match);
       });
 
       on("broadcast", { event: "pk-shot" }, ({ payload }) => {

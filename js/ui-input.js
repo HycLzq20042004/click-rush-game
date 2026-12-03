@@ -145,6 +145,7 @@
         url.search = "";
         url.hash = "";
         url.searchParams.set("room", pk.roomCode);
+        url.searchParams.set("v", config.clientVersion);
         copyText(url.href, els.inviteFallback, "Invite link copied");
       });
       on(els.startButton, "click", handleStartButton);

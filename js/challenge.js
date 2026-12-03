@@ -68,12 +68,13 @@
     return decode(values[0]);
   }
 
-  function shareUrl(data, location) {
+  function shareUrl(data, location, version) {
     const url = new URL(location.protocol === "file:" ? pagesUrl : location.href);
     url.search = "";
     url.hash = "";
     const token = encode(data);
     url.searchParams.set("challenge", token);
+    if (version) url.searchParams.set("v", version);
     if (url.href.length > 2048) return pagesUrl + "?challenge=" + token;
     return url.href;
   }

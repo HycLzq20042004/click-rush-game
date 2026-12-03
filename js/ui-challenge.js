@@ -130,7 +130,7 @@
       if (!completed) return "";
       const name = protocol.cleanName(els.challengeName.value);
       els.challengeName.value = name;
-      return protocol.shareUrl({ ...completed, name }, location);
+      return protocol.shareUrl({ ...completed, name }, location, root.BirdRush.config.clientVersion);
     }
 
     return { readChallenge, clearChallengeView, startGhost, beginChallengeRun, advanceChallenge,

@@ -134,7 +134,8 @@
       if (rush && tracks.get("rush")?.ready) key = "rush";
       const track = tracks.get(key);
       const next = track?.ready ? track.media : null;
-      if (next) next.playbackRate = rush && key !== "rush" ? 1.06 : 1;
+      const rate = rush && key !== "rush" ? 1.06 : 1;
+      if (next && next.playbackRate !== rate) next.playbackRate = rate;
       if (next === current && gain === state.bgmVolume) return;
       current = next; gain = state.bgmVolume;
       cancelAnimationFrame(fade);
