@@ -20,16 +20,17 @@
     const tracks = new Map();
     const jingles = new Map();
     let activeJingle = null;
-    let current, fade = 0, gain = -1;
+    let current = null, fade = 0, lastFrame = 0;
+    let mixStarted = 0, musicLevel = 0, effectsBus, effectsLevel = -1;
     function voice(source, duration, level, delay, filter) {
       const at = ctx.currentTime + delay;
       const envelope = ctx.createGain();
       envelope.gain.setValueAtTime(.0001, at);
-      envelope.gain.exponentialRampToValueAtTime(Math.max(.0002, level * state.sfxVolume), at + .003);
+      envelope.gain.exponentialRampToValueAtTime(Math.max(.0002, level), at + .003);
       envelope.gain.exponentialRampToValueAtTime(.0001, at + duration);
       if (filter) { source.connect(filter); filter.connect(envelope); }
       else source.connect(envelope);
-      envelope.connect(ctx.destination);
+      envelope.connect(effectsBus);
       source.onended = () => { source.disconnect(); filter?.disconnect(); envelope.disconnect(); };
       source.start(at);
       source.stop(at + duration);
@@ -81,7 +82,8 @@
 
     function silence() {
       cancelAnimationFrame(fade);
-      fade = 0; current = null; gain = -1;
+      fade = 0; current = null; musicLevel = 0;
+      tracks.forEach(track => { track.weight = 0; });
       tracks.forEach(track => { track.media.pause(); track.media.volume = 0; });
     }
     function stopJingle() {
@@ -122,8 +124,13 @@
     }
     function sync() {
       if (!unlocked || disposed) return;
+      const level = state.muted || !state.hitSoundEnabled || document.hidden ? 0 : state.sfxVolume;
+      if (effectsBus && effectsLevel !== level) {
+        effectsLevel = level;
+        effectsBus.gain.setTargetAtTime(level, ctx.currentTime, .012);
+      }
       syncJingle();
-      if (document.hidden || state.paused || state.muted || !state.musicEnabled || !state.bgmVolume) {
+      if (document.hidden || state.paused || state.muted || !state.musicEnabled) {
         if (current || fade) silence();
         return;
       }
@@ -136,25 +143,36 @@
       const next = track?.ready ? track.media : null;
       const rate = rush && key !== "rush" ? 1.06 : 1;
       if (next && next.playbackRate !== rate) next.playbackRate = rate;
-      if (next === current && gain === state.bgmVolume) return;
-      current = next; gain = state.bgmVolume;
-      cancelAnimationFrame(fade);
-      const began = performance.now();
-      const mix = Array.from(tracks.values(), ({media}) => [media, media.volume, media === next ? gain : 0]);
-      if (next?.paused) next.play().catch(error => {
-        if (current !== next || error.name === "AbortError") return;
-        track.ready = false;
-        sync();
-      });
-      function step(now) {
-        const t = Math.min(1, Math.max(0, (now - began) / 400));
-        for (const [media, from, to] of mix) {
-          media.volume = Math.max(0, Math.min(1, from + (to - from) * t));
-          if (t === 1 && !to) media.pause();
-        }
-        fade = t < 1 ? requestAnimationFrame(step) : 0;
+      if (current !== next) {
+        current = next;
+        mixStarted = performance.now();
+        tracks.forEach(t => { t.startWeight = t.weight; });
+        if (next?.paused) next.play().catch(error => {
+          if (current !== next || error.name === "AbortError") return;
+          track.ready = false;
+          sync();
+        });
+      } else if (musicLevel === state.bgmVolume || fade) return;
+      if (!fade) {
+        lastFrame = performance.now();
+        fade = requestAnimationFrame(mixFrame);
       }
-      fade = requestAnimationFrame(step);
+    }
+
+    function mixFrame(now) {
+      const target = state.bgmVolume;
+      const factor = 1 - Math.exp(-Math.max(0, now - lastFrame) / 24);
+      lastFrame = now;
+      musicLevel += (target - musicLevel) * factor;
+      if (Math.abs(target - musicLevel) < .001) musicLevel = target;
+      const progress = Math.min(1, Math.max(0, (now - mixStarted) / 400));
+      for (const track of tracks.values()) {
+        const end = track.media === current ? 1 : 0;
+        track.weight = progress === 1 ? end : track.startWeight + (end - track.startWeight) * progress;
+        track.media.volume = Math.max(0, Math.min(1, musicLevel * track.weight));
+        if (progress === 1 && !end && !track.media.paused) track.media.pause();
+      }
+      fade = progress < 1 || musicLevel !== target ? requestAnimationFrame(mixFrame) : 0;
     }
     function unlock() {
       if (disposed) return;
@@ -162,12 +180,18 @@
         const Constructor = root.AudioContext || root.webkitAudioContext;
         if (Constructor) try { ctx = new Constructor(); } catch { /* Device unavailable. */ }
       }
+      if (ctx && !effectsBus) {
+        effectsBus = ctx.createGain();
+        effectsLevel = state.muted || !state.hitSoundEnabled ? 0 : state.sfxVolume;
+        effectsBus.gain.value = effectsLevel;
+        effectsBus.connect(ctx.destination);
+      }
       if (ctx?.state === "suspended") ctx.resume().catch(() => {});
       if (unlocked) return;
       unlocked = true;
       for (const key of ["menu", "hunting", "rush", "pk", "win", "lose"]) {
         const media = new Audio();
-        const track = { media, ready: false };
+        const track = { media, ready: false, weight: 0, startWeight: 0 };
         const jingle = key === "win" || key === "lose";
         (jingle ? jingles : tracks).set(key, track);
         media.preload = "metadata";

@@ -80,11 +80,17 @@
       ctx.scale(((bird.direction >= 0 ? 1 : -1) * r) / 19, r / 19);
       art.bird(ctx, kind, held?bird.stillFlap:bird.flap, bird.hitFlash);
       ctx.restore();
-      if (!falling && bird.maxHp > 1) {
-        const left = -r * 0.78,
-          top = -r * 1.3;
-        line(ctx, left, top, -left, top, "#655e51", 3.5);
-        line(ctx, left, top, left + (r * 1.56 * bird.hp) / bird.maxHp, top, "#d49b7b", 2);
+      if (!falling && bird.hp > 0) {
+        const width = Math.max(22, Math.min(40, r * 1.55));
+        const left = -width / 2;
+        const top = Math.max(2 - bird.y, -r * 1.4 - 3);
+        const fraction = Math.min(1, bird.hp / (bird.maxHp || 1));
+        ctx.fillStyle = "#51483c";
+        ctx.fillRect(left - 1, top - 1, width + 2, 5);
+        ctx.fillStyle = "#e7dfcc";
+        ctx.fillRect(left, top, width, 3);
+        ctx.fillStyle = fraction <= .33 ? "#ab5940" : "#699766";
+        ctx.fillRect(left, top, width * fraction, 3);
       }
       if (!falling && game.viewMode === "pk" && (kind === "bomb" || kind === "golden")) {
         ctx.font = "bold 11px Georgia, serif";
@@ -178,12 +184,12 @@
       ctx.restore();
       ctx.save();
       ctx.translate(16, -38);
-      const angle = rival ? Math.atan2(aim.y - hunter.y + 38, aim.x - hunter.x - 16) : stateApi.getAimAngle();
+      const angle = rival ? Math.atan2(aim.drawY - hunter.y + 38, aim.drawX - hunter.x - 16) : stateApi.getAimAngle();
       ctx.rotate(angle);
       art.gun(ctx, weapon, art.skinInk[skin], recoil);
       if (rival && aim.flash > 0 && !reducedMotion.matches) {
         ctx.globalAlpha = Math.min(1, aim.flash * 8);
-        line(ctx, 44, 0, Math.hypot(aim.x - hunter.x - 16, aim.y - hunter.y + 38), 0, "#c29a60", 1);
+        line(ctx, 44, 0, Math.hypot(aim.drawX - hunter.x - 16, aim.drawY - hunter.y + 38), 0, "#c29a60", 1);
         art.sparkle(ctx, 44, 0, 5);
         ctx.globalAlpha = 1;
       }
@@ -351,6 +357,13 @@
       ctx.restore();
       actors(pk.match.birds);
       ctx.save();
+      if (pk.match.active && pk.match.rivalAim.reloading) {
+        ctx.fillStyle = ink;
+        ctx.textAlign = "center";
+        ctx.font = "bold 12px Georgia, serif";
+        ctx.fillText("Reloading", LOGICAL_WIDTH - stateApi.hunterPosition().x, stateApi.hunterPosition().y - 72);
+        ctx.textAlign = "start";
+      }
       for (const [role, x] of [
         [pk.role || "player1", 10],
         [pk.role === "player2" ? "player1" : "player2", 508],

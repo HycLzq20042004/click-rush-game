@@ -8,7 +8,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-pk2">
+  <link rel="stylesheet" href="style.css?v=2.4.0-field2">
 </head>
 <body>
   <main class="game-shell">
@@ -136,11 +136,16 @@
           <div><span class="label">Best Combo</span><strong id="resultCombo">x0</strong></div>
           <div><span class="label">Clear Time</span><strong id="resultTime">-</strong></div>
           <div><span class="label">Difficulty</span><strong id="resultDifficulty">Normal</strong></div>
-          <div><span class="label">Task Coins</span><strong id="resultCoins">+0</strong></div>
+          <div><span class="label">Coins earned</span><strong id="resultCoins">+0</strong></div>
           <div><span class="label">Accuracy</span><strong id="resultAccuracy">0%</strong></div>
           <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
         </div>
         <button id="startButton" type="button">Start</button>
+        <div data-result-wallet>
+          <span>Wallet · <strong data-result-balance></strong></span>
+          <button type="button" data-result-store="market">Sell loot</button>
+          <button type="button" data-result-store="shop">Gun Shop</button>
+        </div>
         <button type="button" data-result-menu class="ghost-button">Back to Menu</button>
         <div id="pkResultActions" class="pk-result-actions hidden">
           <button id="restartPkButton" type="button">Restart PK</button>
@@ -269,16 +274,20 @@
     </div>
   </main>
 
-  <template id="settingsTemplate"><label class="setting-row">BGM volume <input type="range" min="0" max="100" data-volume="bgm"></label><label class="setting-row">SFX volume <input type="range" min="0" max="100" data-volume="sfx"></label>
+  <template id="settingsTemplate">
     <div class="settings-list">
-      <label class="setting-row">
-        <span><strong>Game Music</strong><small>Soft background music during a run.</small></span>
-        <input type="checkbox" data-setting="music">
-      </label>
-      <label class="setting-row">
-        <span><strong>Hit Sounds</strong><small>Shots, hits, misses, and flock clear sounds.</small></span>
-        <input type="checkbox" data-setting="hitSound">
-      </label>
+      <section data-sound-mixer aria-label="Audio mixer">
+        <header><h3>Audio</h3><button type="button" class="ghost-button" data-mixer-mute>Mute all</button></header>
+        <div data-audio-channel="bgm">
+          <div data-channel-heading><strong>Background music</strong><label><input type="checkbox" data-setting="music" aria-label="Enable Background music"> On</label></div>
+          <label data-channel-level><input aria-label="Background music volume" type="range" min="0" max="100" step="1" data-volume="bgm"><output data-level="bgm"></output></label>
+        </div>
+        <div data-audio-channel="sfx">
+          <div data-channel-heading><strong>Shot &amp; hit effects</strong><label><input type="checkbox" data-setting="hitSound" aria-label="Enable Shot &amp; hit effects"> On</label></div>
+          <label data-channel-level><input aria-label="Shot &amp; hit effects volume" type="range" min="0" max="100" step="1" data-volume="sfx"><output data-level="sfx"></output></label>
+          <button type="button" class="ghost-button" data-preview-hit>Test hit sound</button>
+        </div>
+      </section>
       <label class="setting-row">
         <span><strong>Screen Shake</strong><small>Camera movement on shots. Reduced motion keeps the camera still.</small></span>
         <input type="checkbox" data-setting="screenShake">
@@ -321,25 +330,25 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-pk2"></script>
-  <script src="js/challenge.js?v=2.4.0-pk2"></script>
-  <script src="js/storage.js?v=2.4.0-pk2"></script>
-  <script src="js/audio.js?v=2.4.0-pk2"></script>
-  <script src="js/state.js?v=2.4.0-pk2"></script>
-  <script src="js/art-sprites.js?v=2.4.0-pk2"></script>
-  <script src="js/art-scene.js?v=2.4.0-pk2"></script>
-  <script src="js/art-catalog.js?v=2.4.0-pk2"></script>
-  <script src="js/renderer.js?v=2.4.0-pk2"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-pk2"></script>
-  <script src="js/modes/farm.js?v=2.4.0-pk2"></script>
-  <script src="js/modes/pk.js?v=2.4.0-pk2"></script>
-  <script src="js/ui-hud.js?v=2.4.0-pk2"></script>
-  <script src="js/ui-flow.js?v=2.4.0-pk2"></script>
-  <script src="js/ui-progress.js?v=2.4.0-pk2"></script>
-  <script src="js/ui-menus.js?v=2.4.0-pk2"></script>
-  <script src="js/ui-input.js?v=2.4.0-pk2"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-pk2"></script>
-  <script src="js/ui.js?v=2.4.0-pk2"></script>
-  <script src="js/main.js?v=2.4.0-pk2"></script>
+  <script src="js/config.js?v=2.4.0-field2"></script>
+  <script src="js/challenge.js?v=2.4.0-field2"></script>
+  <script src="js/storage.js?v=2.4.0-field2"></script>
+  <script src="js/audio.js?v=2.4.0-field2"></script>
+  <script src="js/state.js?v=2.4.0-field2"></script>
+  <script src="js/art-sprites.js?v=2.4.0-field2"></script>
+  <script src="js/art-scene.js?v=2.4.0-field2"></script>
+  <script src="js/art-catalog.js?v=2.4.0-field2"></script>
+  <script src="js/renderer.js?v=2.4.0-field2"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-field2"></script>
+  <script src="js/modes/farm.js?v=2.4.0-field2"></script>
+  <script src="js/modes/pk.js?v=2.4.0-field2"></script>
+  <script src="js/ui-hud.js?v=2.4.0-field2"></script>
+  <script src="js/ui-flow.js?v=2.4.0-field2"></script>
+  <script src="js/ui-progress.js?v=2.4.0-field2"></script>
+  <script src="js/ui-menus.js?v=2.4.0-field2"></script>
+  <script src="js/ui-input.js?v=2.4.0-field2"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-field2"></script>
+  <script src="js/ui.js?v=2.4.0-field2"></script>
+  <script src="js/main.js?v=2.4.0-field2"></script>
 </body>
 </html>

@@ -184,6 +184,7 @@
 
       game.score = 0;
       game.taskRewardCoins = 0;
+      game.flockCoins = 0;
       game.lootEarnedThisRun = {};
       game.combo = 0;
       game.bestCombo = 0;
@@ -210,6 +211,8 @@
       const flocks = stateApi.getFlocks();
       if (game.flockMisses === 0) ui.unlockAchievement("perfect-flock");
       game.flocksDefeated += 1;
+      game.flockCoins += storage.addCoins(2);
+      ui.refreshWallet?.();
       game.score += (120 + game.flockIndex * 80) * (game.rushLeft > 0 ? 2 : 1);
       game.flockIndex += 1;
       game.combo += 2;

@@ -97,7 +97,7 @@
       on(document, "keydown", audio.unlock);
       on(document, "click", event => {
         audio.unlock();
-        if (event.target.closest("button")) audio.playSound("paper");
+        if (event.target.closest("button") && !event.target.closest("[data-preview-hit]")) audio.playSound("paper");
         audio.sync();
       });
       const mute = document.querySelector("[data-mute]");
@@ -107,11 +107,13 @@
         mute.setAttribute("aria-pressed", String(game.muted));
       };
       syncMute();
-      on(mute, "click", () => {
+      function toggleMute() {
         game.muted = !game.muted;
         storage.setItem("audio-muted", String(game.muted));
         syncMute();
-      });
+        ui.updateAudioControls();
+      }
+      on(mute, "click", toggleMute);
       for (const key of ["bgm","sfx"]) {
         const saved = storage.getItem("volume-" + key);
         game[key + "Volume"] = saved == null ? .75 : Math.min(1, Math.max(0, Number(saved)/100)) || 0;
@@ -120,7 +122,11 @@
         const key = event.target.dataset.volume;
         if (key !== "bgm" && key !== "sfx") return;
         game[key + "Volume"] = Number(event.target.value)/100;
-        storage.setItem("volume-" + key, event.target.value);
+        const label = els.menuContent.querySelector('[data-level="' + key + '"]');
+        label.value = event.target.value + "%";
+        event.target.setAttribute("aria-valuetext", label.value);
+        if (key === "sfx") els.menuContent.querySelector("[data-preview-hit]").disabled =
+          game.muted || !game.hitSoundEnabled || !game.sfxVolume;
         audio.sync();
       });
       document.querySelectorAll("[data-journal]").forEach(tab => on(tab,"click",() => {
@@ -160,6 +166,9 @@
         }
         modes.pk.readyForRematch();
       });
+      for (const button of els.overlay.querySelectorAll("[data-result-store]")) {
+        on(button, "click", () => ui.openMenu(button.dataset.resultStore, button));
+      }
       on(els.overlay.querySelector("[data-result-menu]"), "click", ui.backToMenu);
       on(els.backToMenuButton, "click", ui.backToMenu);
       on(els.restartButton, "click", handleRestart);
@@ -234,7 +243,11 @@
         const target = event.target.closest("button");
         if (!target || target.disabled) return;
         const d = target.dataset;
-        if ("exportSave" in d) {
+        if ("previewHit" in d) {
+          audio.playSound("hit");
+        } else if ("mixerMute" in d) {
+          toggleMute();
+        } else if ("exportSave" in d) {
           copyText(storage.exportSave(), els.menuContent.querySelector("[data-save-code]"), "Save code copied");
         } else if ("importSave" in d) {
           if (!window.confirm("Replace your progress with this save?")) return;
@@ -245,6 +258,10 @@
             ui.renderCurrentMenu();
           }
           ui.showToast(result.ok ? "Save imported" : result.error, "");
+        } else if (d.buySeed) {
+          if (storage.buySeed(d.buySeed)) ui.showToast(config.getMarketItem(d.buySeed).name + " added to Bag", "");
+          ui.updateLoadoutDisplay();
+          ui.renderMenu("market");
         } else if (d.buy) ui.buyWeapon(d.buy);
         else if (d.equip) ui.equipWeapon(d.equip);
         else if (d.gender) ui.setGender(d.gender);
@@ -252,6 +269,7 @@
         else if (d.skin) ui.setSkin(d.skin);
         else if (d.sellOne) ui.sellItem(d.sellOne, 1);
         else if (d.sellAll) ui.sellItem(d.sellAll, "all");
+        else if ("openShop" in d) ui.renderMenu("shop");
         else if ("openMarket" in d) ui.renderMenu("market");
         else if ("savePkServer" in d) {
           const urlVal = els.menuContent.querySelector("[data-pk-url]")?.value || "";
@@ -274,6 +292,13 @@
       on(els.menuContent, "change", (event) => {
         if (event.target.matches("[data-setting='music']")) ui.setMusicEnabled(event.target.checked);
         if (event.target.matches("[data-setting='hitSound']")) ui.setHitSoundEnabled(event.target.checked);
+        if (event.target.closest("[data-sound-mixer]")) {
+          ui.updateAudioControls();
+          audio.sync();
+          const channel = event.target.dataset.volume;
+          if (channel === "bgm" || channel === "sfx") storage.setItem("volume-" + channel, event.target.value);
+          if (channel === "sfx") audio.playSound("hit");
+        }
         if (event.target.matches("[data-setting='screenShake']")) {
           game.screenShakeEnabled = event.target.checked;
           storage.setItem(config.storageKeys.screenShake, event.target.checked);

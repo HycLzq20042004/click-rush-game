@@ -26,13 +26,20 @@
         [id, crop.seed, crop.name]), game.selectedCrop) || "carrot";
     }
 
+    function refreshWallet() {
+      const coins = storage.getCoins();
+      ui.setText(els.coinBalance, `${coins} coins`);
+      ui.setText(els.menuCoinBalance, `${coins} coins`);
+      const receipt = els.overlay.querySelector("[data-result-balance]");
+      if (receipt) receipt.textContent = coins + " coins";
+    }
+
     function updateLoadoutDisplay() {
       refreshFarmOptions();
       const weapon = stateApi.getEquippedWeapon();
-      const coins = storage.getCoins();
+      refreshWallet();
       ui.setText(els.selectedWeaponName, `${weapon.name} | ${weapon.magazine} shells | ${weapon.damage} dmg`);
-      ui.setText(els.coinBalance, `${coins} coins`);
-      ui.setText(els.menuCoinBalance, `${coins} coins`);
+
       ui.setText(
         els.appearanceSummary,
         `${stateApi.getGender().name} | ${stateApi.getAvatar().name} | ${stateApi.getSkin().name}`,
@@ -51,7 +58,7 @@
           ui.setText(els.score, pk.match.scores[pk.role] || 0);
           ui.setText(els.time, pk.match.timeLeft);
         }
-        ui.setText(els.combo, pk.match.frenzy ? "Frenzy" : pk.botDifficulty ? `x${game.combo}` : "PK");
+        ui.setText(els.combo, `x${game.combo}`);
       } else {
         ui.setText(els.score, game.score);
         if (!game.ghost) ui.setText(els.time, game.timeLeft);
@@ -231,6 +238,7 @@
     }
 
     return {
+      refreshWallet,
       updateLoadoutDisplay,
       updateHud,
       showFlockDamage,

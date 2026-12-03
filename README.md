@@ -149,3 +149,7 @@ All gameplay constants live in [`js/config.js`](js/config.js):
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+### Coins and equipment
+
+Clear a hunting flock for 2 coins and sell collected birds at the Market. Each farm harvest deposits 1 coin and stores the crop. Special seeds cost 5 coins each at the Market; grow the crop to sell it or equip it as a single-run buff. In PK, each confirmed normal bird pays 1 coin and each golden bird pays 5. Bombs and the opponent’s kills pay nothing. The result screen links directly to the Market and Gun Shop. Purchased weapons apply to Hunting and Farm Defense; human PK uses the same magazine, damage and reload rules for both players.

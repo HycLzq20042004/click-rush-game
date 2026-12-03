@@ -340,6 +340,19 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.rivalAim.x > 530 &&
     BirdRush.debug.stateApi.pk.match.scores.player2 > 0);
   await second.waitForFunction(() => Number(document.querySelector("#pkPlayerOneScore").textContent) > 0);
+  for (const p of [shooter, second]) {
+    const outcome = await p.evaluate(() => {
+      const { game, pk } = BirdRush.debug.stateApi;
+      return [pk.match.earnings, game.runHits, game.bestCombo];
+    });
+    assert.deepEqual(outcome, [1, 1, 1]);
+  }
+  const rect = await second.locator("#game").boundingBox();
+  await second.mouse.move(rect.x + rect.width * .25, rect.y + rect.height * .5);
+  await shooter.waitForFunction(() => Math.abs(BirdRush.debug.stateApi.pk.match.rivalAim.x - 180) < 3);
+  await second.keyboard.press("r");
+  await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.rivalAim.reloading);
+  await shooter.waitForFunction(() => !BirdRush.debug.stateApi.pk.match.rivalAim.reloading);
   await host.click("#quitButton");
   await guest.locator("#restartPkButton").waitFor();
   assert.ok(await guest.isVisible('[data-result="pk"] [data-result-summary]'));
@@ -439,7 +452,7 @@ browserTest("journal and device audio preferences", async (page,url) => {
   assert.ok(await page.isVisible('[data-sheet="1"]'));
   assert.equal(await page.isVisible('[data-sheet="0"]'),false);
   await page.click("[data-mute]"); await page.click("#openSettingsButton");
-  for(const key of ["bgm","sfx"]) await page.locator('[data-volume="'+key+'"]').evaluate(el=>{el.value=32;el.dispatchEvent(new Event("input",{bubbles:true}))});
+  for(const key of ["bgm","sfx"]) await page.locator('[data-volume="'+key+'"]').fill("32");
   await page.reload(); await page.click("#openSettingsButton");
   assert.equal(await page.getAttribute("[data-mute]","aria-pressed"),"true");
   for(const key of ["bgm","sfx"]) assert.equal(await page.inputValue('[data-volume="'+key+'"]'),"32");
@@ -554,4 +567,128 @@ browserTest("competitive scenes select their score and unavailable result clips 
     fixture.controller.dispose();
     return fixture.tones - before;
   }), 8);
+});
+
+browserTest("settings mixer changes real music volume independently of hit preview gain", async (page, url) => {
+  await observeMusic(page);
+  await page.addInitScript(() => {
+    const ramp = AudioParam.prototype.exponentialRampToValueAtTime;
+    window.ramps = [];
+    window.levels = [];
+    const smooth = AudioParam.prototype.setTargetAtTime;
+    AudioParam.prototype.setTargetAtTime = function (value, at, time) {
+      window.levels.push(value);
+      return smooth.call(this, value, at, time);
+    };
+    AudioParam.prototype.exponentialRampToValueAtTime = function (value, time) {
+      window.ramps.push(value);
+      return ramp.call(this, value, time);
+    };
+  });
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.click("#openSettingsButton");
+  const music = page.getByRole("slider", {name: "Background music volume"});
+  const effects = page.getByRole("slider", {name: "Shot & hit effects volume"});
+  await music.fill("23");
+  await page.waitForFunction(() => musicSlots[0].volume === .23 && !musicSlots[0].paused);
+  assert.equal(await page.textContent('[data-level="bgm"]'), "23%");
+  for (const percent of [20, 80]) {
+    await effects.fill(String(percent));
+    await page.evaluate(() => { window.ramps.length = 0; });
+    await page.click("[data-preview-hit]");
+    assert.ok(await page.evaluate(expected => levels.at(-1) === expected && ramps.some(n => Math.abs(n - .045) < .00001), percent / 100));
+    assert.equal(await page.evaluate(() => musicSlots[0].volume), .23);
+  }
+  await page.click("[data-mixer-mute]");
+  assert.ok(await page.isDisabled("[data-preview-hit]"));
+  await page.waitForFunction(() => musicSlots[0].paused);
+  await page.click("[data-mixer-mute]");
+  await effects.fill("0");
+  await page.reload();
+  await page.click("#openSettingsButton");
+  assert.equal(await music.inputValue(), "23");
+  assert.equal(await effects.inputValue(), "0");
+  assert.ok(await page.isDisabled("[data-preview-hit]"));
+});
+
+browserTest("living birds show proportional health in hunting, farm and guest PK", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.click("#startButton");
+  const readings = await page.evaluate(() => {
+    const {stateApi, modes} = BirdRush.debug;
+    const {game, farm, pk} = stateApi;
+    const canvas = document.querySelector("#game");
+    const ctx = canvas.getContext("2d");
+    const drawRect = ctx.fillRect;
+    const widths = [];
+    ctx.fillRect = function(x, y, w, h) {
+      if (h === 3 && (this.fillStyle === "#699766" || this.fillStyle === "#ab5940")) widths.push(w);
+      return drawRect.call(this, x, y, w, h);
+    };
+    const result = [];
+    try {
+      const bird = { ...game.birds[0], x: 320, y: 180, radius: 20, hp: 1, maxHp: 1, alive: true };
+      for (const mode of ["hunting", "farm", "pk"]) {
+        game.activeMode = game.viewMode = mode;
+        pk.role = "player2";
+        const source = mode === "hunting" ? game : mode === "farm" ? farm : pk.match;
+        source.birds = [bird];
+        for (const [hp, maxHp] of [[1,1], [1,4], [0,4]]) {
+          bird.hp = hp; bird.maxHp = maxHp; widths.length = 0;
+          modes.renderer.draw();
+          result.push([...widths]);
+        }
+      }
+    } finally {
+      ctx.fillRect = drawRect;
+      game.activeMode = game.viewMode = "hunting";
+    }
+    return result;
+  });
+  assert.deepEqual(readings, Array.from({length: 3}, () => [[31], [7.75], []]).flat());
+});
+
+browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgrade", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.click("#startButton");
+  await page.evaluate(() => {
+    const {game} = BirdRush.debug.stateApi;
+    game.birds = [270, 430].map((x, i) => ({ ...game.birds[0], id: "crop-fund-" + i,
+      x, y: 170, startY: 170, radius: 42, speed: 0, hp: 1, maxHp: 1, type: "golden" }));
+  });
+  await stageClick(page, 270, 170);
+  await stageClick(page, 430, 170);
+  await page.click("#quitButton");
+  const coins = () => page.evaluate(() => BirdRush.debug.storage.getCoins());
+  const earned = await coins();
+  assert.ok(earned >= 2);
+  await page.click('[data-result-store="market"]');
+  await page.click('[data-sell-all="golden_bird"]');
+  assert.equal(await coins(), earned + 10);
+  await page.click('[data-buy-seed="gold_seed"]');
+  assert.equal(await coins(), earned + 5);
+  await page.click("#menuCloseButton");
+  await page.click("[data-result-menu]");
+  await page.click('[data-mode="farm"]');
+  await page.selectOption("#cropSelect", "golden_carrot");
+  await page.click("#startButton");
+  await stageClick(page, 115, 425);
+  await page.evaluate(() => {
+    const {modes, stateApi} = BirdRush.debug;
+    for (let n = 0; n < 370; n++) {stateApi.farm.birds = []; modes.farm.updateFarm(.05);}
+  });
+  await page.click("#quitButton");
+  assert.equal(await coins(), earned + 6);
+  await page.click('[data-result-store="market"]');
+  await page.click('[data-sell-one="golden_carrot"]');
+  await page.click("[data-open-shop]");
+  await page.click('[data-buy="mag-3"]');
+  assert.equal(await coins(), earned + 3);
+  await page.reload();
+  await page.click('[data-mode="hunting"]');
+  await page.click("#startButton");
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.maxAmmo), 3);
 });

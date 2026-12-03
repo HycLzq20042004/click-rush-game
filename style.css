@@ -1130,3 +1130,23 @@ nav[aria-label="Field journal"] {display:flex;gap:6px;margin-top:14px}
 [data-result-summary] strong { font: bold 26px Georgia, serif; color: #345546; }
 .overlay[data-result] #challengeResult { order: 1; }
 .overlay[data-result] :is(#startButton, #pkResultActions, [data-result-menu]) { order: 2; }
+
+[data-sound-mixer] { background: #fbf6e8; border: 1px solid #b8aa90; border-radius: 12px; padding: 0 16px 4px; }
+[data-sound-mixer] header, [data-channel-heading], [data-channel-level] { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+[data-sound-mixer] header { padding: 12px 0; }
+[data-sound-mixer] h3 { margin: 0; font: bold 22px Georgia, serif; color: #345546; }
+[data-sound-mixer] button { min-height: 32px; padding: 4px 12px; }
+[data-audio-channel] { border-top: 1px solid #d6cbb5; padding: 12px 0; }
+[data-channel-heading] label { display: flex; align-items: center; gap: 6px; }
+[data-channel-heading] input { width: 18px; min-height: 18px; accent-color: var(--teal); }
+[data-channel-level] { margin-top: 6px; }
+[data-channel-level] input { flex: 1; min-width: 0; min-height: 32px; accent-color: var(--teal); cursor: pointer; }
+[data-channel-level] output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+
+.overlay:not([data-result]) [data-result-wallet] { display: none; }
+[data-result-wallet] { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+[data-result-wallet] span { font-size: 14px; }
+@media (max-width: 620px) {
+  [data-result-summary] { flex-wrap: wrap; row-gap: 8px; }
+  [data-result-summary] > div { min-width: 29%; }
+}

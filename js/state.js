@@ -53,7 +53,12 @@
       winner: "",
       finishNote: "",
       lastOpponentHitAt: 0,
-      rivalAim: { x: 360, y: 175, flash: 0 },
+      earnings: 0,
+      attempts: { normal: 0, golden: 0 },
+      credited: { normal: 0, golden: 0 },
+      aimSeq: 0,
+      sentAim: { x: 360, y: 175, cooldown: 0, reloading: false },
+      rivalAim: { x: 360, y: 175, drawX: 360, drawY: 175, flash: 0, sequence: 0, reloading: false },
     };
   }
 
@@ -73,6 +78,7 @@
       nextBirdId: 1,
       spawnCooldown: 0.9,
       harvestedCarrot: 0,
+      earnings: 0,
       lostCrops: 0,
       birdsDefeated: 0,
       runHits: 0,
@@ -102,6 +108,7 @@
       playerName: "Player",
       score: 0,
       taskRewardCoins: 0,
+      flockCoins: 0,
       lootEarnedThisRun: {},
       timeLeft: difficulties.normal.duration,
       elapsedSec: 0,

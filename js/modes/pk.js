@@ -295,6 +295,32 @@
       });
     }
 
+    function creditLocalHits(stats) {
+      const match = pk.match;
+      let hits = 0, coins = 0;
+      for (const type of ["normal", "golden"]) {
+        const count = stats[type]?.[pk.role];
+        if (!Number.isSafeInteger(count) || count < 0) continue;
+        const confirmed = Math.min(count, match.attempts[type]);
+        const gained = confirmed - match.credited[type];
+        if (gained <= 0) continue;
+        match.credited[type] = confirmed;
+        hits += gained;
+        coins += gained * config.getMarketItem(type === "normal" ? "normal_bird" : "golden_bird").sellPrice;
+      }
+      if (!hits) return;
+      game.runHits += hits;
+      game.runMisses -= hits;
+      game.combo += hits;
+      game.bestCombo = Math.max(game.bestCombo, game.combo);
+      match.earnings += storage.addCoins(coins);
+      storage.recordCareer({ hits, kills: hits, bestCombo: game.bestCombo }, ui.unlockAchievement);
+      ui.unlockAchievement("first-shot");
+      if (game.bestCombo >= 10) ui.unlockAchievement("combo-10");
+      if (game.runHits >= 20) ui.unlockAchievement("sharpshooter");
+      ui.refreshWallet?.();
+    }
+
     function applyPkSync(matchState) {
       if (!matchState || !pk.match.active) return false;
       if (pk.match.roundId && matchState.roundId !== pk.match.roundId) return false;
@@ -317,12 +343,8 @@
       pk.match.frenzy = Boolean(matchState.frenzy);
       pk.match.scores = matchState.scores || pk.match.scores;
       pk.match.players = matchState.players || pk.match.players;
-      if (pk.role === "player2" && matchState.stats && pk.match.active) {
-        const confirmed = stats => stats.normal.player2 + stats.golden.player2;
-        const gained = confirmed(matchState.stats) - confirmed(pk.match.stats);
-        if (gained > 0) storage.recordCareer({ kills: gained }, ui.unlockAchievement);
-      }
       pk.match.stats = matchState.stats || pk.match.stats;
+      creditLocalHits(pk.match.stats);
       pk.match.nextBirdId = matchState.nextBirdId || pk.match.nextBirdId;
       pk.match.winner = matchState.winner || "";
 
@@ -348,7 +370,7 @@
             incoming.y - incoming.radius - 6,
             incoming.type === "bomb" ? "#ff8090" : incoming.type === "golden" ? "#ffe066" : "#ffffff",
           );
-          audio.playSound(incoming.type === "bomb" ? "hazard" : "hit");
+          audio.playSound(incoming.type === "bomb" ? "hazard" : incoming.type === "golden" ? "golden" : "hit", game.combo);
         }
         if (oldBird?.alive && incoming.alive && !catchingUp) {
           // Correct along the shortest path around the wrapping stage over subsequent frames.
@@ -452,8 +474,8 @@
       const multiplier = pk.match.frenzy ? pkConfig.scoreMultiplier : 1;
       const value = bird.scoreValue * multiplier;
       pk.match.scores[shooterRole] = (pk.match.scores[shooterRole] || 0) + value;
-      if (shooterRole === pk.role && bird.type !== "bomb") storage.recordCareer({ kills: 1 }, ui.unlockAchievement);
       pk.match.stats[bird.type][shooterRole] = (pk.match.stats[bird.type][shooterRole] || 0) + 1;
+      if (shooterRole === pk.role) creditLocalHits(pk.match.stats);
       createPkKillVisual(bird);
       stateApi.createFeathers(bird);
       game.hitBursts.push({
@@ -469,7 +491,7 @@
         bird.y - bird.radius - 6,
         bird.type === "bomb" ? "#ff8090" : bird.type === "golden" ? "#ffe066" : "#ffffff",
       );
-      audio.playSound(bird.type === "bomb" ? "hazard" : "hit");
+      audio.playSound(bird.type === "bomb" ? "hazard" : bird.type === "golden" ? "golden" : "hit", game.combo);
       return true;
     }
 
@@ -505,14 +527,14 @@
 
       if (!huntingApi.spendShell()) return;
 
-      sendPkEvent("pk-shot", { x, y });
+      sendPkEvent("pk-shot", { x, y, aimSeq: ++pk.match.aimSeq });
       const hit = stateApi.pickBird(pk.match.birds, x, y);
 
       huntingApi.fireBullet({ x, y });
+      game.runMisses += 1; // A confirmed scoring hit moves this shot into runHits.
+      storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
       if (!hit) {
         stateApi.emit("ring",x,y);
-        game.runMisses += 1;
-        storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
         stateApi.breakCombo();
         ui.updateHud();
         audio.playSound("miss");
@@ -520,9 +542,7 @@
       }
 
       if (hit.type === "bomb") game.combo = 0;
-      else game.combo++;
-      game.runHits += 1;
-      storage.recordCareer({ shots: 1, hits: 1, bestCombo: game.combo }, ui.unlockAchievement);
+      else pk.match.attempts[hit.type]++;
       if (isPkHost()) {
         applyPkHit(hit.id, "player1");
         sendPkSync(true);
@@ -538,7 +558,23 @@
       huntingApi.updateReload(dt);
       stateApi.updateSharedEffects(dt);
 
-      pk.match.rivalAim.flash = Math.max(0, pk.match.rivalAim.flash - dt);
+      if (pk.connected && pk.match.phase === "playing") {
+        const aim = pk.match.sentAim;
+        aim.cooldown -= dt;
+        const { x, y, visible } = game.crosshair;
+        const moved = visible && (Math.abs(x - aim.x) > 2 || Math.abs(y - aim.y) > 2);
+        if (aim.cooldown <= 0 && (moved || aim.reloading !== game.reloading)) {
+          aim.cooldown = .16;
+          if (visible) { aim.x = Math.round(x); aim.y = Math.round(y); }
+          aim.reloading = game.reloading;
+          sendPkEvent("pk-aim", { x: aim.x, y: aim.y, reloading: aim.reloading, aimSeq: ++pk.match.aimSeq });
+        }
+      }
+      const rivalAim = pk.match.rivalAim;
+      rivalAim.flash = Math.max(0, rivalAim.flash - dt);
+      const follow = rivalAim.flash ? 1 : 1 - Math.exp(-18 * dt);
+      rivalAim.drawX += (rivalAim.x - rivalAim.drawX) * follow;
+      rivalAim.drawY += (rivalAim.y - rivalAim.drawY) * follow;
       const prevTimeLeft = pk.match.timeLeft;
       const prevFrenzy = pk.match.frenzy;
       const guest = pk.role === "player2";
@@ -860,7 +896,7 @@
       function on(type, filter, callback) {
         channel.on(type, filter, message => {
           if (channel !== pk.channel) return;
-          if (["pk-hit", "pk-shot", "pk-forfeit"].includes(filter.event) &&
+          if (["pk-hit", "pk-shot", "pk-aim", "pk-forfeit"].includes(filter.event) &&
               message.payload?.roundId && message.payload.roundId !== pk.match.roundId) return;
           callback(message);
         });
@@ -910,12 +946,22 @@
         if (pk.match.active && pk.role === "player2" && payload.clientId === pk.opponent?.clientId) applyPkSync(payload.match);
       });
 
-      on("broadcast", { event: "pk-shot" }, ({ payload }) => {
+      function receiveAim(payload, shot) {
         if (!pk.match.active || !payload || payload.roomCode !== pk.roomCode || payload.clientId !== pk.opponent?.clientId) return;
-        const { x, y } = payload;
+        const { x, y, aimSeq } = payload;
         if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > LOGICAL_WIDTH || y < 0 || y > LOGICAL_HEIGHT) return;
-        Object.assign(pk.match.rivalAim, { x, y, flash: .14 });
-      });
+        const aim = pk.match.rivalAim;
+        if (Number.isSafeInteger(aimSeq)) {
+          if (aimSeq <= aim.sequence) return;
+          aim.sequence = aimSeq;
+        }
+        aim.x = x;
+        aim.y = y;
+        aim.reloading = !shot && payload.reloading === true;
+        if (shot) aim.flash = .14;
+      }
+      on("broadcast", { event: "pk-aim" }, ({ payload }) => receiveAim(payload, false));
+      on("broadcast", { event: "pk-shot" }, ({ payload }) => receiveAim(payload, true));
 
       on("broadcast", { event: "pk-hit" }, ({ payload }) => {
         handlePkHitRequest(payload);

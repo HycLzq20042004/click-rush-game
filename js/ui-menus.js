@@ -98,6 +98,24 @@
       ui.draw();
     }
 
+    function updateAudioControls() {
+      const panel = els.menuContent.querySelector("[data-sound-mixer]");
+      if (!panel) return;
+      const mute = panel.querySelector("[data-mixer-mute]");
+      mute.textContent = game.muted ? "Unmute all" : "Mute all";
+      mute.setAttribute("aria-pressed", String(game.muted));
+      for (const slider of panel.querySelectorAll("[data-volume]")) {
+        const key = slider.dataset.volume;
+        const percent = Math.round(game[key + "Volume"] * 100);
+        slider.value = percent;
+        slider.setAttribute("aria-valuetext", percent + "%");
+        panel.querySelector('[data-level="' + key + '"]').value = percent + "%";
+      }
+      panel.querySelector("[data-setting=music]").checked = game.musicEnabled;
+      panel.querySelector("[data-setting=hitSound]").checked = game.hitSoundEnabled;
+      panel.querySelector("[data-preview-hit]").disabled = game.muted || !game.hitSoundEnabled || !game.sfxVolume;
+    }
+
     function setMusicEnabled(enabled) {
       game.musicEnabled = enabled;
       storage.setItem(config.storageKeys.music, enabled ? "true" : "false");
@@ -146,7 +164,9 @@
           `${item.category} | ${item.type} | ${item.sellable ? item.sellPrice + " coins each" : "not sellable"}`)),
         element("div", "item-value", element("strong", "", "x" + quantity),
           element("span", "", "Total " + item.sellPrice * quantity)));
-      if (market) {
+      if (market && item.type === "seed") {
+        card.append(action("Buy seed · " + item.buyPrice + " coins", "buySeed", item.itemId, storage.getCoins() < item.buyPrice));
+      } else if (market) {
         const disabled = !quantity || !item.sellable;
         card.append(element("div", "item-actions", action("Sell One", "sellOne", item.itemId, disabled),
           action("Sell All", "sellAll", item.itemId, disabled, "ghost-button")));
@@ -161,9 +181,9 @@
       ui.setText(els.menuEyebrow, market ? "Trading" : "Loot");
       ui.setText(els.menuTitle, market ? "Market" : "Hunting Bag");
       const summary = element("div", "bag-summary", element("strong", "", total));
-      if (!market) summary.append(action("Go to Market", "openMarket", ""));
+      summary.append(market ? action("Gun Shop", "openShop", "") : action("Go to Market", "openMarket", ""));
       els.menuContent.replaceChildren(summary, element("div", "item-list",
-        ...storage.getVisibleMarketItems(bag).map(item => itemCard(item, bag[item.itemId] || 0, market))));
+        ...(market ? config.marketItems : storage.getVisibleMarketItems(bag)).map(item => itemCard(item, bag[item.itemId] || 0, market))));
     }
 
     const menuRenderers = {
@@ -216,9 +236,7 @@
         ui.setText(els.menuEyebrow, "Options");
         ui.setText(els.menuTitle, "Settings");
         els.menuContent.replaceChildren(els.settingsTemplate.content.cloneNode(true));
-        els.menuContent.querySelectorAll("[data-volume]").forEach(slider => { slider.value = Math.round(game[slider.dataset.volume + "Volume"]*100); });
-        els.menuContent.querySelector("[data-setting=music]").checked = game.musicEnabled;
-        els.menuContent.querySelector("[data-setting=hitSound]").checked = game.hitSoundEnabled;
+        updateAudioControls();
         els.menuContent.querySelector("[data-setting=screenShake]").checked = game.screenShakeEnabled;
         els.menuContent.querySelector("[data-brightness]").value = Math.round(game.brightness * 100);
         ui.setText(els.menuContent.querySelector("[data-brightness-value]"), Math.round(game.brightness * 100) + "%");
@@ -298,6 +316,7 @@
       setGender,
       setAvatar,
       setSkin,
+      updateAudioControls,
       setMusicEnabled,
       setHitSoundEnabled,
       setBrightness,

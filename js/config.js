@@ -113,7 +113,7 @@
   };
   const marketItems = [
     ...Object.entries(specialCrops).flatMap(([id, crop]) => [
-      { itemId: crop.seed, name: crop.name + " Seed", type: "seed", category: "farm", sellable: false, sellPrice: 0 },
+      { itemId: crop.seed, name: crop.name + " Seed", type: "seed", category: "farm", buyPrice: 5, sellable: false, sellPrice: 0 },
       { itemId: id, name: crop.name, type: "buff", category: "crop", sellable: true, sellPrice: 9 },
     ]),
     { itemId: "normal_bird", name: "Normal Bird", type: "bird", category: "hunt", sellPrice: 1, sellable: true },
@@ -288,7 +288,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-pk2",
+    clientVersion: "2.4.0-field2",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,

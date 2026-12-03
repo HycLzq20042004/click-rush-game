@@ -332,6 +332,18 @@
       return getOwnedWeaponIds().includes(id);
     }
 
+    function buySeed(itemId) {
+      const seed = getMarketItem(itemId);
+      if (seed?.type !== "seed") return false;
+      const coins = getCoins(), bag = getHuntingBag();
+      const count = (bag[itemId] || 0) + 1;
+      if (coins < seed.buyPrice || !uint(count)) return false;
+      saveCoins(coins - seed.buyPrice);
+      bag[itemId] = count;
+      saveHuntingBag(bag);
+      return true;
+    }
+
     function purchaseWeapon(id) {
       const weapon = getWeapon(id);
       if (ownsWeapon(weapon.id)) {
@@ -496,6 +508,7 @@
       getOwnedWeaponIds,
       saveOwnedWeaponIds,
       ownsWeapon,
+      buySeed,
       purchaseWeapon,
       formatLootList,
       getVisibleMarketItems,

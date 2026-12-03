@@ -93,9 +93,11 @@
       const center = plotCenter(plot.id);
       stateApi.addFloatingText(`+1 ${name}!`, center.x, center.y - 28, "#86efac");
       stateApi.emit("soil",center.x,center.y,8);
+      farm.earnings += storage.addCoins(1);
+      ui.refreshWallet?.();
       ui.coinFlight?.(center);
       audio.playSound("harvest");
-      ui.showToast(`${name} harvested into Bag`, "");
+      ui.showToast(`${name} stored · +1 coin`, "");
       storage.recordCareer({ harvests: 1 }, ui.unlockAchievement);
       if (crop.cropType === "golden_carrot") ui.unlockAchievement("golden-harvest");
       if (crop.cropType === "shield_berry") ui.unlockAchievement("berry-harvest");

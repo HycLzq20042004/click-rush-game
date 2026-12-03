@@ -21,6 +21,7 @@
 
     function showSettlement(mode, cards) {
       els.overlay.dataset.result = mode;
+      ui.refreshWallet();
       const summary = els.overlay.querySelector("[data-result-summary]");
       summary.replaceChildren(...cards.map(([label, value]) =>
         ui.element("div", "", ui.element("span", "", label), ui.element("strong", "", String(value)))));
@@ -117,7 +118,7 @@
       ui.setText(els.resultCombo, `x${game.bestCombo}`);
       ui.setText(els.resultTime, game.clearTime ? ui.formatTime(game.clearTime) : "Not cleared");
       ui.setText(els.resultDifficulty, stateApi.getDifficulty().label);
-      ui.setText(els.resultCoins, `+${game.taskRewardCoins}`);
+      ui.setText(els.resultCoins, `+${game.taskRewardCoins + game.flockCoins}`);
       ui.setText(els.resultAccuracy, `${accuracy}%`);
       ui.setText(els.resultLoot, lootText);
 
@@ -157,7 +158,7 @@
       if (reason !== "quit") context.audio.playResult(Object.values(farm.harvest).some(count => count > 0));
       showSettlement("farm", [
         ["Harvested", Object.values(farm.harvest).reduce((sum, n) => sum + n, 0)],
-        ["Birds defeated", farm.birdsDefeated], ["Lost crops", farm.lostCrops]
+        ["Birds defeated", farm.birdsDefeated], ["Coins earned", "+" + farm.earnings]
       ]);
       const harvest = storage.formatLootList(farm.harvest, "No crops");
       els.resultPanel.classList.add("hidden");
@@ -186,7 +187,10 @@
       const p2 = pk.match.scores.player2 || 0;
       const localFirst = pk.role !== "player2";
       const rivalName = game.ghost?.name || pk.match.players[localFirst ? "player2" : "player1"];
-      showSettlement("pk", [["You", localFirst ? p1 : p2], [rivalName, game.ghost?.score ?? (localFirst ? p2 : p1)]]);
+      const shots = game.runHits + game.runMisses;
+      showSettlement("pk", [["You", localFirst ? p1 : p2], [rivalName, game.ghost?.score ?? (localFirst ? p2 : p1)],
+        ["Accuracy", shots ? Math.round(game.runHits * 100 / shots) + "%" : "—"],
+        ["Best combo", "×" + game.bestCombo], ["Coins earned", "+" + pk.match.earnings]]);
       els.resultPanel.classList.add("hidden");
       els.startButton.classList.add("hidden");
       els.pkResultActions.classList.remove("hidden");
