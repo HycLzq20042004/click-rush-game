@@ -815,13 +815,15 @@ browserTest("cached original URL picks up new HTML and preserves room links on r
   const http = require("node:http");
   const worker = require("node:fs").readFileSync(require.resolve("../sw.js"));
   let build = "before", visits = 0;
+  // An intermediary may keep the canonical document fresh even after deployment.
   const server = http.createServer((req, res) => {
     if (req.url === "/game/sw.js") {
       res.writeHead(200, { "Content-Type": "application/javascript" }).end(worker);
     } else {
       visits++;
       res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "public, max-age=3600" });
-      res.end("<title>" + build + "</title><script>navigator.serviceWorker.register('./sw.js')</script>");
+      const served = req.url.startsWith("/game/index.html?_entry=") ? build : "before";
+      res.end("<title>" + served + "</title><script>navigator.serviceWorker.register('./sw.js')</script>");
     }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -840,6 +842,7 @@ browserTest("cached original URL picks up new HTML and preserves room links on r
     assert.equal(page.url(), url);
     await page.goto(url + "?room=ABCD#invite");
     assert.equal(page.url(), url + "?room=ABCD#invite");
+    assert.equal(await page.title(), "after");
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
