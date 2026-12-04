@@ -65,8 +65,9 @@
     return ((h ^ (h >>> 16)) >>> 0) || 1;
   }
 
-  function createWaveBirds(matchSeed, wave, isFrenzy = false) {
-    const rand = createSeededRandom(mixSeed(matchSeed, wave));
+  function createWaveBirds(waveSeed, waveIndex, isFrenzy = false) {
+    // Dedicated isolated PRNG per wave — never shared with particles, effects, or UI.
+    const rand = createSeededRandom((waveSeed >>> 0) || 1);
     const count = isFrenzy ? (pkConfig.frenzyWaveSize || 8) : (pkConfig.waveSize || 6);
     const goldChance = isFrenzy ? pkConfig.frenzyGoldChance : pkConfig.goldChance;
     const maxBombs = isFrenzy ? 2 : 1;
@@ -77,7 +78,7 @@
     for (let i = 0; i < count; i += 1) {
       const roll = rand();
       let type = "normal";
-      if (wave === 1 && i === 0) {
+      if (waveIndex === 1 && i === 0) {
         type = "normal";
       } else if (i > 0 && bombs < maxBombs && roll < pkConfig.bombChance) {
         type = "bomb";
@@ -88,14 +89,15 @@
       const radius = type === "golden" ? 20 : type === "bomb" ? 18 : 19;
       const direction = rand() > 0.5 ? 1 : -1;
       const speed = (type === "golden" ? 1.55 : type === "bomb" ? 1.18 : 1.32) + rand() * 0.7;
-      const initialY = Math.round((64 + rand() * (LOGICAL_HEIGHT * 0.52)) * 10) / 10;
+      const initialY = Math.round((64 + rand() * (LOGICAL_HEIGHT * 0.50)) * 10) / 10;
       const initialX = Math.round((60 + laneWidth * (i + 0.18 + rand() * 0.64)) * 10) / 10;
       const phase = rand() * Math.PI * 2;
       const flap = rand() * Math.PI * 2;
       birds.push({
-        id: `w${wave}-b${i}`,
-        wave,
+        id: `w${waveIndex}-b${i}`,
+        wave: waveIndex,
         slot: i,
+        age: 0,
         x: initialX,
         y: initialY,
         startY: initialY,
@@ -118,9 +120,45 @@
     return birds;
   }
 
+  function stepPkBird(bird, rawDt) {
+    if (!bird || !bird.alive) return;
+    const dt = Math.min(0.05, Math.max(0, Number(rawDt) || 0));
+    if (dt <= 0) return;
+    const step60 = dt * 60;
+    bird.age = (bird.age || 0) + dt;
+    const waveBoost = bird.type === "golden"
+      ? Math.sin(bird.age * 3.2 + bird.phase) * 0.45
+      : bird.type === "bomb"
+        ? Math.sin(bird.age * 1.6 + bird.phase) * 0.25
+        : Math.sin(bird.age * 2.1 + bird.phase) * 0.35;
+    bird.x += bird.direction * (bird.speed + Math.max(0, waveBoost)) * step60;
+
+    // Smooth horizontal edge turn-around (zero edge-wrap teleports, zero Math.random()).
+    const minX = bird.radius + 8;
+    const maxX = LOGICAL_WIDTH - bird.radius - 8;
+    if (bird.x >= maxX) {
+      bird.x = maxX - (bird.x - maxX);
+      bird.direction = -1;
+    } else if (bird.x <= minX) {
+      bird.x = minX + (minX - bird.x);
+      bird.direction = 1;
+    }
+
+    // Continuous vertical wave anchored at dy(0) === 0 (zero first-frame snap).
+    const freq = bird.type === "bomb" ? 1.4 : bird.type === "golden" ? 2.2 : 1.7;
+    const amp = (bird.type === "bomb" ? 1.05 : bird.type === "golden" ? 0.85 : 0.72) * bird.radius;
+    const dy = amp * (Math.sin(bird.age * freq + bird.phase) - Math.sin(bird.phase));
+    bird.y = Math.max(48, Math.min(LOGICAL_HEIGHT * 0.72, bird.startY + dy));
+    bird.flap = (bird.flap || 0) + (0.22 + bird.speed * 0.02) * step60;
+    bird.hitFlash = Math.max(0, (bird.hitFlash || 0) - step60);
+  }
+
   function validateScorePacket(payload, prev = {}) {
     if (!payload || typeof payload !== "object") return null;
-    const { seq, s, c, f, n, g, b, t } = payload;
+    const seq = payload.seq;
+    const s = payload.score !== undefined ? payload.score : payload.s;
+    const c = payload.combo !== undefined ? payload.combo : payload.c;
+    const { f, n, g, b, t } = payload;
     const prevSeq = prev.seq || 0;
     const prevS = prev.s || 0;
     const prevN = prev.n || 0;
@@ -361,11 +399,13 @@
       }
     }
 
-    function spawnPkWave(wave, isFrenzy = false) {
-      if (!Number.isSafeInteger(wave) || wave <= pk.match.wave || pk.match.matchSeed <= 0) return false;
-      pk.match.wave = wave;
+    function spawnPkWave(waveIndex, waveSeed, isFrenzy = false) {
+      if (!Number.isSafeInteger(waveIndex) || waveIndex <= pk.match.wave) return false;
+      const cleanSeed = (Number(waveSeed) >>> 0) || mixSeed(pk.match.matchSeed || 1, waveIndex);
+      pk.match.wave = waveIndex;
+      pk.match.waveSeed = cleanSeed;
       pk.match.waveFrenzy = Boolean(isFrenzy);
-      pk.match.birds = createWaveBirds(pk.match.matchSeed, wave, pk.match.waveFrenzy);
+      pk.match.birds = createWaveBirds(cleanSeed, waveIndex, pk.match.waveFrenzy);
       return true;
     }
 
@@ -373,16 +413,21 @@
       return pk.match.birds.every((bird) => !bird.alive || bird.type === "bomb");
     }
 
-    function maybeAdvancePkWave(clearedByRole = null) {
+    function maybeAdvanceHostWave(clearedByRole = null) {
       if (pk.match.phase !== "playing" || pk.match.wave <= 0 || pk.match.matchSeed <= 0) return null;
+      if (pk.connected && !isPkHost()) return null;
       if (!isWaveCleared()) return null;
       if (clearedByRole && pk.match.flocksCleared[clearedByRole] !== undefined) {
         pk.match.flocksCleared[clearedByRole] += 1;
       }
-      const nextWave = pk.match.wave + 1;
-      const nextFrenzy = Boolean(pk.match.frenzy);
-      spawnPkWave(nextWave, nextFrenzy);
-      return { wave: nextWave, frenzy: nextFrenzy };
+      const waveIndex = pk.match.wave + 1;
+      const waveSeed = mixSeed(pk.match.matchSeed, waveIndex);
+      const frenzy = Boolean(pk.match.frenzy);
+      spawnPkWave(waveIndex, waveSeed, frenzy);
+      if (pk.connected && pk.channel && isPkHost()) {
+        sendPkEvent("pk-wave", { type: "wave", waveIndex, waveSeed, frenzy });
+      }
+      return { waveIndex, waveSeed, frenzy };
     }
 
     function createPkKillVisual(bird) {
@@ -424,22 +469,16 @@
       const own = pk.role || "player1";
       const packet = {
         seq: ++pk.match.localSeq,
-        s: pk.match.scores[own] || 0,
-        c: game.combo,
+        score: pk.match.scores[own] || 0,
+        combo: game.combo,
         f: pk.match.frenzy ? 1 : 0,
         n: pk.match.stats.normal[own] || 0,
         g: pk.match.stats.golden[own] || 0,
         b: pk.match.stats.bomb[own] || 0,
         t: pk.match.timeLeft,
-        w: pk.match.wave,
-        wf: pk.match.waveFrenzy ? 1 : 0,
       };
       if (pk.match.yieldedIds && pk.match.yieldedIds.length > 0) {
-        packet.y = pk.match.yieldedIds.slice(-16);
-      }
-      if (isPkHost()) {
-        packet.seed = pk.match.matchSeed;
-        packet.dur = pk.match.duration;
+        packet.ack = pk.match.yieldedIds.slice(-16);
       }
       return packet;
     }
@@ -448,19 +487,15 @@
       if (!pk.connected || !pk.channel || !pk.match.active) return false;
       pk.syncSentAt = Date.now();
       pk.match.scoreDirty = false;
-      const packet = {
+      const own = pk.role || "player1";
+      sendPkEvent("pk-hit", {
+        type: "hit",
+        birdId: info.id,
+        damage: info.damage,
+        killed: Boolean(info.killed),
+        shooterRole: own,
         ...buildScoreFields(),
-        id: info.id,
-        w: info.wave,
-        wf: info.waveFrenzy ? 1 : 0,
-        dmg: info.damage,
-        k: info.killed ? 1 : 0,
-      };
-      if (info.nextWave) {
-        packet.nw = info.nextWave.wave;
-        packet.nf = info.nextWave.frenzy ? 1 : 0;
-      }
-      sendPkEvent("pk-hit", packet);
+      });
       return true;
     }
 
@@ -472,11 +507,16 @@
       if (!force && !(pk.match.scoreDirty && elapsed >= pkConfig.scoreSyncMs) && !heartbeat) return false;
       pk.syncSentAt = now;
       pk.match.scoreDirty = false;
-      const packet = buildScoreFields();
-      if (isPkHost() && pk.match.wave > 0) {
-        packet.dead = pk.match.birds
-          .filter((bird) => !bird.alive && Number.isSafeInteger(bird.slot))
-          .map((bird) => bird.slot);
+      const packet = {
+        type: "score",
+        ...buildScoreFields(),
+      };
+      if (isPkHost()) {
+        packet.matchSeed = pk.match.matchSeed;
+        packet.waveIndex = pk.match.wave;
+        packet.waveSeed = pk.match.waveSeed;
+        packet.waveFrenzy = pk.match.waveFrenzy ? 1 : 0;
+        packet.dur = pk.match.duration;
       }
       sendPkEvent("pk-score", packet);
       return true;
@@ -504,8 +544,9 @@
 
     function adjustGuestPacketForConflicts(payload) {
       if (!isPkHost()) return payload;
-      if (Array.isArray(payload.y) && payload.y.length > 0 && pk.match.pendingConflicts.length > 0) {
-        const acked = new Set(payload.y);
+      const ackList = Array.isArray(payload.ack) ? payload.ack : null;
+      if (ackList && ackList.length > 0 && pk.match.pendingConflicts.length > 0) {
+        const acked = new Set(ackList);
         pk.match.pendingConflicts = pk.match.pendingConflicts.filter((c) => !acked.has(c.id));
       }
       if (pk.match.pendingConflicts.length === 0) return payload;
@@ -516,16 +557,18 @@
         else if (c.type === "bomb") pb += 1;
         else pn += 1;
       }
+      const rawScore = payload.score !== undefined ? payload.score : payload.s;
       return {
         ...payload,
-        s: payload.s - ps,
+        score: rawScore - ps,
+        s: rawScore - ps,
         n: payload.n - pn,
         g: payload.g - pg,
         b: payload.b - pb,
       };
     }
 
-    function applyRivalScore(payload, opts = {}) {
+    function applyRivalScore(payload) {
       if (!pk.match.active || !payload) return false;
       const other = pk.role === "player1" ? "player2" : "player1";
       const adjusted = adjustGuestPacketForConflicts(payload);
@@ -552,35 +595,11 @@
         if (clean.timeLeft !== null && clean.timeLeft < pk.match.timeLeft) {
           pk.match.timeLeft = clean.timeLeft;
         }
-        if (!opts.skipWaveReconcile && pk.match.matchSeed > 0) {
-          if (Number.isSafeInteger(payload.w) && payload.w > pk.match.wave && payload.w <= pk.match.wave + 4) {
-            spawnPkWave(payload.w, Boolean(payload.wf));
-          }
-          if (Array.isArray(payload.dead) && payload.w === pk.match.wave) {
-            for (const slot of payload.dead) {
-              const b = pk.match.birds.find((item) => item.slot === slot && item.alive);
-              if (b) {
-                b.hp = 0;
-                b.alive = false;
-                b.claimedBy = "player1";
-                b.removedAge = 0;
-                if (!pk.match.claimedKills[b.id]) {
-                  pk.match.claimedKills[b.id] = { role: "player1", type: b.type, points: 0, coins: 0 };
-                }
-              }
-            }
-            maybeAdvancePkWave("player1");
-          }
+        // Only if Guest has ALREADY cleared its current wave (0 living non-bomb birds) and missed pk-wave:
+        if (isWaveCleared() && Number.isSafeInteger(payload.waveIndex) && payload.waveIndex > pk.match.wave &&
+            Number.isSafeInteger(payload.waveSeed) && payload.waveSeed > 0) {
+          spawnPkWave(payload.waveIndex, payload.waveSeed, Boolean(payload.waveFrenzy));
         }
-      }
-
-      if (!opts.skipAim && clean.dn + clean.dg + clean.db > 0) {
-        const target = pk.match.birds.find((b) => b.alive && b.x > 40 && b.x < LOGICAL_WIDTH - 40);
-        Object.assign(pk.match.rivalAim, {
-          x: target ? LOGICAL_WIDTH - target.x : 360 + Math.sin(pk.match.elapsedSec * 2.1) * 140,
-          y: target ? target.y : 165 + Math.cos(pk.match.elapsedSec * 1.7) * 55,
-          flash: 0.14,
-        });
       }
 
       if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
@@ -588,8 +607,31 @@
       return true;
     }
 
+    function applyRemotePkWave(payload) {
+      if (!pk.match.active || !payload || isPkHost()) return false;
+      const { waveIndex, waveSeed, frenzy } = payload;
+      if (!Number.isSafeInteger(waveIndex) || waveIndex <= pk.match.wave || waveIndex > pk.match.wave + 4) return false;
+      if (!Number.isSafeInteger(waveSeed) || waveSeed <= 0) return false;
+      pk.match.hostSilence = 0;
+      // Cleanly retire any straggler bird from the finished wave at its current local coordinates (never teleport).
+      for (const b of pk.match.birds) {
+        if (b.alive && b.type !== "bomb") {
+          b.hp = 0;
+          b.alive = false;
+          createPkKillVisual(b);
+          stateApi.createFeathers(b);
+        }
+      }
+      pk.match.flocksCleared.player1 = (pk.match.flocksCleared.player1 || 0) + 1;
+      spawnPkWave(waveIndex, waveSeed, Boolean(frenzy));
+      if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
+      else ui.renderOpponent();
+      return true;
+    }
+
     function applyRemotePkHit(payload) {
-      if (!pk.match.active || !payload || typeof payload.id !== "string") return false;
+      const birdId = payload && (typeof payload.birdId === "string" ? payload.birdId : payload.id);
+      if (!pk.match.active || !payload || typeof birdId !== "string" || !birdId) return false;
       const other = pk.role === "player1" ? "player2" : "player1";
       const shooterRole = resolveShooterRole({
         hostClientId: pk.role === "player1" ? pk.clientId : pk.opponent?.clientId,
@@ -598,35 +640,32 @@
       });
       if (shooterRole !== other) return false;
 
-      if (Number.isSafeInteger(payload.w) && payload.w > pk.match.wave && payload.w <= pk.match.wave + 4 && pk.match.matchSeed > 0) {
-        spawnPkWave(payload.w, Boolean(payload.wf));
-      }
-
-      const existingClaim = pk.match.claimedKills[payload.id];
-      const killed = Boolean(payload.k);
+      const existingClaim = pk.match.claimedKills[birdId];
+      const killed = Boolean(payload.killed !== undefined ? payload.killed : payload.k);
 
       // Simultaneous-kill conflict arbitration: Host (player1) wins ties deterministically.
       if (isPkHost() && killed && existingClaim && existingClaim.role === "player1") {
-        if (!pk.match.pendingConflicts.some((c) => c.id === payload.id)) {
+        if (!pk.match.pendingConflicts.some((c) => c.id === birdId)) {
           const birdType = existingClaim.type || "normal";
           const pts = pkBirdScore(birdType) * (payload.f ? pkConfig.scoreMultiplier : 1);
-          pk.match.pendingConflicts.push({ id: payload.id, type: birdType, points: pts });
+          pk.match.pendingConflicts.push({ id: birdId, type: birdType, points: pts });
         }
         if (Number.isSafeInteger(payload.seq) && payload.seq > pk.match.rivalSeq) {
           pk.match.rivalSeq = payload.seq;
         }
-        sendPkEvent("pk-resolve", { id: payload.id, winner: "player1" });
+        sendPkEvent("pk-resolve", { birdId, winner: "player1" });
         return true;
       }
 
       if (!isPkHost() && killed && existingClaim && existingClaim.role === "player2") {
-        rollbackGuestKill(payload.id);
+        rollbackGuestKill(birdId);
       }
 
-      const scoreOk = applyRivalScore(payload, { skipAim: true, skipWaveReconcile: true });
+      const scoreOk = applyRivalScore(payload);
       if (!scoreOk) return false;
 
-      const bird = pk.match.birds.find((item) => item.id === payload.id);
+      // Strictly locate bird by birdId; NEVER touch bird.x / bird.y / velocity or replace birds array.
+      const bird = pk.match.birds.find((item) => item.id === birdId);
       if (bird && bird.alive) {
         Object.assign(pk.match.rivalAim, {
           x: LOGICAL_WIDTH - bird.x,
@@ -649,19 +688,18 @@
             color: bird.type === "bomb" ? "#e23d52" : pkBirdColor(bird.type),
           });
         } else {
-          const dmg = Number.isSafeInteger(payload.dmg) && payload.dmg > 0 ? Math.min(payload.dmg, 10) : pkConfig.damage;
+          const rawDmg = payload.damage !== undefined ? payload.damage : payload.dmg;
+          const dmg = Number.isSafeInteger(rawDmg) && rawDmg > 0 ? Math.min(rawDmg, 10) : pkConfig.damage;
           bird.hp = Math.max(1, bird.hp - dmg);
           bird.hitFlash = 7;
         }
-      } else if (killed && !pk.match.claimedKills[payload.id]) {
-        pk.match.claimedKills[payload.id] = { role: other, type: "normal", points: 0, coins: 0 };
+      } else if (killed && !pk.match.claimedKills[birdId]) {
+        pk.match.claimedKills[birdId] = { role: other, type: "normal", points: 0, coins: 0 };
       }
 
-      if (Number.isSafeInteger(payload.nw) && payload.nw > pk.match.wave && payload.nw <= pk.match.wave + 4 && pk.match.matchSeed > 0) {
-        if (pk.match.flocksCleared[other] !== undefined) pk.match.flocksCleared[other] += 1;
-        spawnPkWave(payload.nw, Boolean(payload.nf));
-      } else if (pk.match.wave > 0 && pk.match.matchSeed > 0) {
-        maybeAdvancePkWave(other);
+      // Only Host advances the flock wave on Flock Clear and broadcasts pk-wave.
+      if (isPkHost()) {
+        maybeAdvanceHostWave(other);
       }
 
       if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
@@ -670,9 +708,10 @@
     }
 
     function applyPkResolve(payload) {
-      if (!pk.match.active || !payload || typeof payload.id !== "string") return false;
+      const birdId = payload && (typeof payload.birdId === "string" ? payload.birdId : payload.id);
+      if (!pk.match.active || !payload || typeof birdId !== "string") return false;
       if (isPkHost() || payload.winner !== "player1") return false;
-      return rollbackGuestKill(payload.id);
+      return rollbackGuestKill(birdId);
     }
 
     function startPkMatch(options = {}) {
@@ -696,7 +735,6 @@
       pk.match.matchSeed = Number.isSafeInteger(options.matchSeed) && options.matchSeed > 0
         ? (options.matchSeed >>> 0)
         : ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1;
-      pk.match.rng = createSeededRandom(pk.match.matchSeed);
       pk.match.hostSilence = 0;
       pk.match.active = true;
       pk.match.phase = "playing";
@@ -718,9 +756,12 @@
       game.ammo = pkConfig.magazine;
       stateApi.equipRunBuff(storage);
 
-      // Both players spawn identical deterministic shared flock waves from matchSeed (0 ms local hit prediction).
-      const startWave = Number.isSafeInteger(options.wave) && options.wave >= 1 ? options.wave : 1;
-      spawnPkWave(startWave, Boolean(options.waveFrenzy));
+      // Both players spawn Wave 1 from the exact same isolated waveSeed (zero coordinates ever sent).
+      const startWave = Number.isSafeInteger(options.waveIndex) && options.waveIndex >= 1 ? options.waveIndex : 1;
+      const startWaveSeed = Number.isSafeInteger(options.waveSeed) && options.waveSeed > 0
+        ? (options.waveSeed >>> 0)
+        : mixSeed(pk.match.matchSeed, startWave);
+      spawnPkWave(startWave, startWaveSeed, Boolean(options.waveFrenzy));
 
       ui.enterPlayView();
       ui.setReadyButtonLabel(false);
@@ -730,11 +771,14 @@
 
       if (isPkHost() && pk.connected) {
         sendPkEvent("pk-start", {
+          type: "wave",
           roundId: pk.match.roundId,
           duration: pk.match.duration,
           players: pk.match.players,
           matchSeed: pk.match.matchSeed,
-          wave: pk.match.wave,
+          waveIndex: pk.match.wave,
+          waveSeed: pk.match.waveSeed,
+          waveFrenzy: pk.match.waveFrenzy,
         });
         sendPkScore(true);
       }
@@ -749,15 +793,13 @@
       const bird = pk.match.birds.find((item) => item.id === birdId);
       if (!bird || !bird.alive) return null;
 
-      const birdWave = bird.wave || pk.match.wave;
-      const birdWaveFrenzy = pk.match.waveFrenzy;
       const damage = bird.type === "bomb" ? bird.hp : pkConfig.damage;
       bird.hitFlash = 7;
       bird.hp -= damage;
       stateApi.feedback(bird, game.combo);
       if (bird.type === "bomb") bird.hp = 0;
       if (bird.hp > 0) {
-        return { id: bird.id, wave: birdWave, waveFrenzy: birdWaveFrenzy, damage, killed: false, nextWave: null };
+        return { id: bird.id, damage, killed: false };
       }
 
       bird.alive = false;
@@ -807,8 +849,7 @@
       );
       audio.playSound(bird.type === "bomb" ? "hazard" : bird.type === "golden" ? "golden" : "hit", game.combo);
 
-      const nextWave = maybeAdvancePkWave(shooterRole);
-      return { id: bird.id, wave: birdWave, waveFrenzy: birdWaveFrenzy, damage, killed: true, nextWave };
+      return { id: bird.id, damage, killed: true };
     }
 
     function clickPkTarget(x, y) {
@@ -833,10 +874,14 @@
         return;
       }
 
-      // 0 ms local synchronous prediction on both Host and Guest + instant lightweight birdId broadcast.
+      // 0 ms local prediction on both Host and Guest + minimal birdId hit broadcast.
       const result = applyPkHit(hit.id, pk.role || "player1");
       if (result && pk.connected && pk.channel) {
         sendPkHit(result);
+      }
+      // Only Host advances to the next wave on Flock Clear and broadcasts pk-wave.
+      if (result && result.killed && (!pk.connected || isPkHost())) {
+        maybeAdvanceHostWave(pk.role || "player1");
       }
       ui.updateHud();
       if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
@@ -868,21 +913,20 @@
       pk.match.frenzy = pk.match.timeLeft <= pkConfig.frenzyAt && pk.match.phase === "playing";
       if (pk.match.frenzy !== prevFrenzy) pk.match.scoreDirty = true;
 
-      const step60 = dt * 60;
+      const clampedDt = Math.min(0.05, Math.max(0, dt));
 
       if (pk.match.phase === "playing") {
         pk.match.birds.forEach((bird) => {
           if (!bird.alive) {
-            bird.removedAge = (bird.removedAge || 0) + dt;
+            bird.removedAge = (bird.removedAge || 0) + clampedDt;
             return;
           }
-          const skill = bird.type === "golden" ? "dash" : bird.type === "bomb" ? "swoop" : "zigzag";
-          stateApi.applyBirdMotion(bird, skill, pk.match.elapsedSec, step60);
+          stepPkBird(bird, clampedDt);
         });
 
-        // Shared flock waves advance deterministically when all non-bomb targets in the wave are cleared.
-        if (pk.match.wave > 0 && pk.match.matchSeed > 0) {
-          maybeAdvancePkWave();
+        // Only Host advances waves on Flock Clear (offline Bot/Ghost acts as local Host).
+        if (!pk.connected || isPkHost()) {
+          maybeAdvanceHostWave();
         }
 
         if (pk.botDifficulty) {
@@ -891,7 +935,8 @@
             const target = pk.match.birds.find(b => b.alive && b.type !== "bomb" && b.x > 0 && b.x < LOGICAL_WIDTH);
             if (target) {
               Object.assign(pk.match.rivalAim, { x: LOGICAL_WIDTH - target.x, y: target.y, flash: 0.14 });
-              applyPkHit(target.id, "player2");
+              const botRes = applyPkHit(target.id, "player2");
+              if (botRes && botRes.killed) maybeAdvanceHostWave("player2");
               pk.match.botCooldown = pk.botDifficulty === "hard" ? 1.25 : 3.5;
               if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
             }
@@ -1321,24 +1366,23 @@
           duration: payload.duration,
           players: payload.players,
           matchSeed: payload.matchSeed,
-          wave: payload.wave,
+          waveIndex: payload.waveIndex,
+          waveSeed: payload.waveSeed,
+          waveFrenzy: Boolean(payload.waveFrenzy),
         });
+      });
+
+      on("broadcast", { event: "pk-wave" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (isPkHost() || payload.clientId !== pk.opponent?.clientId) return;
+        if (pk.match.active && (!pk.match.roundId || payload.roundId === pk.match.roundId)) {
+          applyRemotePkWave(payload);
+        }
       });
 
       on("broadcast", { event: "pk-hit" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         if (payload.clientId !== pk.opponent?.clientId) return;
-        if (!pk.match.active && !game.running && pk.ready && pk.role === "player2" && payload.roundId &&
-            payload.roundId !== pk.match.roundId && payload.roundId !== pk.lastRoundId && Number.isSafeInteger(payload.seed)) {
-          startPkMatch({
-            roundId: payload.roundId,
-            duration: payload.dur || pkConfig.duration,
-            players: pkPlayers(),
-            matchSeed: payload.seed,
-            wave: payload.w || 1,
-            waveFrenzy: Boolean(payload.wf),
-          });
-        }
         if (pk.match.active && (!pk.match.roundId || payload.roundId === pk.match.roundId)) {
           applyRemotePkHit(payload);
         }
@@ -1355,16 +1399,17 @@
       on("broadcast", { event: "pk-score" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
         if (payload.clientId !== pk.opponent?.clientId) return;
-        // A ready guest can recover a missed pk-start from the host's first throttled score heartbeat.
+        // A ready guest can recover a missed pk-start from the host's first score heartbeat (only before active).
         if (!pk.match.active && !game.running && pk.ready && pk.role === "player2" && payload.roundId &&
-            payload.roundId !== pk.match.roundId && payload.roundId !== pk.lastRoundId && Number.isSafeInteger(payload.seed)) {
+            payload.roundId !== pk.match.roundId && payload.roundId !== pk.lastRoundId && Number.isSafeInteger(payload.matchSeed)) {
           startPkMatch({
             roundId: payload.roundId,
             duration: payload.dur || pkConfig.duration,
             players: pkPlayers(),
-            matchSeed: payload.seed,
-            wave: payload.w || 1,
-            waveFrenzy: Boolean(payload.wf),
+            matchSeed: payload.matchSeed,
+            waveIndex: payload.waveIndex || 1,
+            waveSeed: payload.waveSeed,
+            waveFrenzy: Boolean(payload.waveFrenzy),
           });
         }
         if (pk.match.active && (!pk.match.roundId || payload.roundId === pk.match.roundId)) {
@@ -1478,6 +1523,7 @@
       clickPkTarget,
       applyPkHit,
       applyRemotePkHit,
+      applyRemotePkWave,
       applyPkResolve,
       applyRivalScore,
       quitPkMatch,
@@ -1495,6 +1541,7 @@
     createSeededRandom,
     mixSeed,
     createWaveBirds,
+    stepPkBird,
     validateScorePacket,
     sanitizeOpponentState,
     createPkMode,

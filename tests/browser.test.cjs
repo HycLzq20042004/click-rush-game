@@ -978,7 +978,7 @@ browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round a
   assert.equal(await page.textContent("#scoreLabel"), "Score");
 });
 
-browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames >50ms, throttled packets) and clean player UI", async (host, url) => {
+browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames >50ms, 0 teleports >60px, event-only packets) and clean player UI", async (host, url) => {
   const context = host.context();
   await context.addInitScript(require("./room-fixture.cjs"));
   await context.addInitScript(() => {
@@ -986,7 +986,11 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
     const origPost = BroadcastChannel.prototype.postMessage;
     BroadcastChannel.prototype.postMessage = function (msg) {
       if (msg && msg.type === "broadcast") {
-        window.__pkPackets.push({ event: msg.event, bytes: JSON.stringify(msg).length });
+        window.__pkPackets.push({
+          event: msg.event,
+          bytes: JSON.stringify(msg).length,
+          keys: msg.payload && typeof msg.payload === "object" ? Object.keys(msg.payload) : [],
+        });
       }
       return origPost.call(this, msg);
     };
@@ -1023,62 +1027,120 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
     assert.ok(Math.abs(hostWave[i].x - guestWave[i].x) < 40, `expected consistent horizontal position for ${hostWave[i].id}`);
   }
 
-  await hostPage.evaluate(() => {
-    window.__pkPackets.length = 0;
-    window.__frameTimes = [];
-    window.__clickLatencies = [];
-    const origDraw = BirdRush.debug.modes.renderer.draw;
-    BirdRush.debug.modes.renderer.draw = function () {
-      const t0 = performance.now();
-      const out = origDraw.apply(this, arguments);
-      window.__frameTimes.push(performance.now() - t0);
-      return out;
-    };
-  });
-
-  for (let i = 0; i < 20; i++) {
-    await hostPage.evaluate((idx) => {
-      const { game, pk } = BirdRush.debug.stateApi;
-      game.ammo = 4;
-      game.reloading = false;
-      pk.match.birds.push({
-        id: "bench-" + idx, wave: pk.match.wave, slot: 99, x: 340, y: 200, startY: 200, type: "normal",
-        hp: 1, maxHp: 1, scoreValue: 1, alive: true, claimedBy: null, removedAge: 0,
-        radius: 26, direction: 1, speed: 0, phase: 0, flap: 0, color: "#3282d8", hitFlash: 0,
-      });
-      const before = pk.match.scores.player1 || 0;
-      const t0 = performance.now();
-      BirdRush.debug.modes.pk.clickPkTarget(340, 200);
-      const dt = performance.now() - t0;
-      if ((pk.match.scores.player1 || 0) > before) window.__clickLatencies.push(dt);
-    }, i);
-    await hostPage.waitForTimeout(30);
+  // Install Anti-Teleport (>60px single-frame jump) sampler on BOTH Host and Guest + frame/click telemetry on Host.
+  for (const p of [hostPage, guestPage]) {
+    await p.evaluate(() => {
+      window.__pkPackets.length = 0;
+      window.__frameTimes = [];
+      window.__clickLatencies = [];
+      window.__antiTeleport = { frames: 0, maxDx: 0, maxDy: 0, teleports: 0, prev: new Map() };
+      const origDraw = BirdRush.debug.modes.renderer.draw;
+      BirdRush.debug.modes.renderer.draw = function () {
+        const t0 = performance.now();
+        const out = origDraw.apply(this, arguments);
+        window.__frameTimes.push(performance.now() - t0);
+        const at = window.__antiTeleport;
+        const next = new Map();
+        for (const b of BirdRush.debug.stateApi.pk.match.birds) {
+          if (!b.alive) continue;
+          next.set(b.id, { x: b.x, y: b.y });
+          const old = at.prev.get(b.id);
+          if (old) {
+            const dx = Math.abs(b.x - old.x);
+            const dy = Math.abs(b.y - old.y);
+            if (dx > at.maxDx) at.maxDx = dx;
+            if (dy > at.maxDy) at.maxDy = dy;
+            if (dx > 60 || dy > 60) at.teleports += 1;
+          }
+        }
+        at.prev = next;
+        at.frames += 1;
+        return out;
+      };
+    });
   }
-  await hostPage.waitForFunction(() => window.__frameTimes.length >= 150, null, { timeout: 15000 });
 
-  const metrics = await hostPage.evaluate(() => {
+  // Both Host and Guest actively contest real shared birds (including full wave clear -> Host pk-wave -> Wave 2)
+  // while sampling >= 60 frames on BOTH sides (never manually teleporting bird coordinates!).
+  const shootRealBird = async (page, role) => page.evaluate((r) => {
+    const { game, pk } = BirdRush.debug.stateApi;
+    game.ammo = 4;
+    game.reloading = false;
+    const target = pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+    if (!target) return null;
+    const before = pk.match.scores[r] || 0;
+    const t0 = performance.now();
+    BirdRush.debug.modes.pk.clickPkTarget(target.x, target.y);
+    const dt = performance.now() - t0;
+    if ((pk.match.scores[r] || 0) > before) window.__clickLatencies.push(dt);
+    return target.id;
+  }, role);
+
+  for (let i = 0; i < 16; i += 1) {
+    await shootRealBird(hostPage, "player1");
+    await hostPage.waitForTimeout(45);
+    if (i % 3 === 1) await shootRealBird(guestPage, "player2");
+  }
+  await guestPage.waitForFunction(() => window.__antiTeleport.frames >= 65, null, { timeout: 15000 });
+  await hostPage.waitForFunction(() => window.__frameTimes.length >= 150 && window.__antiTeleport.frames >= 65, null, { timeout: 15000 });
+
+  const hostMetrics = await hostPage.evaluate(() => {
     const ft = window.__frameTimes.slice(0, 150);
     const sorted = [...ft].sort((a, b) => a - b);
     const pkts = window.__pkPackets;
     const totalBytes = pkts.reduce((s, p) => s + p.bytes, 0);
+    const forbiddenKeys = pkts.flatMap((p) => p.keys.filter((k) => ["x", "y", "vx", "vy", "birds"].includes(k)));
     return {
       frames: ft.length,
       frameP95Ms: sorted[Math.floor(sorted.length * 0.95)],
       framesOver50Ms: ft.filter((v) => v > 50).length,
       clicks: window.__clickLatencies.length,
-      clickMaxMs: Math.max(...window.__clickLatencies),
+      clickMaxMs: window.__clickLatencies.length ? Math.max(...window.__clickLatencies) : 0,
       packetCount: pkts.length,
       avgBytes: pkts.length ? totalBytes / pkts.length : 0,
       events: [...new Set(pkts.map((p) => p.event))].sort(),
+      forbiddenKeys,
+      wave: BirdRush.debug.stateApi.pk.match.wave,
+      antiTeleport: {
+        frames: window.__antiTeleport.frames,
+        maxDx: window.__antiTeleport.maxDx,
+        maxDy: window.__antiTeleport.maxDy,
+        teleports: window.__antiTeleport.teleports,
+      },
     };
   });
+  const guestMetrics = await guestPage.evaluate(() => ({
+    wave: BirdRush.debug.stateApi.pk.match.wave,
+    forbiddenKeys: window.__pkPackets.flatMap((p) => p.keys.filter((k) => ["x", "y", "vx", "vy", "birds"].includes(k))),
+    antiTeleport: {
+      frames: window.__antiTeleport.frames,
+      maxDx: window.__antiTeleport.maxDx,
+      maxDy: window.__antiTeleport.maxDy,
+      teleports: window.__antiTeleport.teleports,
+    },
+  }));
 
-  assert.equal(metrics.frames, 150);
-  assert.equal(metrics.clicks, 20);
-  assert.ok(metrics.clickMaxMs < 20, `expected <20ms local click feedback, got ${metrics.clickMaxMs}`);
-  assert.equal(metrics.framesOver50Ms, 0, `expected 0 frames >50ms, got ${metrics.framesOver50Ms}`);
-  assert.ok(metrics.frameP95Ms < 25, `expected low frame P95, got ${metrics.frameP95Ms}`);
-  assert.ok(metrics.packetCount <= 26, `expected event-only broadcasts without per-frame snapshots, got ${metrics.packetCount}`);
-  assert.ok(metrics.avgBytes < 360, `expected lightweight event packets (<360B), got ${metrics.avgBytes}`);
-  assert.ok(metrics.events.every((e) => e === "pk-hit" || e === "pk-score"), `unexpected broadcast events: ${metrics.events.join(",")}`);
+  // 1. Anti-Teleport hard assertions on BOTH Host and Guest
+  assert.ok(hostMetrics.antiTeleport.frames >= 60, `host sampled ${hostMetrics.antiTeleport.frames} frames`);
+  assert.ok(guestMetrics.antiTeleport.frames >= 60, `guest sampled ${guestMetrics.antiTeleport.frames} frames`);
+  assert.equal(hostMetrics.antiTeleport.teleports, 0, `host teleports: ${JSON.stringify(hostMetrics.antiTeleport)}`);
+  assert.equal(guestMetrics.antiTeleport.teleports, 0, `guest teleports: ${JSON.stringify(guestMetrics.antiTeleport)}`);
+  assert.ok(hostMetrics.antiTeleport.maxDx <= 60 && hostMetrics.antiTeleport.maxDy <= 60);
+  assert.ok(guestMetrics.antiTeleport.maxDx <= 60 && guestMetrics.antiTeleport.maxDy <= 60);
+  assert.deepEqual(hostMetrics.forbiddenKeys, []);
+  assert.deepEqual(guestMetrics.forbiddenKeys, []);
+  assert.ok(hostMetrics.wave >= 2 && guestMetrics.wave >= 2, `both sides advanced past Wave 1 via pk-wave (${hostMetrics.wave}/${guestMetrics.wave})`);
+
+  // 2. Host 0-lag & packet-purity assertions
+  assert.equal(hostMetrics.frames, 150);
+  assert.ok(hostMetrics.clicks >= 12, `expected >=12 scored clicks, got ${hostMetrics.clicks}`);
+  assert.ok(hostMetrics.clickMaxMs < 20, `expected <20ms local click feedback, got ${hostMetrics.clickMaxMs}`);
+  assert.equal(hostMetrics.framesOver50Ms, 0, `expected 0 frames >50ms, got ${hostMetrics.framesOver50Ms}`);
+  assert.ok(hostMetrics.frameP95Ms < 25, `expected low frame P95, got ${hostMetrics.frameP95Ms}`);
+  assert.ok(hostMetrics.packetCount <= 35, `expected event-only broadcasts without per-frame snapshots, got ${hostMetrics.packetCount}`);
+  assert.ok(hostMetrics.avgBytes < 360, `expected lightweight event packets (<360B), got ${hostMetrics.avgBytes}`);
+  assert.ok(
+    hostMetrics.events.every((e) => ["pk-hit", "pk-wave", "pk-score", "pk-resolve"].includes(e)),
+    `unexpected broadcast events: ${hostMetrics.events.join(",")}`,
+  );
 });
