@@ -24,7 +24,7 @@ function browserTest(name, fn, options = {}) {
   }));
 }
 
-browserTest("HTTP canvas, shot, reload, pause, farm and server settings", async (page, url) => {
+browserTest("HTTP canvas, shot, reload, pause, farm and pure-player settings", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
   assert.ok(await page.locator("#game").evaluate(canvas => {
@@ -49,9 +49,9 @@ browserTest("HTTP canvas, shot, reload, pause, farm and server settings", async 
   await page.click("#quitButton");
   await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
   await page.click("#openSettingsButton");
-  await page.click(".pk-server-settings summary");
-  assert.ok(await page.locator("[data-pk-url]").isEditable());
-  assert.ok(await page.locator("[data-pk-key]").isEditable());
+  assert.ok(await page.locator("[data-setting='screenShake']").isVisible());
+  assert.ok(await page.locator("[data-save-code]").isVisible());
+  assert.equal(await page.locator("[data-pk-url], [data-pk-key], .pk-server-settings").count(), 0);
 });
 
 browserTest("screen shake respects Settings across reloads and the device's reduced motion preference", async (page, url) => {
@@ -192,7 +192,7 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
   assert.ok(await page.locator("#menuContent .unlocked").filter({ hasText: "Gold Fever" }).isVisible());
 });
 
-browserTest("PK timeout offers server settings, retry and offline Bot after disconnect", async (page, url) => {
+browserTest("PK timeout offers retry and offline Bot after disconnect without developer settings", async (page, url) => {
   await page.addInitScript(require("./connection-fixture.cjs"));
   await page.goto(url + "/?room=recovery");
   await page.click("#tutorialCloseButton");
@@ -200,13 +200,9 @@ browserTest("PK timeout offers server settings, retry and offline Bot after disc
   await page.click("#connectPkButton");
   await page.waitForFunction(() => window.pkTransport.attempts.length === 1);
   await page.clock.fastForward(9100);
-  assert.match(await page.textContent("#pkStatus"), /timed out/);
+  assert.match(await page.textContent("#pkStatus"), /timed out/i);
   assert.ok(await page.isVisible("#pkRecovery"));
-  await page.click("[data-configure-pk]");
-  assert.ok(await page.locator("[data-pk-url]").isVisible());
-  assert.ok(await page.locator("[data-pk-key]").isVisible());
-  await page.click("#menuCloseButton");
-  await page.click('.dock [data-open="online"]');
+  assert.equal(await page.locator("[data-configure-pk]").count(), 0);
   await page.click("[data-retry-pk]");
   await page.waitForFunction(() => window.pkTransport.attempts.length === 2);
   await page.evaluate(() => window.pkTransport.attempts[1].notify("SUBSCRIBED"));
@@ -219,7 +215,7 @@ browserTest("PK timeout offers server settings, retry and offline Bot after disc
   assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownTimerId !== null));
   await page.evaluate(() => window.pkTransport.attempts[1].notify("CLOSED"));
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownTimerId), null);
-  assert.match(await page.textContent("#pkStatus"), /Disconnected/);
+  assert.match(await page.textContent("#pkStatus"), /Connection lost/i);
   assert.equal(await page.evaluate(() => window.pkTransport.removed.length), 2);
   await page.click("[data-practice-pk]");
   await page.clock.runFor(3200);
@@ -345,41 +341,42 @@ browserTest("two browser players invite, swap gear in Waiting Lobby, ready, sett
   assert.equal(await host.isDisabled("#lobbyGearButton"), false);
   await guest.waitForFunction(() => document.querySelector("#pkRivalBadge")?.textContent === "Not Ready");
 
-  // Both click Ready to trigger countdown and launch the live PK match.
+  // Both click Ready to trigger countdown and launch the live PK match with shared matchSeed.
   for (const page of [host, guest]) await page.click("#readyPkButton");
   for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active);
   assert.equal(await host.isVisible("#pkWaitingLobby"), false);
+  const hostSeed = await host.evaluate(() => BirdRush.debug.stateApi.pk.match.matchSeed);
+  const guestSeed = await guest.evaluate(() => BirdRush.debug.stateApi.pk.match.matchSeed);
+  assert.equal(hostSeed, guestSeed, "both devices share the same deterministic matchSeed even when pk-start drops");
+
   const shooter = await host.evaluate(() => BirdRush.debug.stateApi.pk.role === "player1") ? host : guest;
-  const target = await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.find(bird => bird.alive && bird.type === "normal"));
-  // Keep the shared target under the pointer while Playwright scrolls the canvas into view.
-  await target.evaluate(bird => Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 }));
-  await stageClick(shooter, 310, 210);
-  for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0);
   const second = shooter === host ? guest : host;
-  // A delayed host snapshot must never undo a confirmed hit or rewind the match.
+
+  // Host scores locally in 0 ms and throttled pk-score syncs score to Guest.
+  const hostTarget = await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.find(bird => bird.alive && bird.type === "normal"));
+  await hostTarget.evaluate(bird => Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 }));
+  await stageClick(shooter, 310, 210);
+  for (const page of [shooter, second]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0);
+
+  // Tampered or stale pk-score packet must never rewind or inflate scores.
   await second.evaluate(() => {
-    const {pk} = BirdRush.debug.stateApi;
+    const { pk } = BirdRush.debug.stateApi;
     const bus = new BroadcastChannel("click-rush-pk-" + pk.roomCode);
-    bus.postMessage({type: "broadcast", event: "pk-sync", payload: {
-      clientId: pk.opponent.clientId, roomCode: pk.roomCode, match: {
-        roundId: pk.match.roundId, sequence: 1, phase: "playing", elapsedSec: 0,
-        duration: 60, timeLeft: 60, scores: {player1: 0, player2: 0}, birds: []
-      }
-    }});
+    bus.postMessage({ type: "broadcast", event: "pk-score", payload: {
+      clientId: pk.opponent.clientId, roomCode: pk.roomCode, roundId: pk.match.roundId,
+      seq: 999, s: 999, c: 99, f: 0, n: 1, g: 0, b: 0, t: 55,
+    } });
     bus.close();
   });
-  await second.waitForTimeout(30);
-  assert.ok(await second.evaluate(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0));
+  await second.waitForTimeout(40);
+  assert.equal(await second.evaluate(() => BirdRush.debug.stateApi.pk.match.scores.player1), 1);
 
-  await target.evaluate(bird => {
-    BirdRush.debug.stateApi.pk.match.birds.push({ ...bird, id: "mirror-target", x: 180,
-      y: 210, startY: 210, direction: 1, speed: 0, radius: 35, hp: 1, alive: true });
-  });
-  await second.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.some(b =>
-    b.id === "mirror-target" && Math.abs(b.x - 540) < 12 && b.direction === -1));
-  await stageClick(second, 540, 210);
-  await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.rivalAim.x > 530 &&
-    BirdRush.debug.stateApi.pk.match.scores.player2 > 0);
+  // Guest also adjudicates locally in 0 ms and syncs score back to Host.
+  const guestTarget = await second.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.find(bird => bird.alive && bird.type === "normal"));
+  await guestTarget.evaluate(bird => Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 }));
+  await stageClick(second, 310, 210);
+  assert.equal(await second.evaluate(() => BirdRush.debug.stateApi.pk.match.scores.player2), 1);
+  await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player2 > 0);
   await second.waitForFunction(() => Number(document.querySelector("#pkPlayerOneScore").textContent) > 0);
   for (const p of [shooter, second]) {
     const outcome = await p.evaluate(() => {
@@ -388,12 +385,6 @@ browserTest("two browser players invite, swap gear in Waiting Lobby, ready, sett
     });
     assert.deepEqual(outcome, [1, 1, 1]);
   }
-  const rect = await second.locator("#game").boundingBox();
-  await second.mouse.move(rect.x + rect.width * .25, rect.y + rect.height * .5);
-  await shooter.waitForFunction(() => Math.abs(BirdRush.debug.stateApi.pk.match.rivalAim.x - 180) < 3);
-  await second.keyboard.press("r");
-  await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.rivalAim.reloading);
-  await shooter.waitForFunction(() => !BirdRush.debug.stateApi.pk.match.rivalAim.reloading);
   await host.click("#quitButton");
   await guest.locator("#restartPkButton").waitFor();
   assert.ok(await guest.isVisible('[data-result="pk"] [data-result-summary]'));
@@ -963,4 +954,99 @@ browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round a
   await page.click("#backToMenuButton");
   await page.click('[data-mode="hunting"]');
   assert.equal(await page.textContent("#scoreLabel"), "Score");
+});
+
+browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames >50ms, throttled packets) and clean player UI", async (host, url) => {
+  const context = host.context();
+  await context.addInitScript(require("./room-fixture.cjs"));
+  await context.addInitScript(() => {
+    window.__pkPackets = [];
+    const origPost = BroadcastChannel.prototype.postMessage;
+    BroadcastChannel.prototype.postMessage = function (msg) {
+      if (msg && msg.type === "broadcast") {
+        window.__pkPackets.push({ event: msg.event, bytes: JSON.stringify(msg).length });
+      }
+      return origPost.call(this, msg);
+    };
+  });
+
+  // Check pure-player UI: zero technical/developer terms in main view and Settings modal.
+  await host.goto(url + "/?room=perf-99");
+  await host.click("#tutorialCloseButton");
+  const banned = /\b(Supabase|Publishable|WebSocket|HTTP|clientId|NXDOMAIN|ERR_|Server settings|Online PK Server)\b|[\u4e00-\u9fff]/i;
+  assert.doesNotMatch(await host.textContent("body"), banned);
+  await host.click("#openSettingsButton");
+  assert.doesNotMatch(await host.textContent("#menuOverlay"), banned);
+  await host.click("#menuCloseButton");
+
+  const guest = await context.newPage();
+  await host.click("#connectPkButton");
+  await host.waitForFunction(() => BirdRush.debug.stateApi.pk.connected);
+  await guest.goto(url + "/?room=PERF-99");
+  await guest.click("#connectPkButton");
+  for (const p of [host, guest]) {
+    await p.waitForFunction(() => BirdRush.debug.stateApi.pk.opponent);
+    await p.click("#readyPkButton");
+  }
+  for (const p of [host, guest]) await p.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active);
+
+  const hostPage = (await host.evaluate(() => BirdRush.debug.stateApi.pk.role === "player1")) ? host : guest;
+  await hostPage.evaluate(() => {
+    window.__pkPackets.length = 0;
+    window.__frameTimes = [];
+    window.__clickLatencies = [];
+    const origDraw = BirdRush.debug.modes.renderer.draw;
+    BirdRush.debug.modes.renderer.draw = function () {
+      const t0 = performance.now();
+      const out = origDraw.apply(this, arguments);
+      window.__frameTimes.push(performance.now() - t0);
+      return out;
+    };
+  });
+
+  for (let i = 0; i < 20; i++) {
+    await hostPage.evaluate((idx) => {
+      const { game, pk } = BirdRush.debug.stateApi;
+      game.ammo = 4;
+      game.reloading = false;
+      pk.match.birds.push({
+        id: "bench-" + idx, x: 340, y: 200, startY: 200, type: "normal",
+        hp: 1, maxHp: 1, scoreValue: 1, alive: true, claimedBy: null, removedAge: 0,
+        radius: 26, direction: 1, speed: 0, phase: 0, flap: 0, color: "#3282d8", hitFlash: 0,
+      });
+      const before = pk.match.scores.player1 || 0;
+      const t0 = performance.now();
+      BirdRush.debug.modes.pk.clickPkTarget(340, 200);
+      const dt = performance.now() - t0;
+      if ((pk.match.scores.player1 || 0) > before) window.__clickLatencies.push(dt);
+    }, i);
+    await hostPage.waitForTimeout(30);
+  }
+  await hostPage.waitForFunction(() => window.__frameTimes.length >= 150, null, { timeout: 15000 });
+
+  const metrics = await hostPage.evaluate(() => {
+    const ft = window.__frameTimes.slice(0, 150);
+    const sorted = [...ft].sort((a, b) => a - b);
+    const pkts = window.__pkPackets;
+    const totalBytes = pkts.reduce((s, p) => s + p.bytes, 0);
+    return {
+      frames: ft.length,
+      frameP95Ms: sorted[Math.floor(sorted.length * 0.95)],
+      framesOver50Ms: ft.filter((v) => v > 50).length,
+      clicks: window.__clickLatencies.length,
+      clickMaxMs: Math.max(...window.__clickLatencies),
+      packetCount: pkts.length,
+      avgBytes: pkts.length ? totalBytes / pkts.length : 0,
+      events: [...new Set(pkts.map((p) => p.event))],
+    };
+  });
+
+  assert.equal(metrics.frames, 150);
+  assert.equal(metrics.clicks, 20);
+  assert.ok(metrics.clickMaxMs < 20, `expected <20ms local click feedback, got ${metrics.clickMaxMs}`);
+  assert.equal(metrics.framesOver50Ms, 0, `expected 0 frames >50ms, got ${metrics.framesOver50Ms}`);
+  assert.ok(metrics.frameP95Ms < 25, `expected low frame P95, got ${metrics.frameP95Ms}`);
+  assert.ok(metrics.packetCount <= 25, `expected throttled broadcasts, got ${metrics.packetCount}`);
+  assert.ok(metrics.avgBytes < 300, `expected lightweight packets (<300B), got ${metrics.avgBytes}`);
+  assert.deepEqual(metrics.events, ["pk-score"]);
 });

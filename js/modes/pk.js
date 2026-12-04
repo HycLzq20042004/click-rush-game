@@ -48,6 +48,42 @@
     return "Draw";
   }
 
+  function createSeededRandom(seed) {
+    let t = (seed >>> 0) || 1;
+    return function next() {
+      t = (t + 0x6D2B79F5) >>> 0;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function validateScorePacket(payload, prev = {}) {
+    if (!payload || typeof payload !== "object") return null;
+    const { seq, s, c, f, n, g, b, t } = payload;
+    const prevSeq = prev.seq || 0;
+    const prevS = prev.s || 0;
+    const prevN = prev.n || 0;
+    const prevG = prev.g || 0;
+    const prevB = prev.b || 0;
+    if (!Number.isSafeInteger(seq) || seq <= prevSeq) return null;
+    if (!Number.isSafeInteger(s) || s < -300 || s > 5000) return null;
+    if (!Number.isSafeInteger(c) || c < 0 || c > 1000) return null;
+    if (!Number.isSafeInteger(n) || n < prevN || n > 1000) return null;
+    if (!Number.isSafeInteger(g) || g < prevG || g > 1000) return null;
+    if (!Number.isSafeInteger(b) || b < prevB || b > 1000) return null;
+    const dn = n - prevN;
+    const dg = g - prevG;
+    const db = b - prevB;
+    const mult = pkConfig.scoreMultiplier;
+    const maxGain = (dn * 1 + dg * 5) * mult;
+    const maxLoss = db * 3 * mult;
+    const delta = s - prevS;
+    if (delta > maxGain || delta < -maxLoss) return null;
+    const timeLeft = Number.isSafeInteger(t) && t >= 0 && t <= 90 ? t : null;
+    return { seq, s, c, f: Boolean(f), n, g, b, dn, dg, db, timeLeft };
+  }
+
   const validWeaponIds = new Set(config.weaponCatalog.map((w) => w.id));
   const validPhases = new Set(["idle", "ready", "playing", "ending", "ended"]);
 
@@ -77,8 +113,6 @@
       skin,
       ready: payload.ready !== undefined ? Boolean(payload.ready) : Boolean(prev.ready),
       score: payload.score !== undefined ? safeInt(payload.score) : (prev.score || 0),
-      bossesDefeated: payload.bossesDefeated !== undefined ? safeInt(payload.bossesDefeated) : (prev.bossesDefeated || 0),
-      totalBosses: payload.totalBosses !== undefined ? safeInt(payload.totalBosses) : (prev.totalBosses || 0),
       phase: validPhases.has(payload.phase) ? payload.phase : (prev.phase || "ready"),
       pkPhase: validPhases.has(payload.pkPhase) ? payload.pkPhase : (prev.pkPhase || "idle"),
       updatedAt: Number.isFinite(payload.updatedAt) ? payload.updatedAt : Date.now(),
@@ -90,10 +124,7 @@
     const { game, pk } = stateApi;
 
     function getActiveServerConfig() {
-      const custom = storage && typeof storage.getCustomPkServer === "function"
-        ? storage.getCustomPkServer()
-        : null;
-      return custom || config.defaultSupabaseConfig || supabaseConfig;
+      return config.defaultSupabaseConfig || supabaseConfig;
     }
 
     function createClient(onOpen) {
@@ -101,7 +132,6 @@
       const cfg = getActiveServerConfig();
       try {
         return window.supabase.createClient(cfg.url, cfg.publishableKey, {
-          // PK uses anonymous Presence and Broadcast, without a browser auth session.
           accessToken: async () => null,
           realtime: window.WebSocket ? {
             transport: class extends window.WebSocket {
@@ -146,12 +176,6 @@
       });
     }
 
-    function reconfigureServer() {
-      if (pk.channel || pk.connectTimer !== null || pk.connectionFailed) {
-        leavePkRoom("Switched Online PK server. Connect to a room to play.");
-      }
-    }
-
     function resolvePkRole() {
       if (pk.botDifficulty || game.ghost?.mode === "pk") return (pk.role = "player1");
       pk.role = resolveRoleFromIds(pk.clientId, pk.opponent?.clientId);
@@ -189,7 +213,6 @@
     }
 
     function buildLobbyState() {
-      const flocks = stateApi.getFlocks();
       resolvePkRole();
       return {
         clientId: pk.clientId,
@@ -200,23 +223,11 @@
         weapon: game.weaponId,
         skin: game.skin,
         score: game.score,
-        difficulty: stateApi.getDifficulty().label,
-        bossesDefeated: game.flocksDefeated,
-        totalBosses: flocks.length,
-        timeLeft: game.timeLeft,
-        clearTime: game.clearTime,
         ready: pk.ready,
         role: pk.role,
         pkScore: pk.match.scores[pk.role] || 0,
         pkPhase: pk.match.phase,
-        phase:
-          pk.match.phase === "playing"
-            ? "playing"
-            : pk.ready
-              ? "ready"
-              : game.running
-                ? "playing"
-                : "ready",
+        phase: pk.match.phase === "playing" ? "playing" : "ready",
         updatedAt: Date.now(),
       };
     }
@@ -224,7 +235,7 @@
     function updateLobbyPrompt() {
       if (!pk.connected || pk.match.active || pk.countdownActive) return;
       if (!pk.opponent) {
-        ui.setPkStatus(`Connected to room ${pk.roomCode}. Waiting for opponent...`);
+        ui.setPkStatus("Waiting for opponent...");
         return;
       }
       const rivalName = typeof ui.safeName === "function" ? ui.safeName(pk.opponent.name, "Opponent") : pk.opponent.name || "Opponent";
@@ -233,7 +244,7 @@
       } else if (!pk.ready && pk.opponent.ready) {
         ui.setPkStatus(`${rivalName} is Ready! Press Ready to start.`);
       } else if (!pk.ready && !pk.opponent.ready) {
-        ui.setPkStatus(`Both players in room ${pk.roomCode}. Swap gear or press Ready.`);
+        ui.setPkStatus("Opponent joined. Swap gear or press Ready.");
       }
     }
 
@@ -247,7 +258,6 @@
         event: "state",
         payload: buildLobbyState(),
       });
-      // Membership is tracked once on subscribe; gear and ready changes travel in this state broadcast.
       ui.renderOpponent();
     }
 
@@ -290,9 +300,13 @@
       }
     }
 
+    function nextRand() {
+      return typeof pk.match.rng === "function" ? pk.match.rng() : Math.random();
+    }
+
     function pickPkBirdType() {
       const goldChance = pk.match.frenzy ? pkConfig.frenzyGoldChance : pkConfig.goldChance;
-      const roll = Math.random();
+      const roll = nextRand();
       if (roll < pkConfig.bombChance) return "bomb";
       if (roll < pkConfig.bombChance + goldChance) return "golden";
       return "normal";
@@ -300,13 +314,16 @@
 
     function makePkBird(type = pickPkBirdType()) {
       const radius = type === "golden" ? 20 : type === "bomb" ? 18 : 19;
-      const direction = Math.random() > 0.5 ? 1 : -1;
-      const speed = (type === "golden" ? 1.55 : type === "bomb" ? 1.18 : 1.32) + Math.random() * 0.7;
-      const initialY = 46 + Math.random() * (LOGICAL_HEIGHT * 0.58);
+      const direction = nextRand() > 0.5 ? 1 : -1;
+      const speed = (type === "golden" ? 1.55 : type === "bomb" ? 1.18 : 1.32) + nextRand() * 0.7;
+      const initialY = 46 + nextRand() * (LOGICAL_HEIGHT * 0.58);
+      const startOffset = nextRand() * LOGICAL_WIDTH;
+      const phase = nextRand() * Math.PI * 2;
+      const flap = nextRand() * Math.PI * 2;
 
       return {
-        id: `pk-${pk.roomCode}-${pk.match.nextBirdId++}`,
-        x: direction > 0 ? -radius - Math.random() * LOGICAL_WIDTH : LOGICAL_WIDTH + radius + Math.random() * LOGICAL_WIDTH,
+        id: `pk-${pk.roomCode || "local"}-${pk.match.nextBirdId++}`,
+        x: direction > 0 ? -radius - startOffset : LOGICAL_WIDTH + radius + startOffset,
         y: initialY,
         startY: initialY,
         type,
@@ -319,46 +336,10 @@
         radius,
         direction,
         speed,
-        phase: Math.random() * Math.PI * 2,
-        flap: Math.random() * Math.PI * 2,
+        phase,
+        flap,
         color: pkBirdColor(type),
         hitFlash: 0,
-      };
-    }
-
-    function serializePkMatch() {
-      return {
-        roundId: pk.match.roundId,
-        sequence: ++pk.match.sequence,
-        phase: pk.match.phase,
-        elapsedSec: Number(pk.match.elapsedSec.toFixed(2)),
-        duration: pk.match.duration,
-        timeLeft: pk.match.timeLeft,
-        frenzy: pk.match.frenzy,
-        birds: pk.match.birds.map((b) => ({
-          id: b.id,
-          x: Math.round(b.x * 10) / 10,
-          y: Math.round(b.y * 10) / 10,
-          startY: Math.round(b.startY * 10) / 10,
-          type: b.type,
-          hp: b.hp,
-          maxHp: b.maxHp,
-          scoreValue: b.scoreValue,
-          alive: b.alive,
-          claimedBy: b.claimedBy,
-          radius: b.radius,
-          direction: b.direction,
-          speed: b.speed,
-          phase: b.phase,
-          flap: b.flap,
-          color: b.color,
-          hitFlash: b.hitFlash,
-        })),
-        scores: pk.match.scores,
-        players: pk.match.players,
-        stats: pk.match.stats,
-        nextBirdId: pk.match.nextBirdId,
-        winner: pk.match.winner,
       };
     }
 
@@ -376,119 +357,99 @@
       });
     }
 
-    function creditLocalHits(stats) {
+    function flushPkProgress() {
       const match = pk.match;
-      let hits = 0, streakHits = 0, coins = 0;
-      for (const type of ["normal", "golden"]) {
-        const count = stats[type]?.[pk.role];
-        if (!Number.isSafeInteger(count) || count < 0) continue;
-        const confirmed = Math.min(count, match.attempts[type]);
-        const gained = confirmed - match.credited[type];
-        if (gained <= 0) continue;
-        const streakBase = Math.max(match.credited[type], match.comboResetAt?.[type] || 0);
-        streakHits += Math.max(0, confirmed - streakBase);
-        match.credited[type] = confirmed;
-        hits += gained;
-        coins += gained * config.getMarketItem(type === "normal" ? "normal_bird" : "golden_bird").sellPrice;
+      if (match.pendingCoins > 0) {
+        storage.addCoins(match.pendingCoins);
+        match.pendingCoins = 0;
+        ui.refreshWallet?.();
       }
-      if (!hits) return;
-      game.runHits += hits;
-      game.runMisses -= hits;
-      if (streakHits > 0) {
-        game.combo += streakHits;
-        game.bestCombo = Math.max(game.bestCombo, game.combo);
+      const p = match.pendingCareer;
+      if (p.shots > 0 || p.hits > 0 || p.kills > 0 || p.bestCombo > 0) {
+        const delta = { shots: p.shots, hits: p.hits, kills: p.kills, bestCombo: p.bestCombo };
+        p.shots = 0;
+        p.hits = 0;
+        p.kills = 0;
+        p.bestCombo = 0;
+        storage.recordCareer(delta, ui.unlockAchievement);
+        if (game.runHits >= 1) ui.unlockAchievement("first-shot");
+        if (game.bestCombo >= 10) ui.unlockAchievement("combo-10");
+        if (game.runHits >= 20) ui.unlockAchievement("sharpshooter");
       }
-      match.earnings += storage.addCoins(coins);
-      storage.recordCareer({ hits, kills: hits, bestCombo: game.bestCombo }, ui.unlockAchievement);
-      ui.unlockAchievement("first-shot");
-      if (game.bestCombo >= 10) ui.unlockAchievement("combo-10");
-      if (game.runHits >= 20) ui.unlockAchievement("sharpshooter");
-      ui.refreshWallet?.();
     }
 
-    function applyPkSync(matchState) {
-      if (!matchState || !pk.match.active) return false;
-      if (pk.match.roundId && matchState.roundId !== pk.match.roundId) return false;
-      if (Number.isSafeInteger(matchState.sequence)) {
-        if (matchState.sequence <= pk.match.sequence) return false;
-        pk.match.sequence = matchState.sequence;
-      } else if (matchState.elapsedSec < pk.match.lastHostTime) return false;
-      pk.match.hostSilence = 0;
-      pk.match.lastHostTime = matchState.elapsedSec;
-      const oldTime = pk.match.timeLeft;
-      const oldPhase = pk.match.phase;
-      const oldScores = pk.match.scores;
-      const previous = new Map(pk.match.birds.map((bird) => [bird.id, bird]));
-      pk.match.phase = matchState.phase;
-      const drift = matchState.elapsedSec - pk.match.elapsedSec;
-      const catchingUp = drift > 1;
-      if (catchingUp) pk.match.elapsedSec = matchState.elapsedSec;
-      pk.match.clockDrift = catchingUp ? 0 : drift;
-      pk.match.duration = matchState.duration || pkConfig.duration;
-      pk.match.timeLeft = Math.min(pk.match.timeLeft, matchState.timeLeft);
-      pk.match.frenzy = Boolean(matchState.frenzy);
-      pk.match.scores = matchState.scores || pk.match.scores;
-      pk.match.players = matchState.players || pk.match.players;
-      pk.match.stats = matchState.stats || pk.match.stats;
-      creditLocalHits(pk.match.stats);
-      pk.match.nextBirdId = matchState.nextBirdId || pk.match.nextBirdId;
-      pk.match.winner = matchState.winner || "";
-
-      pk.match.birds = (matchState.birds || []).map((bird) => {
-        // The host owns the shared coordinate system. Project each snapshot exactly once.
-        const incoming = pk.role === "player2" ? { ...bird, x: LOGICAL_WIDTH - bird.x, direction: -bird.direction } : bird;
-        const oldBird = previous.get(incoming.id);
-        if (oldBird?.alive && !incoming.alive) {
-          createPkKillVisual(incoming);
-          stateApi.createFeathers(incoming);
-          game.hitBursts.push({
-            x: incoming.x,
-            y: incoming.y,
-            radius: 8,
-            life: 18,
-            color: incoming.type === "bomb" ? "#e23d52" : pkBirdColor(incoming.type),
-          });
-          const mult = pk.match.frenzy ? pkConfig.scoreMultiplier : 1;
-          const delta = (incoming.scoreValue || 1) * mult;
-          stateApi.addFloatingText(
-            delta > 0 ? `+${delta}` : String(delta),
-            incoming.x,
-            incoming.y - incoming.radius - 6,
-            incoming.type === "bomb" ? "#ff8090" : incoming.type === "golden" ? "#ffe066" : "#ffffff",
-          );
-          audio.playSound(incoming.type === "bomb" ? "hazard" : incoming.type === "golden" ? "golden" : "hit", game.combo);
-        }
-        if (oldBird?.alive && incoming.alive && !catchingUp) {
-          // Correct along the shortest path around the wrapping stage over subsequent frames.
-          const span = LOGICAL_WIDTH + 2 * incoming.radius;
-          let dx = incoming.x - oldBird.x;
-          dx -= span * Math.round(dx / span);
-          return { ...incoming, x: oldBird.x, y: oldBird.y, flap: oldBird.flap, driftX: dx };
-        }
-        return { ...oldBird, ...incoming };
-      });
-
-      const changed = oldTime !== pk.match.timeLeft || oldPhase !== pk.match.phase ||
-        oldScores.player1 !== pk.match.scores.player1 || oldScores.player2 !== pk.match.scores.player2 ||
-        previous.size !== pk.match.birds.length || pk.match.birds.some(b => previous.get(b.id)?.alive !== b.alive);
-      if (changed) {
-        ui.updateHud();
-        ui.renderOpponent();
+    function sendPkScore(force = false) {
+      if (!pk.connected || !pk.channel || !pk.match.active) return false;
+      const now = Date.now();
+      const elapsed = now - pk.syncSentAt;
+      const hostBeat = isPkHost() && elapsed >= pkConfig.heartbeatMs;
+      if (!force && !(pk.match.scoreDirty && elapsed >= pkConfig.scoreSyncMs) && !hostBeat) return false;
+      pk.syncSentAt = now;
+      pk.match.scoreDirty = false;
+      const own = pk.role || "player1";
+      const packet = {
+        seq: ++pk.match.localSeq,
+        s: pk.match.scores[own] || 0,
+        c: game.combo,
+        f: pk.match.frenzy ? 1 : 0,
+        n: pk.match.stats.normal[own] || 0,
+        g: pk.match.stats.golden[own] || 0,
+        b: pk.match.stats.bomb[own] || 0,
+        t: pk.match.timeLeft,
+      };
+      if (isPkHost()) {
+        packet.seed = pk.match.matchSeed;
+        packet.dur = pk.match.duration;
       }
+      sendPkEvent("pk-score", packet);
       return true;
     }
 
-    function sendPkSync(force = false) {
-      if (!isPkHost() || !pk.connected) return;
-      const now = Date.now();
-      if (!force && now - pk.syncSentAt < pkConfig.syncMs) return;
-      pk.syncSentAt = now;
-      sendPkEvent("pk-sync", { match: serializePkMatch() });
+    function applyRivalScore(payload) {
+      if (!pk.match.active || !payload) return false;
+      const other = pk.role === "player1" ? "player2" : "player1";
+      const prev = {
+        seq: pk.match.rivalSeq,
+        s: pk.match.scores[other] || 0,
+        n: pk.match.stats.normal[other] || 0,
+        g: pk.match.stats.golden[other] || 0,
+        b: pk.match.stats.bomb[other] || 0,
+      };
+      const clean = validateScorePacket(payload, prev);
+      if (!clean) return false;
+
+      pk.match.rivalSeq = clean.seq;
+      pk.match.scores[other] = clean.s;
+      pk.match.stats.normal[other] = clean.n;
+      pk.match.stats.golden[other] = clean.g;
+      pk.match.stats.bomb[other] = clean.b;
+      pk.match.rivalCombo = clean.c;
+      pk.match.rivalFrenzy = clean.f;
+
+      if (pk.role === "player2") {
+        pk.match.hostSilence = 0;
+        if (clean.timeLeft !== null && clean.timeLeft < pk.match.timeLeft) {
+          pk.match.timeLeft = clean.timeLeft;
+        }
+      }
+
+      if (clean.dn + clean.dg + clean.db > 0) {
+        const target = pk.match.birds.find((b) => b.alive && b.x > 40 && b.x < LOGICAL_WIDTH - 40);
+        Object.assign(pk.match.rivalAim, {
+          x: target ? LOGICAL_WIDTH - target.x : 360 + Math.sin(pk.match.elapsedSec * 2.1) * 140,
+          y: target ? target.y : 165 + Math.cos(pk.match.elapsedSec * 1.7) * 55,
+          flash: 0.14,
+        });
+      }
+
+      if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
+      else ui.renderOpponent();
+      return true;
     }
 
     function startPkMatch(options = {}) {
       if (!pk.connected && !pk.botDifficulty && !options.ghost) {
-        ui.setPkStatus("Connect to a room before starting PK.");
+        ui.setPkStatus("Connect to a room before starting Two Player PK.");
         return;
       }
 
@@ -504,10 +465,11 @@
       if (pk.opponent) pk.opponent.ready = false;
       pk.match.roundId = options.roundId || (isPkHost() ? pk.clientId + "-" + Date.now() : "");
       if (pk.match.roundId) pk.lastRoundId = pk.match.roundId;
-      pk.match.sequence = 0;
-      pk.match.lastHostTime = 0;
+      pk.match.matchSeed = Number.isSafeInteger(options.matchSeed) && options.matchSeed > 0
+        ? (options.matchSeed >>> 0)
+        : ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1;
+      pk.match.rng = createSeededRandom(pk.match.matchSeed);
       pk.match.hostSilence = 0;
-      pk.match.clockDrift = 0;
       pk.match.active = true;
       pk.match.phase = "playing";
       pk.match.duration = options.duration || pkConfig.duration;
@@ -515,6 +477,7 @@
       pk.match.elapsedSec = 0;
       pk.match.botCooldown = 1;
       pk.match.winner = "";
+      pk.syncSentAt = 0;
 
       game.activeMode = "pk";
       game.viewMode = "pk";
@@ -527,22 +490,26 @@
       game.ammo = pkConfig.magazine;
       stateApi.equipRunBuff(storage);
 
+      // Both players spawn identical deterministic local skies from matchSeed (0 ms local hit adjudication).
+      for (let i = 0; i < 5; i += 1) pk.match.birds.push(makePkBird());
+
       ui.enterPlayView();
       ui.setReadyButtonLabel(false);
-      ui.setPkStatus(`${pk.role === "player1" ? "You are Player 1 (Host)" : "You are Player 2"}. PK started!`);
+      ui.setPkStatus("Match started!");
       audio.playSound("start");
       audio.startMusic();
 
-      if (isPkHost()) {
-        for (let i = 0; i < 5; i += 1) pk.match.birds.push(makePkBird());
+      if (isPkHost() && pk.connected) {
         sendPkEvent("pk-start", {
           roundId: pk.match.roundId,
           duration: pk.match.duration,
           players: pk.match.players,
+          matchSeed: pk.match.matchSeed,
         });
-        sendPkSync(true);
+        sendPkScore(true);
       }
 
+      if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
       ui.renderOpponent();
       ui.updateHud({ refreshLoadout: true });
       startLoop();
@@ -554,7 +521,7 @@
 
       bird.hitFlash = 7;
       bird.hp -= pkConfig.damage;
-      stateApi.feedback(bird,0);
+      stateApi.feedback(bird, game.combo);
       if (bird.type === "bomb") bird.hp = 0;
       if (bird.hp > 0) return true;
 
@@ -565,7 +532,26 @@
       const value = bird.scoreValue * multiplier;
       pk.match.scores[shooterRole] = (pk.match.scores[shooterRole] || 0) + value;
       pk.match.stats[bird.type][shooterRole] = (pk.match.stats[bird.type][shooterRole] || 0) + 1;
-      if (shooterRole === pk.role) creditLocalHits(pk.match.stats);
+
+      if (shooterRole === pk.role) {
+        if (bird.type === "bomb") {
+          game.combo = 0;
+          game.runMisses += 1;
+        } else {
+          game.runHits += 1;
+          game.combo += 1;
+          game.bestCombo = Math.max(game.bestCombo, game.combo);
+          const itemId = bird.type === "golden" ? "golden_bird" : "normal_bird";
+          const coinValue = config.getMarketItem(itemId).sellPrice;
+          pk.match.earnings += coinValue;
+          pk.match.pendingCoins += coinValue;
+          pk.match.pendingCareer.hits += 1;
+          pk.match.pendingCareer.kills += 1;
+          pk.match.pendingCareer.bestCombo = Math.max(pk.match.pendingCareer.bestCombo, game.bestCombo);
+        }
+        pk.match.scoreDirty = true;
+      }
+
       createPkKillVisual(bird);
       stateApi.createFeathers(bird);
       game.hitBursts.push({
@@ -585,30 +571,6 @@
       return true;
     }
 
-    function handlePkHitRequest(payload) {
-      if (!payload || payload.clientId === pk.clientId || !isPkHost()) return;
-      if (payload.roomCode !== pk.roomCode || pk.match.phase !== "playing") return;
-
-      // Authoritative shooter role derived strictly from clientId (never trust payload.playerRole)
-      const shooterRole = resolveShooterRole({
-        hostClientId: pk.clientId,
-        opponentClientId: pk.opponent?.clientId,
-        senderClientId: payload.clientId,
-      });
-      if (shooterRole !== "player2") return;
-
-      // Rate-limit opponent hit requests
-      const now = Date.now();
-      if (now - pk.match.lastOpponentHitAt < pkConfig.hitRateLimitMs) return;
-      pk.match.lastOpponentHitAt = now;
-
-      if (applyPkHit(payload.birdId, shooterRole)) {
-        sendPkSync(true);
-        ui.updateHud();
-        ui.renderOpponent();
-      }
-    }
-
     function clickPkTarget(x, y) {
       if (!pk.match.active || pk.match.phase !== "playing") return;
       game.crosshair.x = x;
@@ -617,73 +579,51 @@
 
       if (!huntingApi.spendShell()) return;
 
-      sendPkEvent("pk-shot", { x, y, aimSeq: ++pk.match.aimSeq });
       const hit = stateApi.pickBird(pk.match.birds, x, y);
-
       huntingApi.fireBullet({ x, y });
-      game.runMisses += 1; // A confirmed scoring hit moves this shot into runHits.
-      storage.recordCareer({ shots: 1 }, ui.unlockAchievement);
+      pk.match.pendingCareer.shots += 1;
+
       if (!hit) {
-        stateApi.emit("ring",x,y);
+        game.runMisses += 1;
+        stateApi.emit("ring", x, y);
         stateApi.breakCombo();
-        if (game.combo === 0) pk.match.comboResetAt = { ...pk.match.attempts };
-        ui.updateHud();
+        pk.match.scoreDirty = true;
         audio.playSound("miss");
+        ui.updateHud();
         return;
       }
 
-      if (hit.type === "bomb") {
-        game.combo = 0;
-        pk.match.comboResetAt = { ...pk.match.attempts };
-      } else pk.match.attempts[hit.type]++;
-      if (isPkHost()) {
-        applyPkHit(hit.id, "player1");
-        sendPkSync(true);
-        ui.updateHud();
-        ui.renderOpponent();
-      } else {
-        hit.hitFlash = 5;
-        sendPkEvent("pk-hit", { birdId: hit.id });
-      }
+      // 0 ms local synchronous hit adjudication on both Host and Guest.
+      applyPkHit(hit.id, pk.role || "player1");
+      ui.updateHud();
+      if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
     }
 
     function updatePkMatch(dt) {
       huntingApi.updateReload(dt);
       stateApi.updateSharedEffects(dt);
 
-      if (pk.connected && pk.match.phase === "playing") {
-        const aim = pk.match.sentAim;
-        aim.cooldown -= dt;
-        const { x, y, visible } = game.crosshair;
-        const moved = visible && (Math.abs(x - aim.x) > 2 || Math.abs(y - aim.y) > 2);
-        if (aim.cooldown <= 0 && (moved || aim.reloading !== game.reloading)) {
-          aim.cooldown = .16;
-          if (visible) { aim.x = Math.round(x); aim.y = Math.round(y); }
-          aim.reloading = game.reloading;
-          sendPkEvent("pk-aim", { x: aim.x, y: aim.y, reloading: aim.reloading, aimSeq: ++pk.match.aimSeq });
-        }
-      }
       const rivalAim = pk.match.rivalAim;
       rivalAim.flash = Math.max(0, rivalAim.flash - dt);
-      const follow = rivalAim.flash ? 1 : 1 - Math.exp(-18 * dt);
+      const follow = rivalAim.flash ? 1 : 1 - Math.exp(-14 * dt);
       rivalAim.drawX += (rivalAim.x - rivalAim.drawX) * follow;
       rivalAim.drawY += (rivalAim.y - rivalAim.drawY) * follow;
+
       const prevTimeLeft = pk.match.timeLeft;
       const prevFrenzy = pk.match.frenzy;
       const guest = pk.role === "player2";
       if (guest && pk.connected) {
-        // Count active foreground time so reopening a suspended tab can receive fresh state.
         pk.match.hostSilence += dt;
         if (pk.match.hostSilence >= pkConfig.hostSilenceSeconds) {
-          leavePkRoom("Host stopped sending updates. Reconnect or play a Bot.", true);
+          leavePkRoom("Connection lost. Try again or play vs Bot.", true);
           return;
         }
       }
-      const correction = guest ? Math.max(-dt * .2, Math.min(dt * .2, pk.match.clockDrift)) : 0;
-      pk.match.clockDrift -= correction;
-      pk.match.elapsedSec += dt + correction;
+
+      pk.match.elapsedSec += dt;
       pk.match.timeLeft = Math.min(pk.match.timeLeft, Math.max(0, Math.ceil(pk.match.duration - pk.match.elapsedSec)));
       pk.match.frenzy = pk.match.timeLeft <= pkConfig.frenzyAt && pk.match.phase === "playing";
+      if (pk.match.frenzy !== prevFrenzy) pk.match.scoreDirty = true;
 
       const step60 = dt * 60;
 
@@ -694,45 +634,47 @@
             return;
           }
           const skill = bird.type === "golden" ? "dash" : bird.type === "bomb" ? "swoop" : "zigzag";
-          if (guest && bird.driftX) {
-            // Even when a delayed packet trails the bird, keep it moving forward.
-            const limit = step60 * bird.speed * .7;
-            const dx = Math.max(-limit, Math.min(limit, bird.driftX * (1 - Math.exp(-9 * dt))));
-            bird.x += dx;
-            bird.driftX -= dx;
-          }
           stateApi.applyBirdMotion(bird, skill, pk.match.elapsedSec, step60);
         });
 
-        if (isPkHost()) {
-          pk.match.birds = pk.match.birds.filter((bird) => bird.alive || (bird.removedAge || 0) < 0.65);
-          pk.match.spawnCooldown -= dt;
-          const aliveCount = pk.match.birds.filter((bird) => bird.alive).length;
-          const maxBirds = pk.match.frenzy ? pkConfig.frenzyMaxBirds : pkConfig.normalMaxBirds;
-          if (aliveCount < maxBirds && pk.match.spawnCooldown <= 0) {
-            pk.match.birds.push(makePkBird());
-            pk.match.spawnCooldown = (pk.match.frenzy ? pkConfig.frenzySpawnMs : pkConfig.normalSpawnMs) / 1000;
-          }
+        pk.match.birds = pk.match.birds.filter((bird) => bird.alive || (bird.removedAge || 0) < 0.65);
+        pk.match.spawnCooldown -= dt;
+        const aliveCount = pk.match.birds.filter((bird) => bird.alive).length;
+        const maxBirds = pk.match.frenzy ? pkConfig.frenzyMaxBirds : pkConfig.normalMaxBirds;
+        if (aliveCount < maxBirds && pk.match.spawnCooldown <= 0) {
+          pk.match.birds.push(makePkBird());
+          pk.match.spawnCooldown = (pk.match.frenzy ? pkConfig.frenzySpawnMs : pkConfig.normalSpawnMs) / 1000;
+        }
 
-          if (pk.botDifficulty) {
-            pk.match.botCooldown -= dt;
-            if (pk.match.botCooldown <= 0) {
-              const target = pk.match.birds.find(b => b.alive && b.type !== "bomb" && b.x > 0 && b.x < LOGICAL_WIDTH);
-              if (target) {
-                Object.assign(pk.match.rivalAim, { x: LOGICAL_WIDTH - target.x, y: target.y, flash: .14 });
-                applyPkHit(target.id, "player2");
-                pk.match.botCooldown = pk.botDifficulty === "hard" ? 1.25 : 3.5;
-                ui.renderOpponent();
-              }
+        if (pk.botDifficulty) {
+          pk.match.botCooldown -= dt;
+          if (pk.match.botCooldown <= 0) {
+            const target = pk.match.birds.find(b => b.alive && b.type !== "bomb" && b.x > 0 && b.x < LOGICAL_WIDTH);
+            if (target) {
+              Object.assign(pk.match.rivalAim, { x: LOGICAL_WIDTH - target.x, y: target.y, flash: 0.14 });
+              applyPkHit(target.id, "player2");
+              pk.match.botCooldown = pk.botDifficulty === "hard" ? 1.25 : 3.5;
+              if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
             }
           }
-          sendPkSync();
-          if (pk.match.timeLeft <= 0) {
-            pk.match.phase = "ending";
-            pk.match.endingElapsed = 0;
-            pk.match.birds = pk.match.birds.map((bird) => ({ ...bird, alive: false, removedAge: 0 }));
-            sendPkSync(true);
+        }
+
+        if (pk.connected) {
+          if (sendPkScore(false)) flushPkProgress();
+        } else if (pk.match.pendingCoins > 0 || pk.match.pendingCareer.shots > 0) {
+          const now = Date.now();
+          if (now - pk.syncSentAt >= pkConfig.scoreSyncMs) {
+            pk.syncSentAt = now;
+            flushPkProgress();
           }
+        }
+
+        if (pk.match.timeLeft <= 0) {
+          pk.match.phase = "ending";
+          pk.match.endingElapsed = 0;
+          pk.match.birds = pk.match.birds.map((bird) => ({ ...bird, alive: false, removedAge: 0 }));
+          flushPkProgress();
+          if (pk.connected) sendPkScore(true);
         }
       } else if (pk.match.phase === "ending") {
         pk.match.endingElapsed += dt;
@@ -747,12 +689,27 @@
 
       if (pk.match.timeLeft !== prevTimeLeft || pk.match.frenzy !== prevFrenzy) {
         ui.updateHud();
-        ui.renderOpponent();
+        if (typeof ui.updatePkPanel === "function") ui.updatePkPanel();
       }
+    }
+
+    function serializeFinish() {
+      return {
+        roundId: pk.match.roundId,
+        scores: { ...pk.match.scores },
+        players: { ...pk.match.players },
+        stats: {
+          normal: { ...pk.match.stats.normal },
+          golden: { ...pk.match.stats.golden },
+          bomb: { ...pk.match.stats.bomb },
+        },
+        winner: pk.match.winner,
+      };
     }
 
     function finishPkMatch(overrideWinner = null) {
       if (pk.match.phase === "ended") return;
+      flushPkProgress();
       pk.match.phase = "ended";
       pk.match.active = false;
       pk.match.timeLeft = 0;
@@ -771,16 +728,16 @@
         storage.recordCareer({ pkWins: 1 }, ui.unlockAchievement);
       }
       if (pk.match.roundId) pk.lastRoundId = pk.match.roundId;
-      const finishSnapshot = serializePkMatch();
-      sendPkEvent("pk-finish", { match: finishSnapshot });
+      const summary = serializeFinish();
+      sendPkEvent("pk-finish", { match: summary });
       clearTimeout(finishRetryTimer);
       finishRetryTimer = null;
-      if (pk.connected && isPkHost() && !overrideWinner && finishSnapshot.roundId) {
-        const roundId = finishSnapshot.roundId;
+      if (pk.connected && isPkHost() && !overrideWinner && summary.roundId) {
+        const roundId = summary.roundId;
         finishRetryTimer = setTimeout(() => {
           finishRetryTimer = null;
           if (pk.connected && pk.match.phase === "ended" && pk.match.roundId === roundId) {
-            sendPkEvent("pk-finish", { match: finishSnapshot });
+            sendPkEvent("pk-finish", { match: summary });
           }
         }, 350);
       }
@@ -791,10 +748,26 @@
 
     function showRemotePkFinish(matchState) {
       if (!pk.match.active) return;
-      if (matchState && !applyPkSync(matchState)) return;
+      if (matchState && pk.match.roundId && matchState.roundId && matchState.roundId !== pk.match.roundId) return;
+      flushPkProgress();
+      if (matchState?.scores) {
+        const p1 = matchState.scores.player1;
+        const p2 = matchState.scores.player2;
+        if (Number.isSafeInteger(p1) && p1 >= -300 && p1 <= 5000) pk.match.scores.player1 = p1;
+        if (Number.isSafeInteger(p2) && p2 >= -300 && p2 <= 5000) pk.match.scores.player2 = p2;
+      }
+      if (matchState?.stats) {
+        for (const kind of ["normal", "golden", "bomb"]) {
+          for (const role of ["player1", "player2"]) {
+            const count = matchState.stats[kind]?.[role];
+            if (Number.isSafeInteger(count) && count >= 0 && count <= 1000) pk.match.stats[kind][role] = count;
+          }
+        }
+      }
       if (pk.match.roundId) pk.lastRoundId = pk.match.roundId;
       pk.match.phase = "ended";
       pk.match.active = false;
+      pk.match.timeLeft = 0;
       game.running = false;
       game.activeMode = "idle";
       game.viewMode = "pk";
@@ -803,7 +776,7 @@
       audio.stopMusic();
       const p1Score = pk.match.scores.player1 || 0;
       const p2Score = pk.match.scores.player2 || 0;
-      pk.match.winner = pk.match.winner || computePkWinner(p1Score, p2Score);
+      pk.match.winner = (typeof matchState?.winner === "string" && matchState.winner) || computePkWinner(p1Score, p2Score);
       if (pk.match.winner === (pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins")) {
         storage.recordCareer({ pkWins: 1 }, ui.unlockAchievement);
       }
@@ -818,6 +791,7 @@
         finishPkMatch();
         return;
       }
+      flushPkProgress();
       sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
       pk.match.active = false;
       pk.match.phase = "ended";
@@ -829,7 +803,7 @@
       cancelAnimationFrame(game.animationId);
       game.animationId = null;
       audio.stopMusic();
-      ui.setPkStatus("You left the PK match.");
+      ui.setPkStatus("You left the match.");
       ui.showPkResults();
       ui.updateHud();
       ui.renderOpponent();
@@ -856,7 +830,7 @@
       pk.countdownActive = true;
       pk.countdownRemaining = count;
       ui.setReadyButtonLabel(pk.ready);
-      ui.setPkStatus(pk.botDifficulty ? `Starting vs Bot (${pk.botDifficulty}) in ${count}...` : `Both ready. Starting in ${count}...`);
+      ui.setPkStatus(pk.botDifficulty ? `Starting vs Bot (${pk.botDifficulty}) in ${count}...` : `Both ready! Starting in ${count}...`);
       sendPkEvent("pk-countdown", { count });
 
       pk.countdownTimerId = setInterval(() => {
@@ -868,7 +842,7 @@
         if (count > 0) {
           pk.countdownRemaining = count;
           ui.setReadyButtonLabel(pk.ready);
-          ui.setPkStatus(pk.botDifficulty ? `Starting vs Bot (${pk.botDifficulty}) in ${count}...` : `Both ready. Starting in ${count}...`);
+          ui.setPkStatus(pk.botDifficulty ? `Starting vs Bot (${pk.botDifficulty}) in ${count}...` : `Both ready! Starting in ${count}...`);
           sendPkEvent("pk-countdown", { count });
           return;
         }
@@ -899,7 +873,6 @@
         if (pk.match.active && pk.opponent?.clientId && byClient.has(pk.clientId) && byClient.has(pk.opponent.clientId)) {
           allowed = [pk.clientId, pk.opponent.clientId];
         } else {
-          // Keep the first two players who joined (tie-broken by clientId for determinism).
           allowed = [...byClient.entries()]
             .sort((a, b) => a[1].joined - b[1].joined || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
             .slice(0, 2)
@@ -925,16 +898,15 @@
           }, 2000);
           return;
         }
-        // Membership is still absent after the grace period.
         const wasPlaying = pk.match.active;
         pk.opponent = null;
         if (!wasPlaying) resolvePkRole();
         cancelPkCountdown("Opponent disconnected.", false);
         if (wasPlaying) {
           finishPkMatch("Opponent Disconnected");
-          ui.showToast("Opponent disconnected from PK", "");
+          ui.showToast("Opponent disconnected", "");
         } else {
-          ui.setPkStatus(`Room ${pk.roomCode}: Opponent disconnected. Waiting for opponent...`);
+          ui.setPkStatus("Opponent left. Waiting for opponent...");
           ui.renderOpponent();
         }
       } else if (other && !pk.opponent) {
@@ -965,6 +937,7 @@
       finishRetryTimer = null;
       clearConnectTimer();
       cancelLibraryLoad?.();
+      flushPkProgress();
       const previousClient = supabaseClient;
       const wasResult = game.viewMode === "pk" && pk.match.phase === "ended";
       pk.connectionFailed = failed;
@@ -995,10 +968,9 @@
         ui.backToMenu();
       }
       ui.setReadyButtonLabel(false);
-      ui.setPkStatus(customMessage || "Disconnected. Enter a room code to play online.");
+      ui.setPkStatus(customMessage || "Enter a room code to play online.");
       ui.renderOpponent();
       if (previousClient) {
-        // A retry has its own client. SDK cleanup must never hold the lobby or Bot hostage.
         previousClient.removeAllChannels().catch(() => {});
       }
       return request;
@@ -1009,33 +981,32 @@
       const roomCode = normalizeRoomCode(ui.getRoomInputValue());
       ui.setRoomInputValue(roomCode);
       pk.roomCode = roomCode;
-      ui.setPkStatus(`Connecting to room ${roomCode}...`);
+      ui.setPkStatus("Connecting...");
       const fail = message => {
         if (request === roomRequest) leavePkRoom(message, true);
       };
-      const timedOut = () => fail("Connection timed out. Retry or play a Bot.");
+      const timedOut = () => fail("Connection timed out. Try again or play vs Bot.");
       const renewDeadline = () => {
         if (request !== roomRequest || pk.connected) return;
         clearConnectTimer();
         pk.connectTimer = setTimeout(timedOut, pkConfig.connectTimeoutMs);
       };
       if (typeof document !== "undefined" && !window.supabase) {
-        ui.setPkStatus("Loading Online PK library…");
-        pk.connectTimer = setTimeout(() => fail("Download timed out. Retry or play a Bot."), 30000);
+        pk.connectTimer = setTimeout(() => fail("Connection timed out. Try again or play vs Bot."), 30000);
       }
       try {
         await loadLibrary();
         if (request !== roomRequest) return;
         supabaseClient = createClient(renewDeadline);
         if (!supabaseClient) {
-          fail("Online service unavailable. Try Bot practice or server settings.");
+          fail("Connection unavailable. Try again or play vs Bot.");
           return;
         }
-        ui.setPkStatus("Connecting to room " + roomCode + "...");
+        ui.setPkStatus("Connecting...");
         renewDeadline();
         subscribeToRoom(roomCode, fail, timedOut, renewDeadline);
       } catch {
-        fail("Connection failed. Check your network or server settings.");
+        fail("Connection lost. Try again or play vs Bot.");
       }
     }
 
@@ -1051,8 +1022,7 @@
       function on(type, filter, callback) {
         channel.on(type, filter, message => {
           if (channel !== pk.channel) return;
-          if (["pk-hit", "pk-shot", "pk-aim", "pk-forfeit"].includes(filter.event) &&
-              pk.match.roundId && message.payload?.roundId !== pk.match.roundId) return;
+          if (filter.event === "pk-forfeit" && pk.match.roundId && message.payload?.roundId !== pk.match.roundId) return;
           callback(message);
         });
       }
@@ -1083,7 +1053,7 @@
         missingPeerTimer = null;
         pk.opponent = null;
         resolvePkRole();
-        cancelPkCountdown(`Room ${pk.roomCode}: Opponent left. Waiting for opponent...`, false);
+        cancelPkCountdown("Opponent left. Waiting for opponent...", false);
         ui.renderOpponent();
       });
 
@@ -1093,7 +1063,7 @@
         pk.countdownActive = true;
         pk.countdownRemaining = payload.count;
         ui.setReadyButtonLabel(pk.ready);
-        ui.setPkStatus(`Both ready. Starting in ${payload.count}...`);
+        ui.setPkStatus(`Both ready! Starting in ${payload.count}...`);
       });
 
       on("broadcast", { event: "pk-countdown-cancel" }, ({ payload }) => {
@@ -1110,40 +1080,26 @@
           roundId: payload.roundId,
           duration: payload.duration,
           players: payload.players,
+          matchSeed: payload.matchSeed,
         });
       });
 
-      on("broadcast", { event: "pk-sync" }, ({ payload }) => {
+      on("broadcast", { event: "pk-score" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
-        if (pk.role !== "player2" || payload.clientId !== pk.opponent?.clientId) return;
-        const match = payload.match;
-        // A ready guest can recover a missed start from the next authoritative snapshot.
-        if (!pk.match.active && !game.running && pk.ready && match?.phase === "playing" && match.roundId &&
-            match.roundId !== pk.match.roundId && match.roundId !== pk.lastRoundId && match.roundId === payload.roundId) {
-          startPkMatch({ roundId: match.roundId, duration: match.duration, players: match.players });
+        if (payload.clientId !== pk.opponent?.clientId) return;
+        // A ready guest can recover a missed pk-start from the host's first throttled score heartbeat.
+        if (!pk.match.active && !game.running && pk.ready && pk.role === "player2" && payload.roundId &&
+            payload.roundId !== pk.match.roundId && payload.roundId !== pk.lastRoundId && Number.isSafeInteger(payload.seed)) {
+          startPkMatch({
+            roundId: payload.roundId,
+            duration: payload.dur || pkConfig.duration,
+            players: pkPlayers(),
+            matchSeed: payload.seed,
+          });
         }
-        if (pk.match.active) applyPkSync(match);
-      });
-
-      function receiveAim(payload, shot) {
-        if (!pk.match.active || !payload || payload.roomCode !== pk.roomCode || payload.clientId !== pk.opponent?.clientId) return;
-        const { x, y, aimSeq } = payload;
-        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > LOGICAL_WIDTH || y < 0 || y > LOGICAL_HEIGHT) return;
-        const aim = pk.match.rivalAim;
-        if (Number.isSafeInteger(aimSeq)) {
-          if (aimSeq <= aim.sequence) return;
-          aim.sequence = aimSeq;
+        if (pk.match.active && (!pk.match.roundId || payload.roundId === pk.match.roundId)) {
+          applyRivalScore(payload);
         }
-        aim.x = x;
-        aim.y = y;
-        aim.reloading = !shot && payload.reloading === true;
-        if (shot) aim.flash = .14;
-      }
-      on("broadcast", { event: "pk-aim" }, ({ payload }) => receiveAim(payload, false));
-      on("broadcast", { event: "pk-shot" }, ({ payload }) => receiveAim(payload, true));
-
-      on("broadcast", { event: "pk-hit" }, ({ payload }) => {
-        handlePkHitRequest(payload);
       });
 
       on("broadcast", { event: "pk-finish" }, ({ payload }) => {
@@ -1157,7 +1113,7 @@
         if (payload.clientId !== pk.opponent?.clientId) return;
         if (pk.match.active) {
           finishPkMatch(`${ui.getPlayerName()} Wins (Opponent Left)`);
-          ui.showToast("Opponent left the PK match", "");
+          ui.showToast("Opponent left the match", "");
         }
       });
 
@@ -1180,7 +1136,7 @@
             });
             if (result && result !== "ok") throw new Error("Presence not acknowledged");
           } catch {
-            fail("Could not join. Retry or check server settings.");
+            fail("Could not join room. Try again or play vs Bot.");
             return;
           }
           if (channel !== pk.channel) return;
@@ -1189,7 +1145,7 @@
           if (!reconnecting) {
             pk.ready = false;
             ui.setReadyButtonLabel(false);
-            ui.setPkStatus(`Connected to room ${roomCode}. Waiting for opponent...`);
+            ui.setPkStatus("Waiting for opponent...");
             ui.openLobby?.();
           }
           syncPresenceMembers();
@@ -1198,27 +1154,25 @@
         } else if (status === "TIMED_OUT") {
           timedOut();
         } else if (status === "CHANNEL_ERROR" || status === "CLOSED") {
-          fail(pk.connected ? "Disconnected. Retry or play a Bot." : "Connection failed. Check your network or server settings.");
+          fail("Connection lost. Try again or play vs Bot.");
         }
-      // The SDK starts this clock before WS open. The application bounds each stage separately.
       }, 2 * pkConfig.connectTimeoutMs);
     }
 
     function togglePkReady() {
       if (!pk.connected) {
-        ui.setPkStatus("Connect to a room before readying up.");
+        ui.setPkStatus("Join a room before readying up.");
         return;
       }
       if (game.running) return;
       ui.setMode("pk", { keepResultOverlay: false });
       pk.ready = !pk.ready;
       ui.setReadyButtonLabel(pk.ready);
-      ui.setPkStatus(
-        pk.ready
-          ? pk.opponent ? "Ready! Waiting for opponent..." : "Ready! Waiting for opponent to join..."
-          : "Not ready. Swap gear or press Ready when set.",
-      );
-      if (!pk.ready) cancelPkCountdown("Ready canceled.", true);
+      if (!pk.ready) {
+        cancelPkCountdown("Ready canceled.", true);
+      } else {
+        updateLobbyPrompt();
+      }
       sendLobbyState(true);
       maybeStartHostCountdown();
     }
@@ -1226,7 +1180,7 @@
     function readyForRematch() {
       if (pk.botDifficulty) return challengeBot(pk.botDifficulty);
       if (!pk.connected) {
-        ui.setPkStatus("Reconnect to a room to start a rematch.");
+        ui.setPkStatus("Join a room to play again.");
         return;
       }
       pk.match.phase = "idle";
@@ -1253,10 +1207,9 @@
       updatePkMatch,
       clickPkTarget,
       applyPkHit,
-      handlePkHitRequest,
+      applyRivalScore,
       quitPkMatch,
       cancelPkCountdown,
-      reconfigureServer,
       challengeBot,
     };
   }
@@ -1267,6 +1220,8 @@
     resolveRoleFromIds,
     resolveShooterRole,
     computePkWinner,
+    createSeededRandom,
+    validateScorePacket,
     sanitizeOpponentState,
     createPkMode,
   };

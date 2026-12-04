@@ -452,31 +452,6 @@
       return marketItems.filter((item) => item.sellable || (bag[item.itemId] || 0) > 0);
     }
 
-    function getCustomPkServer() {
-      const saved = readJson(
-        storageKeys.pkServer,
-        null,
-        (val) => val && typeof val === "object" && !Array.isArray(val),
-      );
-      if (!saved || typeof saved.url !== "string" || typeof saved.publishableKey !== "string") {
-        return null;
-      }
-      const url = saved.url.trim();
-      const publishableKey = saved.publishableKey.trim();
-      if (!/^https:\/\/[^\s]+$/i.test(url) || !publishableKey) return null;
-      return { url, publishableKey };
-    }
-
-    function saveCustomPkServer(url, publishableKey) {
-      const cleanUrl = String(url || "").trim();
-      const cleanKey = String(publishableKey || "").trim();
-      if (!/^https:\/\/[^\s]+$/i.test(cleanUrl) || !cleanKey) {
-        return { ok: false, error: "Enter a valid https:// Supabase URL and Publishable Key." };
-      }
-      writeJson(storageKeys.pkServer, { url: cleanUrl, publishableKey: cleanKey });
-      return { ok: true, url: cleanUrl, publishableKey: cleanKey };
-    }
-
     function getCareer() {
       const saved = readJson(storageKeys.career, null, validCareer);
       if (saved) return saved;
@@ -591,7 +566,7 @@
             !data.inventory.includes(data.settings.equippedWeapon)) throw Error();
         return { ok: true, envelope };
       } catch {
-        return { ok: false, error: "Invalid or damaged save code. Check the complete code and version." };
+        return { ok: false, error: "Invalid save code. Please paste the full code." };
       }
     }
 
@@ -613,10 +588,6 @@
       if (data.career) writeJson(storageKeys.career, data.career);
       else removeItem(storageKeys.career);
       return { ok: true };
-    }
-
-    function clearCustomPkServer() {
-      removeItem(storageKeys.pkServer);
     }
 
     return {
@@ -663,9 +634,6 @@
       purchaseWeapon,
       formatLootList,
       getVisibleMarketItems,
-      getCustomPkServer,
-      saveCustomPkServer,
-      clearCustomPkServer,
     };
   }
 

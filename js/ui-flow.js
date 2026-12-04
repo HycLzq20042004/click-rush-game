@@ -67,9 +67,9 @@
 
     function defaultStatusFor(mode) {
       if (pk.connected || pk.botDifficulty) return null;
-      if (mode === "pk") return "Connect to a room, then both players press Ready.";
+      if (mode === "pk") return "Enter a room code, then both players press Ready.";
       if (mode === "farm") return null;
-      return "Enter the same room code on two devices.";
+      return "Enter a room code to play online.";
     }
 
     function setMode(mode) {

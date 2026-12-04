@@ -188,54 +188,62 @@ test("farm lifecycle: bird click priority over empty plot, dead crop replant, sa
   assert.equal(storage.getHuntingBag().carrot, 2);
 });
 
-test("pk host adjudication: rejects spoofed role/unknown client, rate-limits, applies Frenzy 2x", () => {
+test("pk local adjudication: deterministic matchSeed, 0 ms local scoring, and Frenzy 2x", () => {
+  const { createSeededRandom } = require("../js/modes/pk.js");
+  const r1 = createSeededRandom(424242);
+  const r2 = createSeededRandom(424242);
+  assert.deepEqual(
+    Array.from({ length: 8 }, () => r1()),
+    Array.from({ length: 8 }, () => r2()),
+    "identical matchSeed generates identical bird spawn sequences on both devices",
+  );
+
   const { stateApi, pk: pkApi } = createStubEnv();
   const { pk } = stateApi;
-
   pk.connected = true;
   pk.roomCode = "ROOM1";
-  pk.clientId = "aaa-host";
-  pk.opponent = { clientId: "bbb-guest", name: "Guest" };
-  pk.role = "player1";
+  pk.clientId = "bbb-guest";
+  pk.opponent = { clientId: "aaa-host", name: "Host" };
+  pk.role = "player2";
   pk.match.active = true;
   pk.match.phase = "playing";
   pk.match.frenzy = true;
   pk.match.birds = [
     { id: "bird-gold", x: 100, y: 100, radius: 20, direction: 1, type: "golden", hp: 1, maxHp: 1, scoreValue: 5, alive: true, color: "#f2b84b" },
     { id: "bird-bomb", x: 200, y: 100, radius: 18, direction: 1, type: "bomb", hp: 1, maxHp: 1, scoreValue: -3, alive: true, color: "#172033" },
-    { id: "bird-norm", x: 300, y: 100, radius: 19, direction: 1, type: "normal", hp: 1, maxHp: 1, scoreValue: 1, alive: true, color: "#3282d8" },
   ];
 
-  // Intruder cannot claim birds
-  pkApi.handlePkHitRequest({ roomCode: "ROOM1", clientId: "zzz-intruder", birdId: "bird-gold", playerRole: "player1" });
-  assert.equal(pk.match.birds[0].alive, true);
+  // Guest scores golden bird immediately (0 ms local adjudication) with Frenzy 2x -> +10
+  pkApi.clickPkTarget(100, 100);
+  assert.equal(pk.match.scores.player2, 10);
+  assert.equal(pk.match.earnings, 8);
+  assert.equal(pk.match.scoreDirty, true);
 
-  // Guest trying to spoof playerRole:"player1" on bomb bird STILL gets scored to player2!
-  pkApi.handlePkHitRequest({ roomCode: "ROOM1", clientId: "bbb-guest", birdId: "bird-bomb", playerRole: "player1" });
-  assert.equal(pk.match.scores.player1, 0, "host score unaffected by spoofed bomb hit");
-  assert.equal(pk.match.scores.player2, -6, "frenzy 2x applied to bomb (-3 * 2 = -6) on guest");
-
-  // Immediate burst hit within rate-limit window is dropped
-  pkApi.handlePkHitRequest({ roomCode: "ROOM1", clientId: "bbb-guest", birdId: "bird-norm" });
-  assert.equal(pk.match.birds[2].alive, true, "rate-limited burst rejected");
-
-  // Host claims golden bird during Frenzy -> +10
-  assert.equal(pkApi.applyPkHit("bird-gold", "player1"), true);
-  assert.equal(pk.match.scores.player1, 10);
+  // Bomb bird applies Frenzy 2x penalty (-6) immediately and resets combo
+  pkApi.clickPkTarget(200, 100);
+  assert.equal(pk.match.scores.player2, 4);
+  assert.equal(stateApi.game.combo, 0);
 });
 
-test("custom PK server validation rejects insecure URLs and persists valid https config", () => {
-  const { storage } = createStubEnv();
-  assert.equal(storage.getCustomPkServer(), null);
-  assert.equal(storage.saveCustomPkServer("http://insecure.example", "key").ok, false);
-  assert.equal(storage.saveCustomPkServer("https://my.supabase.co", "").ok, false);
-  assert.equal(storage.saveCustomPkServer("https://my.supabase.co", "sb_publishable_123").ok, true);
-  assert.deepEqual(storage.getCustomPkServer(), {
-    url: "https://my.supabase.co",
-    publishableKey: "sb_publishable_123",
-  });
-  storage.clearCustomPkServer();
-  assert.equal(storage.getCustomPkServer(), null);
+test("pk score packet validation rejects NaN, negative kills, out-of-order seq, and impossible score jumps", () => {
+  const { validateScorePacket } = require("../js/modes/pk.js");
+  const prev = { seq: 3, s: 5, n: 2, g: 1, b: 1 };
+  // Valid normal + golden gain during Frenzy (+12)
+  const ok = validateScorePacket({ seq: 4, s: 17, c: 4, f: 1, n: 3, g: 2, b: 1, t: 8 }, prev);
+  assert.ok(ok);
+  assert.equal(ok.s, 17);
+
+  // Reject stale seq, NaN, negative counts, backwards kills, and impossible score spike
+  for (const bad of [
+    { seq: 3, s: 5, c: 0, f: 0, n: 2, g: 1, b: 1, t: 10 },
+    { seq: 5, s: NaN, c: 0, f: 0, n: 2, g: 1, b: 1, t: 10 },
+    { seq: 5, s: 5, c: -1, f: 0, n: 2, g: 1, b: 1, t: 10 },
+    { seq: 5, s: 5, c: 0, f: 0, n: 1, g: 1, b: 1, t: 10 },
+    { seq: 5, s: 500, c: 5, f: 1, n: 3, g: 1, b: 1, t: 10 },
+    { seq: 5, s: -999, c: 0, f: 1, n: 2, g: 1, b: 2, t: 10 },
+  ]) {
+    assert.equal(validateScorePacket(bad, prev), null);
+  }
 });
 
 test("DOM & CSS integrity: every ID referenced in ui.js exists in index.html and no unused CSS classes", () => {
@@ -579,13 +587,15 @@ test("PK room eviction keeps earlier joiners over a lower-UUID newcomer and prev
     presenceHandler();
     assert.equal(pk.connected, true, "earlier joiner must not be evicted by smaller-UUID newcomer");
 
-    // Verify guest combo is not resurrected by delayed hit confirmation from before a miss.
+    // Verify immediate local guest hit and combo break on miss, plus auto-finish if host stalls in ending phase.
     pk.role = "player2";
     pk.opponent = { clientId: "mmm-peer", name: "Peer" };
-    pkMode.startPkMatch({ roundId: "r-combo" });
+    pkMode.startPkMatch({ roundId: "r-combo", matchSeed: 99 });
     pk.match.birds = [{ id: "g1", x: 200, y: 150, radius: 22, direction: 1, type: "normal", hp: 1, maxHp: 1, scoreValue: 1, alive: true, color: "#3282d8" }];
-    pkMode.clickPkTarget(200, 150); // attempt normal #1
-    pkMode.clickPkTarget(600, 420); // miss breaks combo and records comboResetAt.normal = 1
+    pkMode.clickPkTarget(200, 150);
+    assert.equal(game.combo, 1);
+    assert.equal(pk.match.scores.player2, 1);
+    pkMode.clickPkTarget(600, 420);
     assert.equal(game.combo, 0);
     // Simulate guest auto-finish if host stalls in ending phase
     pk.match.phase = "ending";

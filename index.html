@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-pk8">
+  <link rel="stylesheet" href="style.css?v=2.4.0-pk9">
 </head>
 <body>
   <main class="game-shell">
@@ -177,7 +177,7 @@
           <li>Aim with the crosshair and click (or tap) to fire. Your gun reloads automatically when the magazine is empty.</li>
           <li><strong>Hunting:</strong> clear every bird in each flock. Tougher flocks need more hits; golden birds are worth extra.</li>
           <li><strong>Farm Defense:</strong> click empty plots to plant carrots, shoot birds before they eat them, and click a lost plot to replant.</li>
-          <li><strong>Two Player PK:</strong> join the same room code on two devices, press Ready, and race to claim shared birds.</li>
+          <li><strong>Two Player PK:</strong> join the same room code on two devices, press Ready, and race to outscore your opponent.</li>
           <li>Loot goes to your Hunting Bag. Sell it in the Market for coins, then buy better guns in the Gun Shop.</li>
         </ul>
         <button id="tutorialCloseButton" type="button">Got It</button>
@@ -229,7 +229,7 @@
               <div class="pk-lobby-cards">
                 <article id="pkSelfCard" class="pk-player-card">
                   <div class="pk-card-head">
-                    <span id="pkSelfRole" class="label">Player 1 · Host</span>
+                    <span id="pkSelfRole" class="label">Player 1</span>
                     <span id="pkSelfBadge" class="pk-badge">Not Ready</span>
                   </div>
                   <div class="pk-card-identity">
@@ -276,30 +276,11 @@
               </div>
             </div>
 
-            <span id="pkStatus" class="helper-text pk-status-banner" role="status" aria-live="polite">Enter the same room code on two devices.</span>
+            <span id="pkStatus" class="helper-text pk-status-banner" role="status" aria-live="polite">Enter a room code to play online.</span>
             <div id="pkRecovery" hidden>
-              <button type="button" data-retry-pk>Retry connection</button>
-              <button type="button" data-practice-pk>Practice with Bot</button>
-              <button type="button" data-configure-pk>Server settings</button>
+              <button type="button" data-retry-pk>Try again</button>
+              <button type="button" data-practice-pk>Play vs Bot</button>
             </div>
-            <details class="lobby-details">
-              <summary>Room details</summary>
-              <div class="opponent-heading">
-                <div>
-                  <span class="label">Online PK</span>
-                  <h2 id="opponentTitle">No opponent connected</h2>
-                </div>
-                <strong id="pkOutcome">Solo mode</strong>
-              </div>
-              <div class="opponent-grid">
-                <div><span class="label">Opponent</span><strong id="opponentName">Waiting</strong></div>
-                <div><span class="label">Score</span><strong id="opponentScore">0</strong></div>
-                <div><span class="label">Activity</span><strong id="opponentBosses">—</strong></div>
-                <div><span class="label">Status</span><strong id="opponentTime">-</strong></div>
-                <div><span class="label">You Are</span><strong id="pkRoleLabel">Not joined</strong></div>
-                <div><span class="label">Frenzy</span><strong id="pkFrenzyLabel">Off</strong></div>
-              </div>
-            </details>
             <p class="pk-fair-play">Fair play: farm buffs are disabled in Online PK.</p>
             <div id="pkGhostSection">
               <div id="challengeInvite" hidden>
@@ -353,66 +334,44 @@
         </div>
       </section>
       <label class="setting-row">
-        <span><strong>Screen Shake</strong><small>Camera movement on shots. Reduced motion keeps the camera still.</small></span>
+        <span><strong>Screen Shake</strong><small>Camera movement on shots.</small></span>
         <input type="checkbox" data-setting="screenShake">
-      </label>
-      <label class="setting-row range-row">
-        <span><strong>Brightness</strong><small data-brightness-value>100%</small></span>
-        <input type="range" min="80" max="130" value="100" data-brightness>
       </label>
       <div class="setting-group">
         <label>Transfer save<textarea data-save-code rows="3" maxlength="100000" placeholder="Paste a save code"></textarea></label>
-        <div class="pk-server-actions">
+        <div class="save-actions">
           <button type="button" data-export-save>Export &amp; copy</button>
           <button type="button" data-import-save>Import save</button>
         </div>
       </div>
-      <details class="pk-server-settings">
-        <summary>Online PK Server (Advanced)</summary>
-        <p class="helper-dark">Forks or self-hosters can point Online PK to their own Supabase Realtime project.</p>
-        <label class="field">
-          <span class="label">Supabase URL</span>
-          <input type="url" data-pk-url placeholder="https://your-project.supabase.co" autocomplete="off">
-        </label>
-        <label class="field">
-          <span class="label">Publishable Key</span>
-          <input type="text" data-pk-key placeholder="sb_publishable_..." autocomplete="off">
-        </label>
-        <div class="pk-server-actions">
-          <button type="button" data-save-pk-server>Save Server</button>
-          <button class="ghost-button" type="button" data-reset-pk-server>Reset Default</button>
-        </div>
-      </details>
     </div>
   </template>
 
   <noscript>Bird Rush needs JavaScript enabled to run.</noscript>
 
-  <!-- Forks: point Online PK at your own Supabase project, e.g.
-       window.BIRD_RUSH_CONFIG = { supabaseUrl: "https://xxxx.supabase.co", supabasePublishableKey: "sb_publishable_..." }; -->
   <script>window.BIRD_RUSH_CONFIG = window.BIRD_RUSH_CONFIG || {};</script>
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-pk8"></script>
-  <script src="js/challenge.js?v=2.4.0-pk8"></script>
-  <script src="js/storage.js?v=2.4.0-pk8"></script>
-  <script src="js/audio.js?v=2.4.0-pk8"></script>
-  <script src="js/state.js?v=2.4.0-pk8"></script>
-  <script src="js/art-sprites.js?v=2.4.0-pk8"></script>
-  <script src="js/art-scene.js?v=2.4.0-pk8"></script>
-  <script src="js/art-catalog.js?v=2.4.0-pk8"></script>
-  <script src="js/renderer.js?v=2.4.0-pk8"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-pk8"></script>
-  <script src="js/modes/farm.js?v=2.4.0-pk8"></script>
-  <script src="js/modes/pk.js?v=2.4.0-pk8"></script>
-  <script src="js/ui-hud.js?v=2.4.0-pk8"></script>
-  <script src="js/ui-flow.js?v=2.4.0-pk8"></script>
-  <script src="js/ui-progress.js?v=2.4.0-pk8"></script>
-  <script src="js/ui-menus.js?v=2.4.0-pk8"></script>
-  <script src="js/ui-input.js?v=2.4.0-pk8"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-pk8"></script>
-  <script src="js/ui.js?v=2.4.0-pk8"></script>
-  <script src="js/main.js?v=2.4.0-pk8"></script>
+  <script src="js/config.js?v=2.4.0-pk9"></script>
+  <script src="js/challenge.js?v=2.4.0-pk9"></script>
+  <script src="js/storage.js?v=2.4.0-pk9"></script>
+  <script src="js/audio.js?v=2.4.0-pk9"></script>
+  <script src="js/state.js?v=2.4.0-pk9"></script>
+  <script src="js/art-sprites.js?v=2.4.0-pk9"></script>
+  <script src="js/art-scene.js?v=2.4.0-pk9"></script>
+  <script src="js/art-catalog.js?v=2.4.0-pk9"></script>
+  <script src="js/renderer.js?v=2.4.0-pk9"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-pk9"></script>
+  <script src="js/modes/farm.js?v=2.4.0-pk9"></script>
+  <script src="js/modes/pk.js?v=2.4.0-pk9"></script>
+  <script src="js/ui-hud.js?v=2.4.0-pk9"></script>
+  <script src="js/ui-flow.js?v=2.4.0-pk9"></script>
+  <script src="js/ui-progress.js?v=2.4.0-pk9"></script>
+  <script src="js/ui-menus.js?v=2.4.0-pk9"></script>
+  <script src="js/ui-input.js?v=2.4.0-pk9"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-pk9"></script>
+  <script src="js/ui.js?v=2.4.0-pk9"></script>
+  <script src="js/main.js?v=2.4.0-pk9"></script>
 </body>
 </html>

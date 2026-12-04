@@ -170,15 +170,6 @@
       storage.setItem(config.storageKeys.hitSound, enabled ? "true" : "false");
     }
 
-    function setBrightness(value) {
-      const brightness = Math.min(1.3, Math.max(0.8, Number(value) || 1));
-      game.brightness = brightness;
-      document.documentElement.style.setProperty("--game-brightness", String(brightness));
-      storage.setItem(config.storageKeys.brightness, String(brightness));
-      const label = els.menuContent.querySelector("[data-brightness-value]");
-      if (label) label.textContent = `${Math.round(brightness * 100)}%`;
-    }
-
     // ---------- Menus ----------
     function action(label, key, value, disabled = false, className = "") {
       const button = ui.element("button", className, label);
@@ -323,14 +314,11 @@
         els.menuContent.replaceChildren(ui.element("div", "settings-list", ...items));
       },
       settings() {
-        const customPk = storage.getCustomPkServer();
         ui.setText(els.menuEyebrow, "Options");
         ui.setText(els.menuTitle, "Settings");
         els.menuContent.replaceChildren(els.settingsTemplate.content.cloneNode(true));
         updateAudioControls();
         els.menuContent.querySelector("[data-setting=screenShake]").checked = game.screenShakeEnabled;
-        els.menuContent.querySelector("[data-brightness]").value = Math.round(game.brightness * 100);
-        ui.setText(els.menuContent.querySelector("[data-brightness-value]"), Math.round(game.brightness * 100) + "%");
         const importBtn = els.menuContent.querySelector("[data-import-save]");
         if (importBtn) {
           importBtn.disabled = game.running;
@@ -338,17 +326,8 @@
         }
         if (storage.hasStorageWarning()) {
           els.menuContent.querySelector(".settings-list").prepend(
-            ui.element("p", "helper-dark", "Browser storage is unavailable in this tab. Export a save code to keep your progress."),
+            ui.element("p", "helper-dark", "Saving is unavailable in this browser window. Copy a save code to keep your progress."),
           );
-        }
-        els.menuContent.querySelector("details").open = Boolean(customPk);
-        els.menuContent.querySelector("summary").append(customPk ? " — Custom" : " — Default");
-        els.menuContent.querySelector("[data-reset-pk-server]").disabled = !customPk;
-        if (customPk) {
-          const urlInput = els.menuContent.querySelector("[data-pk-url]");
-          const keyInput = els.menuContent.querySelector("[data-pk-key]");
-          if (urlInput) urlInput.value = customPk.url;
-          if (keyInput) keyInput.value = customPk.publishableKey;
         }
       },
     };
@@ -469,7 +448,6 @@
       setMusicEnabled(storage.getItem(keys.music) !== "false");
       game.screenShakeEnabled = storage.getItem(keys.screenShake) !== "false";
       setHitSoundEnabled(savedHit === null ? legacySound !== "false" : savedHit !== "false");
-      setBrightness(storage.getItem(keys.brightness) || 1);
       setGender(storage.getItem(keys.gender) || "male");
       setAvatar(storage.getItem(keys.avatar) || "classic");
       setSkin(storage.getItem(keys.skin) || "coral");
@@ -491,7 +469,6 @@
       updateAudioControls,
       setMusicEnabled,
       setHitSoundEnabled,
-      setBrightness,
       renderMenu,
       renderCurrentMenu,
       openMenu,

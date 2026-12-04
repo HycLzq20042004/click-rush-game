@@ -66,18 +66,18 @@
       }
     }
 
-    // One sheet per PK species. The wing cycle repeats every 2π.
-    const wingFrames = 24, cell = 96, density = 2;
+    // Compact sprite sheet per PK species (wing cycle repeats every 2π).
+    const wingFrames = 12, cell = 72, density = 1.5;
     const sheets = new Map();
     function pkSprite(kind, flap) {
       if (!sheets.has(kind)) {
         const sheet = document.createElement("canvas");
-        sheet.width = cell * density * 6;
-        sheet.height = cell * density * 4;
+        sheet.width = Math.round(cell * density * 4);
+        sheet.height = Math.round(cell * density * 3);
         const pen = sheet.getContext("2d");
         for (let i = 0; i < wingFrames; i++) {
           pen.setTransform(density, 0, 0, density,
-            (i % 6 + .5) * cell * density, (Math.floor(i / 6) + .5) * cell * density);
+            (i % 4 + .5) * cell * density, (Math.floor(i / 4) + .5) * cell * density);
           art.bird(pen, kind, i * 2 * Math.PI / wingFrames, 0);
         }
         sheet.addEventListener("contextrestored", () => {
@@ -85,9 +85,9 @@
         }, { once: true });
         sheets.set(kind, sheet);
       }
-      const frame = Math.round(flap * wingFrames / (2 * Math.PI)) % wingFrames;
-      const size = cell * density;
-      ctx.drawImage(sheets.get(kind), (frame % 6) * size, Math.floor(frame / 6) * size,
+      const frame = ((Math.round(flap * wingFrames / (2 * Math.PI)) % wingFrames) + wingFrames) % wingFrames;
+      const size = Math.round(cell * density);
+      ctx.drawImage(sheets.get(kind), (frame % 4) * size, Math.floor(frame / 4) * size,
         size, size, -cell / 2, -cell / 2, cell, cell);
     }
 
@@ -385,13 +385,6 @@
       ctx.restore();
       actors(pk.match.birds);
       ctx.save();
-      if (pk.match.active && pk.match.rivalAim.reloading) {
-        ctx.fillStyle = ink;
-        ctx.textAlign = "center";
-        ctx.font = "bold 12px Georgia, serif";
-        ctx.fillText("Reloading", LOGICAL_WIDTH - stateApi.hunterPosition().x, stateApi.hunterPosition().y - 72);
-        ctx.textAlign = "start";
-      }
       // The accessible score panel and top HUD already display both scores and the clock.
       if (pk.match.frenzy) {
         plate(310, 46, 100, 23);

@@ -243,12 +243,6 @@
       on(els.connectPkButton, "click", joinRoom);
       on(els.pkRecovery.querySelector("[data-retry-pk]"), "click", () => modes.pk.connectPkRoom());
       on(els.pkRecovery.querySelector("[data-practice-pk]"), "click", () => modes.pk.challengeBot("easy"));
-      const configurePk = els.pkRecovery.querySelector("[data-configure-pk]");
-      on(configurePk, "click", () => {
-        ui.openMenu("settings", configurePk);
-        els.menuContent.querySelector(".pk-server-settings").open = true;
-        els.menuContent.querySelector("[data-pk-url]").focus();
-      });
       on(els.leavePkButton, "click", () => modes.pk.leavePkRoom());
       on(els.readyPkButton, "click", () => modes.pk.togglePkReady());
       on(els.lobbyGearButton, "click", () => {
@@ -339,23 +333,6 @@
         else if (d.sellAll) ui.sellItem(d.sellAll, "all");
         else if ("openShop" in d) ui.renderMenu("shop");
         else if ("openMarket" in d) ui.renderMenu("market");
-        else if ("savePkServer" in d) {
-          const urlVal = els.menuContent.querySelector("[data-pk-url]")?.value || "";
-          const keyVal = els.menuContent.querySelector("[data-pk-key]")?.value || "";
-          const res = storage.saveCustomPkServer(urlVal, keyVal);
-          if (!res.ok) {
-            ui.showToast(res.error, "");
-            return;
-          }
-          if (modes.pk) modes.pk.reconfigureServer();
-          ui.showToast("Custom PK server saved", "");
-          ui.renderCurrentMenu();
-        } else if ("resetPkServer" in d) {
-          storage.clearCustomPkServer();
-          if (modes.pk) modes.pk.reconfigureServer();
-          ui.showToast("PK server reset to default", "");
-          ui.renderCurrentMenu();
-        }
       });
       on(els.menuContent, "change", (event) => {
         if (event.target.matches("[data-setting='music']")) ui.setMusicEnabled(event.target.checked);
@@ -373,9 +350,6 @@
           game.screenShakeEnabled = event.target.checked;
           storage.setItem(config.storageKeys.screenShake, event.target.checked);
         }
-      });
-      on(els.menuContent, "input", (event) => {
-        if (event.target.matches("[data-brightness]")) ui.setBrightness(Number(event.target.value) / 100);
       });
       on(els.tutorialCloseButton, "click", ui.closeTutorial);
       on(els.tutorialOverlay, "click", (event) => {

@@ -8,7 +8,6 @@
   --teal: #39594e;
   --accent: #a45139;
   --accent-dark: #803925;
-  --game-brightness: 1;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -53,7 +52,7 @@ textarea { width: 100%; }
 .hud button { width: 40px; height: 40px; padding: 5px; background: transparent; color: var(--teal); font-size: 23px; }
 .hud img { width: 24px; height: 24px; vertical-align: middle; }
 .stage-wrap { position: relative; width: 100%; min-width: 0; aspect-ratio: 3/2; border-radius: 16px; box-shadow: 0 5px 19px #5446311c; }
-canvas { display: block; width: 100%; height: 100%; border-radius: inherit; cursor: none; touch-action: none; filter: brightness(var(--game-brightness)); }
+canvas { display: block; width: 100%; height: 100%; border-radius: inherit; cursor: none; touch-action: none; }
 .overlay { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 .overlay-inner {
   width: min(474px, calc(100% - 20px)); max-width: 100%; background: var(--panel);
@@ -105,10 +104,6 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 #ghostStatus { top: auto; bottom: 10px; }
 .opponent-grid { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
 .opponent-grid .label { margin-right: 4px; }
-.lobby-details { border-block: 1px solid var(--line); padding: 8px 0; }
-.lobby-details summary { cursor: pointer; }
-.lobby-details h2 { margin: 6px 0; font-size: 18px; }
-.lobby-details .opponent-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); white-space: normal; }
 .touch-tools { position: absolute; right: 8px; bottom: 8px; display: none; gap: 5px; }
 .touch-tools.above-plots { bottom: 21%; }
 .touch-tools button { min-width: 44px; min-height: 44px; padding: 4px; }
@@ -138,7 +133,7 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 [data-room-lobby] [data-bot-entry] { display: none; }
 [data-pane="online"] .pk-connect { justify-content: flex-start; flex-wrap: wrap; }
 [data-pane="online"] p { margin: 0; }
-[data-menu="online"] #menuCoinBalance { display: none; }
+[data-menu="online"] #menuCoinBalance, [data-menu="settings"] #menuCoinBalance { display: none; }
 .pk-entry-panel, .pk-waiting-lobby { display: grid; gap: 8px; }
 .pk-lobby-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -546,40 +541,7 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
   accent-color: var(--teal);
 }
 
-.setting-row input[type="range"] {
-  width: min(240px, 40vw);
-  min-height: 24px;
-  accent-color: var(--accent);
-}
-
-.pk-server-settings {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f5efdf;
-  padding: 12px;
-  text-align: left;
-}
-
-.pk-server-settings summary {
-  cursor: pointer;
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.pk-server-settings[open] summary {
-  margin-bottom: 10px;
-}
-
-.pk-server-settings .field {
-  margin-bottom: 10px;
-}
-
-.pk-server-settings input {
-  border: 1px solid var(--line);
-  background: #fff9e9;
-}
-
-.pk-server-actions {
+.save-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;

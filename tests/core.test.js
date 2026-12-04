@@ -206,18 +206,16 @@ test("fresh PK match has no premature winner text", () => {
   assert.equal(api.pk.match.winner, "");
 });
 
-test("portable saves round-trip UTF-8 progress and preserve device server settings", () => {
+test("portable saves round-trip UTF-8 progress cleanly", () => {
   const src = createStorageAdapter(memoryStore());
   src.setItem(config.storageKeys.playerName, "小鸟 🐦");
   src.saveCoins(234);
   src.addLootToBag({ golden_bird: 7 });
   src.purchaseWeapon("mag-3");
   const dst = createStorageAdapter(memoryStore());
-  dst.saveCustomPkServer("https://example.org", "my-key");
   assert.equal(dst.importSave(src.exportSave()).ok, true);
   assert.equal(dst.exportSave(), src.exportSave());
   assert.equal(dst.getItem(config.storageKeys.playerName), "小鸟 🐦");
-  assert.equal(dst.getCustomPkServer().publishableKey, "my-key");
 });
 
 test("invalid checksum, schema, bounds and pollution keys leave progress intact", () => {

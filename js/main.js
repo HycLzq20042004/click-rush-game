@@ -75,7 +75,7 @@
 
   ui.bindEvents();
   storage.setFailureHandler(() => {
-    ui.showToast("Browser storage unavailable — progress won't persist after closing.", "");
+    ui.showToast("Saving is unavailable in this browser window.", "");
   });
   ui.restoreSettings();
   ui.initialRender();

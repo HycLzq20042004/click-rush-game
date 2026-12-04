@@ -179,21 +179,19 @@
       ui.setText(els.pkPlayerTwoName, ui.safeName(players[other], "Opponent"));
       ui.setText(els.pkPlayerOneScore, pk.match.scores[own] || 0);
       ui.setText(els.pkPlayerTwoScore, pk.match.scores[other] || 0);
-      ui.setText(els.pkRoleLabel, pk.botDifficulty ? "You are Player 1" : pk.connected ? `You are ${pk.role === "player2" ? "Player 2" : "Player 1 (Host)"}` : "Not joined");
-      ui.setText(els.pkFrenzyLabel, pk.match.frenzy ? "Frenzy Time" : "Off");
 
       if (currentViewMode() !== "pk") return;
       const alive = pk.match.birds.filter((bird) => bird.alive).length;
       const inMatch = pk.match.active || pk.match.phase === "ended";
       els.bossIcon.className = `boss-icon ${pk.match.frenzy ? "cardinal" : "jay"}`;
       panelIllustration(pk.match.frenzy ? "first-rush" : "pk");
-      ui.setText(els.bossStage, `Room ${pk.roomCode || "-"}`);
+      ui.setText(els.bossStage, pk.botDifficulty ? `Bot (${pk.botDifficulty})` : `Room ${pk.roomCode || "-"}`);
       ui.setText(els.bossName, "Two Player PK");
       ui.setText(
         els.bossSkillText,
-        pk.match.frenzy ? "Last 10 seconds: score is doubled" : "Shared birds: first hit claims the score",
+        pk.match.frenzy ? "Last 10 seconds: score is doubled" : "Race to outscore your opponent",
       );
-      ui.setText(els.bossHealthText, inMatch ? `${alive} shared birds` : pk.connected ? "Lobby" : "Not connected");
+      ui.setText(els.bossHealthText, inMatch ? `${alive} birds` : pk.connected ? "Waiting Lobby" : "Not joined");
       const pct = pk.match.phase === "ended"
         ? 100
         : inMatch
@@ -235,7 +233,7 @@
     }
 
     function renderWaitingLobby() {
-      if (!els.pkWaitingLobby) return;
+      if (!els.pkWaitingLobby || game.running) return;
       const inRoom = Boolean(pk.connected);
       els.pkEntryPanel.hidden = inRoom;
       els.pkWaitingLobby.hidden = !inRoom;
@@ -251,12 +249,12 @@
       }
 
       ui.setText(els.pkLobbyRoomCode, `Room ${pk.roomCode}`);
-      const isHost = pk.role !== "player2";
+      const isPlayerOne = pk.role !== "player2";
       const selfWeapon = stateApi.getEquippedWeapon();
       const gearLocked = Boolean(pk.ready || pk.countdownActive);
 
       els.pkSelfCard.classList.toggle("ready", Boolean(pk.ready));
-      ui.setText(els.pkSelfRole, isHost ? "Player 1 · Host (You)" : "Player 2 (You)");
+      ui.setText(els.pkSelfRole, isPlayerOne ? "Player 1 (You)" : "Player 2 (You)");
       ui.setText(els.pkSelfBadge, pk.ready ? "Ready" : "Not Ready");
       els.pkSelfBadge.classList.toggle("is-ready", Boolean(pk.ready));
       ui.setText(els.pkSelfName, ui.getPlayerName());
@@ -273,7 +271,7 @@
         renderLobbyWeaponDrawer();
       }
 
-      ui.setText(els.pkRivalRole, isHost ? "Player 2" : "Player 1 · Host");
+      ui.setText(els.pkRivalRole, isPlayerOne ? "Player 2" : "Player 1");
       if (!pk.opponent) {
         els.pkRivalCard.classList.add("waiting");
         els.pkRivalCard.classList.remove("ready");
@@ -315,52 +313,6 @@
       els.opponentPanel.setAttribute("aria-label", pk.botDifficulty ? "Bot opponent" : "Online opponent");
       els.inviteButton.disabled = !pk.connected;
       if (!pk.connected) els.inviteFallback.hidden = true;
-      const opponent = pk.botDifficulty ? { name: `Bot (${pk.botDifficulty})`, ready: true } : pk.opponent;
-      if (!pk.connected && !pk.botDifficulty) {
-        ui.setText(els.opponentTitle, "No opponent connected");
-        ui.setText(els.pkOutcome, "Solo mode");
-        ui.setText(els.opponentName, "Waiting");
-        ui.setText(els.opponentScore, "0");
-        ui.setText(els.opponentBosses, "—");
-        ui.setText(els.opponentTime, "-");
-        updatePkPanel();
-        return;
-      }
-
-      ui.setText(els.opponentTitle, pk.botDifficulty ? "Bot practice" : `Room ${pk.roomCode}`);
-      if (!opponent) {
-        ui.setText(els.pkOutcome, "Waiting for opponent");
-        ui.setText(els.opponentName, "Waiting");
-        ui.setText(els.opponentScore, "0");
-        ui.setText(els.opponentBosses, "Waiting");
-        ui.setText(els.opponentTime, "-");
-        updatePkPanel();
-        return;
-      }
-
-      const inMatch = pk.match.active || pk.match.phase === "ended";
-      const opponentRole = pk.role === "player1" ? "player2" : "player1";
-      const activity = pk.botDifficulty
-        ? "Bot match"
-        : pk.match.active
-          ? "In PK"
-          : opponent.phase === "playing" && opponent.pkPhase !== "playing" && Number(opponent.totalBosses) > 0
-            ? `Hunting ${Number(opponent.bossesDefeated) || 0}/${Number(opponent.totalBosses)}`
-            : opponent.ready ? "Ready for PK" : "In lobby";
-      ui.setText(els.opponentName, ui.safeName(opponent.name, "Opponent"));
-      ui.setText(els.opponentScore, inMatch ? pk.match.scores[opponentRole] || 0 : Number(opponent.score) || 0);
-      ui.setText(els.opponentBosses, activity);
-      ui.setText(els.opponentTime, pk.match.active ? `${pk.match.timeLeft}s` : opponent.ready ? "Ready" : "Not ready");
-      ui.setText(
-        els.pkOutcome,
-        pk.match.phase === "ended"
-          ? pk.match.winner || "Finished"
-          : pk.match.active
-            ? pk.match.frenzy ? "Frenzy!" : "Live PK"
-            : pk.ready && opponent.ready
-              ? "Both ready"
-              : "Lobby",
-      );
       updatePkPanel();
     }
 

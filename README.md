@@ -44,7 +44,7 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 
 Room invitations prefill the room code in PK mode. Connecting opens the **PK Waiting Lobby**, where both players can swap owned weapons and appearance live before pressing Ready; choosing Rematch returns both players to the same Waiting Lobby. Easy Bot and Hard Bot use the same 60-second match offline.
 
-Settings → Transfer save copies a versioned code for progress, settings (including audio mixer and screen shake), daily rewards, and leaderboards. Paste it on another device and confirm Import. The custom PK server is configured separately on each device.
+Settings → Transfer save copies a code for progress, settings (including audio mixer and screen shake), daily rewards, and leaderboards. Paste it on another device and confirm Import.
 
 ## Economy & Progression
 
@@ -53,7 +53,7 @@ The main screen keeps the HUD, 3:2 playfield and tool dock in one viewport. Open
 - **Hunting Bag & Market:** Defeated birds (Normal, Tough, Golden) and harvested Carrots are stored in your Hunting Bag and sold in the Market for coins.
 - **Gun Shop & Weapon Backpack:** Spend coins on guns with larger magazines, higher damage (up to 5 damage to counter 4–5 HP Hard flocks), and faster reload speeds.
 - **Daily Bonus & Tasks:** Claim a daily coin bonus and complete per-run Hunting tasks for extra coins.
-- **Achievements, Appearance & Settings:** Track 16 achievements and lifetime accuracy, combo, harvests, and PK wins, customize hunter gender / outfit / weapon accent color, and adjust music, hit sounds, stage brightness, or custom Online PK server settings.
+- **Achievements, Appearance & Settings:** Track 16 achievements and lifetime accuracy, combo, harvests, and PK wins, customize hunter gender / outfit / weapon accent color, and adjust audio volume, screen shake, or save transfers.
 
 ## Play against a friend or a Bot
 
@@ -128,12 +128,7 @@ npm start       # Optional local HTTP server on http://localhost:8080
 
 ## Self-Hosting Online PK (For Forks)
 
-Online PK uses Supabase Realtime Broadcast & Presence. You can point it to your own Supabase project in either of two ways:
-
-1. **In-game UI:** Open **Settings -> Online PK Server (Advanced)**, enter your Supabase URL and Publishable Key, and click **Save Server** (stored locally in your browser; use **Reset Default** anytime).
-2. **Static config file:** Copy [`config.example.js`](config.example.js) to `config.local.js` (git-ignored) and load it in `index.html` before `js/config.js`, or set `window.BIRD_RUSH_CONFIG` inline.
-
-生产环境建议在 Supabase 后台设置 Realtime 配额告警与速率限制。
+Online PK uses Supabase Realtime Broadcast & Presence. Forks can point it at their own Supabase project by copying [`config.example.js`](config.example.js) to `config.local.js` (git-ignored) and loading it before `js/config.js`, or setting `window.BIRD_RUSH_CONFIG` inline.
 
 Offline play (**Hunting** and **Farm Defense**) works completely without Supabase or internet access.
 

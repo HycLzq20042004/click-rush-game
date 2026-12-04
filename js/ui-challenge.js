@@ -81,14 +81,6 @@
       ui.setText(els.pkPlayerTwoName, ghost.name);
       ui.setText(els.pkPlayerOneScore, own);
       ui.setText(els.pkPlayerTwoScore, other);
-      ui.setText(els.opponentTitle, "Ghost challenge");
-      ui.setText(els.opponentName, ghost.name);
-      ui.setText(els.opponentScore, other);
-      ui.setText(els.opponentBosses, "—");
-      ui.setText(els.opponentTime, remaining + "s");
-      ui.setText(els.pkRoleLabel, "Challenger");
-      ui.setText(els.pkFrenzyLabel, mode === "pk" && pk.match.frenzy ? "On" : "Off");
-      ui.setText(els.pkOutcome, gap);
       ui.setText(els.ghostStatus, `Ghost ${other} · ${gap} · ${remaining}s`);
       return true;
     }
