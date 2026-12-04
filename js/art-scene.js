@@ -332,6 +332,9 @@
         const surface = document.createElement("canvas");
         surface.width = Math.max(1, Math.round((w * canvas.width) / W));
         surface.height = Math.max(1, Math.round((h * canvas.height) / H));
+        surface.addEventListener("contextrestored", () => {
+          if (layers.get(name) === surface) layers.delete(name);
+        }, { once: true });
         const c = surface.getContext("2d");
         c.scale(surface.width / w, surface.height / h);
         c.lineJoin = c.lineCap = "round";

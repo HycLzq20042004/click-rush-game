@@ -788,3 +788,59 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.maxAmmo), 3);
 });
+
+browserTest("PK redraw replaces every pixel after a context reset on both sides", async page => {
+  await page.goto(fileUrl);
+  const results = await page.evaluate(() => {
+    const { modes, stateApi: { game, pk } } = BirdRush.debug;
+    game.viewMode = "pk";
+    const canvas = document.querySelector("#game"), ctx = canvas.getContext("2d");
+    const pixels = () => ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    return ["player1", "player2"].map(role => {
+      pk.role = role;
+      modes.renderer.draw();
+      const reference = pixels();
+      ctx.resetTransform();
+      ctx.fillStyle = "magenta";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      modes.renderer.draw();
+      return pixels().every((byte, i) => byte === reference[i]);
+    });
+  });
+  assert.deepEqual(results, [true, true]);
+}, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+
+browserTest("cached original URL picks up new HTML and preserves room links on reopen", async page => {
+  const http = require("node:http");
+  const worker = require("node:fs").readFileSync(require.resolve("../sw.js"));
+  let build = "before", visits = 0;
+  const server = http.createServer((req, res) => {
+    if (req.url === "/game/sw.js") {
+      res.writeHead(200, { "Content-Type": "application/javascript" }).end(worker);
+    } else {
+      visits++;
+      res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "public, max-age=3600" });
+      res.end("<title>" + build + "</title><script>navigator.serviceWorker.register('./sw.js')</script>");
+    }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = "http://127.0.0.1:" + server.address().port + "/game/";
+    await page.goto(url);
+    assert.equal(await page.title(), "before");
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    const prior = visits;
+    build = "after";
+    await page.goto("about:blank");
+    const reopened = await page.goto(url);
+    assert.equal(reopened.fromServiceWorker(), true);
+    assert.ok(visits > prior);
+    assert.equal(await page.title(), "after");
+    assert.equal(page.url(), url);
+    await page.goto(url + "?room=ABCD#invite");
+    assert.equal(page.url(), url + "?room=ABCD#invite");
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

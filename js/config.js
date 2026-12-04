@@ -47,6 +47,7 @@
     bombChance: 0.14,
     scoreMultiplier: 2,
     syncMs: 140,
+    hostSilenceSeconds: 12,
     resultDelayMs: 1000,
     magazine: 4,
     damage: 1,
@@ -299,7 +300,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-economy1",
+    clientVersion: "2.4.0-pk3",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,

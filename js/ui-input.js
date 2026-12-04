@@ -182,6 +182,7 @@
       });
       on(els.game, "contextmenu", (event) => event.preventDefault());
 
+      on(els.game, "contextrestored", () => modes.renderer.restoreContext());
       let observer;
       if (typeof ResizeObserver !== "undefined") {
         observer = new ResizeObserver(() => modes.renderer.resizeCanvas());

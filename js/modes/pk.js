@@ -328,6 +328,7 @@
         if (matchState.sequence <= pk.match.sequence) return false;
         pk.match.sequence = matchState.sequence;
       } else if (matchState.elapsedSec < pk.match.lastHostTime) return false;
+      pk.match.hostSilence = 0;
       pk.match.lastHostTime = matchState.elapsedSec;
       const oldTime = pk.match.timeLeft;
       const oldPhase = pk.match.phase;
@@ -417,6 +418,7 @@
       pk.match.roundId = options.roundId || (isPkHost() ? pk.clientId + "-" + Date.now() : "");
       pk.match.sequence = 0;
       pk.match.lastHostTime = 0;
+      pk.match.hostSilence = 0;
       pk.match.clockDrift = 0;
       pk.match.active = true;
       pk.match.phase = "playing";
@@ -578,6 +580,14 @@
       const prevTimeLeft = pk.match.timeLeft;
       const prevFrenzy = pk.match.frenzy;
       const guest = pk.role === "player2";
+      if (guest && pk.connected) {
+        // Count active foreground time so reopening a suspended tab can receive fresh state.
+        pk.match.hostSilence += dt;
+        if (pk.match.hostSilence >= pkConfig.hostSilenceSeconds) {
+          leavePkRoom("Host stopped sending updates. Reconnect or play a Bot.", true);
+          return;
+        }
+      }
       const correction = guest ? Math.max(-dt * .2, Math.min(dt * .2, pk.match.clockDrift)) : 0;
       pk.match.clockDrift -= correction;
       pk.match.elapsedSec += dt + correction;

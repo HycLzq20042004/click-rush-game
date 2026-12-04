@@ -498,3 +498,18 @@ test("a heavy gun matches the total kill score of multiple shots across a combo 
   assert.equal(score(1), score(4));
   assert.equal(score(2), score(4));
 });
+
+test("guest leaves a stalled live match after the host stops sending snapshots", () => {
+  const { stateApi, pk: mode } = createStubEnv();
+  const { pk, game } = stateApi;
+  Object.assign(pk, { connected: true, clientId: "z", opponent: { clientId: "a", name: "Host" } });
+  mode.startPkMatch({ roundId: "silent-host" });
+  assert.equal(pk.role, "player2");
+  const steps = Math.floor(config.pkConfig.hostSilenceSeconds / .05);
+  for (let i = 0; i < steps - 1; i++) mode.updatePkMatch(.05);
+  assert.equal(pk.match.active, true);
+  for (let i = 0; i < 3 && pk.match.active; i++) mode.updatePkMatch(.05);
+  assert.equal(game.running, false);
+  assert.equal(pk.connectionFailed, true);
+  assert.equal(pk.connected, false);
+});

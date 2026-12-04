@@ -16,7 +16,7 @@ async function withBrowser(run) {
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url, "http://localhost").pathname;
-      if (!/^\/(?:index\.html|style\.css|js\/[\w/-]+\.js|assets\/[\w/-]+\.(?:ico|png|mp3|svg))?$/.test(pathname)) {
+      if (!/^\/(?:index\.html|sw\.js|style\.css|js\/[\w/-]+\.js|assets\/[\w/-]+\.(?:ico|png|mp3|svg))?$/.test(pathname)) {
         res.writeHead(404).end();
         return;
       }

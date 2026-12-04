@@ -10,7 +10,7 @@
 
     const art = root.BirdRush.art;
     const { paint, oval, line, ink, cream } = art;
-    const scenery = art.createScenery(canvas);
+    let scenery = art.createScenery(canvas);
     const speciesByColor = new Map(
       Object.keys(art.plumage).map((name) => [root.BirdRush.config.birdColor(name), name]),
     );
@@ -30,7 +30,6 @@
         canvas.width = targetW;
         canvas.height = targetH;
       }
-      ctx.setTransform(canvas.width / LOGICAL_WIDTH, 0, 0, canvas.height / LOGICAL_HEIGHT, 0, 0);
       draw();
     }
 
@@ -67,6 +66,31 @@
       }
     }
 
+    // One sheet per PK species. The wing cycle repeats every 2π.
+    const wingFrames = 24, cell = 96, density = 2;
+    const sheets = new Map();
+    function pkSprite(kind, flap) {
+      if (!sheets.has(kind)) {
+        const sheet = document.createElement("canvas");
+        sheet.width = cell * density * 6;
+        sheet.height = cell * density * 4;
+        const pen = sheet.getContext("2d");
+        for (let i = 0; i < wingFrames; i++) {
+          pen.setTransform(density, 0, 0, density,
+            (i % 6 + .5) * cell * density, (Math.floor(i / 6) + .5) * cell * density);
+          art.bird(pen, kind, i * 2 * Math.PI / wingFrames, 0);
+        }
+        sheet.addEventListener("contextrestored", () => {
+          if (sheets.get(kind) === sheet) sheets.delete(kind);
+        }, { once: true });
+        sheets.set(kind, sheet);
+      }
+      const frame = Math.round(flap * wingFrames / (2 * Math.PI)) % wingFrames;
+      const size = cell * density;
+      ctx.drawImage(sheets.get(kind), (frame % 6) * size, Math.floor(frame / 6) * size,
+        size, size, -cell / 2, -cell / 2, cell, cell);
+    }
+
     function drawBird(bird, falling = false) {
       const kind =
         bird.type === "golden" || bird.type === "bomb"
@@ -78,7 +102,9 @@
       ctx.translate(held?bird.stillX:bird.x,held?bird.stillY:bird.y);
       ctx.save();
       ctx.scale(((bird.direction >= 0 ? 1 : -1) * r) / 19, r / 19);
-      art.bird(ctx, kind, held?bird.stillFlap:bird.flap, bird.hitFlash);
+      const flap = (held ? bird.stillFlap : bird.flap) || 0;
+      if (game.viewMode === "pk" && !bird.hitFlash) pkSprite(kind, flap);
+      else art.bird(ctx, kind, flap, bird.hitFlash);
       ctx.restore();
       if (!falling && bird.hp > 0) {
         const width = Math.max(22, Math.min(40, r * 1.55));
@@ -364,27 +390,11 @@
         ctx.fillText("Reloading", LOGICAL_WIDTH - stateApi.hunterPosition().x, stateApi.hunterPosition().y - 72);
         ctx.textAlign = "start";
       }
-      for (const [role, x] of [
-        [pk.role || "player1", 10],
-        [pk.role === "player2" ? "player1" : "player2", 508],
-      ]) {
-        plate(x, 10, 202, 39);
-        ctx.fillStyle = ink;
-        ctx.font = "bold 14px Georgia, serif";
-        ctx.fillText((x === 10 ? "You · " : "") + pk.match.players[role], x + 14, 34, 125);
-        ctx.textAlign = "right";
-        ctx.font = "bold 22px Georgia, serif";
-        ctx.fillText(pk.match.scores[role], x + 190, 37);
-        ctx.textAlign = "start";
-      }
-      plate(310, 10, 100, 32);
-      ctx.fillStyle = ink;
-      ctx.textAlign = "center";
-      ctx.font = "bold 16px Georgia, serif";
-      ctx.fillText(pk.match.timeLeft + "s", 360, 31);
+      // The accessible score panel and top HUD already display both scores and the clock.
       if (pk.match.frenzy) {
         plate(310, 46, 100, 23);
         ctx.fillStyle = ink;
+        ctx.textAlign = "center";
         ctx.font = "bold 12px Georgia, serif";
         ctx.fillText("FRENZY ×2", 360, 62);
       }
@@ -441,6 +451,9 @@
     }
 
     function draw() {
+      // Context restoration resets the transform even when the canvas dimensions stay the same.
+      ctx.setTransform(canvas.width / LOGICAL_WIDTH, 0, 0, canvas.height / LOGICAL_HEIGHT, 0, 0);
+      ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       ctx.lineJoin = ctx.lineCap = "round";
       const modeToRender = game.activeMode !== "idle" ? game.activeMode : game.viewMode;
       if (modeToRender === "farm") {
@@ -468,6 +481,11 @@
     return {
       resizeCanvas,
       clientToStage,
+      restoreContext() {
+        sheets.clear();
+        scenery = art.createScenery(canvas);
+        resizeCanvas();
+      },
       draw,
     };
   }
