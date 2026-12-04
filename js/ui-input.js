@@ -269,7 +269,14 @@
         else if (d.gender) ui.setGender(d.gender);
         else if (d.avatar) ui.setAvatar(d.avatar);
         else if (d.skin) ui.setSkin(d.skin);
-        else if (d.sellOne) ui.sellItem(d.sellOne, 1);
+        else if ("sellBag" in d) {
+          const proceeds = storage.sellAllLoot();
+          if (proceeds) {
+            ui.coinFlight();
+            ui.showToast("Sold all marketable loot for " + proceeds + " coins", "");
+          }
+          ui.renderMenu("market");
+        } else if (d.sellOne) ui.sellItem(d.sellOne, 1);
         else if (d.sellAll) ui.sellItem(d.sellAll, "all");
         else if ("openShop" in d) ui.renderMenu("shop");
         else if ("openMarket" in d) ui.renderMenu("market");

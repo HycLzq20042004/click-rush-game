@@ -25,6 +25,8 @@
 
   const huntingConfig = {
     shotShake: 3.5,
+    goldenHpCap: 2,
+    hazardHp: 1,
     rushThreshold: 100,
     rushEnergyPerHit: 12,
     rushDuration: 6,
@@ -47,6 +49,7 @@
     syncMs: 140,
     resultDelayMs: 1000,
     magazine: 4,
+    damage: 1,
     reloadSec: 0.78,
     hitRateLimitMs: 75,
     birdHp: {
@@ -59,9 +62,10 @@
   const farmConfig = {
     FARM_ROUND_TIME: 60,
     FARM_PLOT_COUNT: 5,
-    CARROT_GROW_TIME: 30,
+    CARROT_GROW_TIME: 31,
     CARROT_HP: 3,
-    CARROT_SELL_PRICE: 5,
+    CARROT_SELL_PRICE: 3,
+    FARM_BIRD_HP: 1,
     FARM_BIRD_SPAWN_INTERVAL: 2.4,
     FARM_BIRD_SPEED: 1.45,
     FARM_BIRD_DAMAGE: 1,
@@ -105,20 +109,27 @@
     { id: "hard-clear", title: "Sky Master", description: "Clear Hard difficulty." },
   ];
 
-  const dailyRewardCoins = 20;
+  const dailyRewardCoins = 8;
+  const taskRewards = { "hits-20": 5, "combo-10": 6, "flocks-2": 7 };
+  const economy = { flockCoins: 3, comboStep: 8, coinsPerStep: 2, maxComboCoins: 10, harvestCoins: 1 };
+
+  function comboReward(bestCombo) {
+    return Math.min(economy.maxComboCoins, Math.floor(bestCombo / economy.comboStep) * economy.coinsPerStep);
+  }
 
   const specialCrops = {
-    golden_carrot: { seed: "gold_seed", name: "Golden Carrot", growTime: 18, effect: "Fast reload for 15s" },
-    shield_berry: { seed: "berry_seed", name: "Shield Berry", growTime: 14, effect: "Protect one missed shot" },
+    golden_carrot: { seed: "gold_seed", name: "Golden Carrot", growTime: 32, sellPrice: 10, reloadSeconds: 15, reloadFactor: 0.5,
+      get effect() { return "Fast reload for " + this.reloadSeconds + "s"; } },
+    shield_berry: { seed: "berry_seed", name: "Shield Berry", growTime: 26, sellPrice: 7, effect: "Protect one missed shot" },
   };
   const marketItems = [
     ...Object.entries(specialCrops).flatMap(([id, crop]) => [
       { itemId: crop.seed, name: crop.name + " Seed", type: "seed", category: "farm", buyPrice: 5, sellable: false, sellPrice: 0 },
-      { itemId: id, name: crop.name, type: "buff", category: "crop", sellable: true, sellPrice: 9 },
+      { itemId: id, name: crop.name, type: "buff", category: "crop", sellable: true, sellPrice: crop.sellPrice },
     ]),
     { itemId: "normal_bird", name: "Normal Bird", type: "bird", category: "hunt", sellPrice: 1, sellable: true },
     { itemId: "tough_bird", name: "Tough Bird", type: "bird", category: "hunt", sellPrice: 3, sellable: true },
-    { itemId: "golden_bird", name: "Golden Bird", type: "bird", category: "hunt", sellPrice: 5, sellable: true },
+    { itemId: "golden_bird", name: "Golden Bird", type: "bird", category: "hunt", sellPrice: 8, sellable: true },
     {
       itemId: "carrot",
       name: "Carrot",
@@ -132,19 +143,19 @@
   ];
 
   const weaponCatalog = [
-    { id: "starter-2", name: "Starter 2", magazine: 2, damage: 1, reloadSec: 0.76, price: 0 },
-    { id: "mag-3", name: "Pocket 3", magazine: 3, damage: 1, reloadSec: 0.74, price: 12 },
-    { id: "mag-4", name: "Field 4", magazine: 4, damage: 1, reloadSec: 0.72, price: 18 },
-    { id: "mag-5", name: "Trail 5", magazine: 5, damage: 1, reloadSec: 0.72, price: 24 },
-    { id: "mag-6", name: "Ranger 6", magazine: 6, damage: 1, reloadSec: 0.70, price: 30 },
-    { id: "mag-7", name: "Hawk 7", magazine: 7, damage: 1, reloadSec: 0.70, price: 36 },
-    { id: "mag-8", name: "Eagle 8", magazine: 8, damage: 1, reloadSec: 0.68, price: 42 },
-    { id: "mag-9", name: "Storm 9", magazine: 9, damage: 1, reloadSec: 0.68, price: 48 },
-    { id: "mag-10", name: "Sky 10", magazine: 10, damage: 1, reloadSec: 0.66, price: 55 },
-    { id: "dmg-2", name: "Power 2", magazine: 3, damage: 2, reloadSec: 0.72, price: 32 },
-    { id: "dmg-3", name: "Power 3", magazine: 3, damage: 3, reloadSec: 0.70, price: 46 },
-    { id: "dmg-4", name: "Power 4", magazine: 4, damage: 4, reloadSec: 0.68, price: 60 },
-    { id: "legend-10", name: "Legend 10", magazine: 10, damage: 5, reloadSec: 0.54, price: 90 },
+    { id: "starter-2", name: "Starter 2", role: "Starter", magazine: 2, damage: 1, reloadSec: 0.76, price: 0 },
+    { id: "mag-3", name: "Pocket 3", role: "Fast Reload", magazine: 3, damage: 1, reloadSec: 0.68, price: 26 },
+    { id: "mag-4", name: "Field 4", role: "Balanced", magazine: 4, damage: 1, reloadSec: 0.62, price: 48 },
+    { id: "mag-5", name: "Trail 5", role: "Fast Reload", magazine: 5, damage: 1, reloadSec: 0.56, price: 76 },
+    { id: "dmg-2", name: "Power 2", role: "Heavy Hit", magazine: 3, damage: 2, reloadSec: 0.70, price: 110 },
+    { id: "mag-6", name: "Ranger 6", role: "Balanced", magazine: 6, damage: 2, reloadSec: 0.55, price: 150 },
+    { id: "mag-7", name: "Hawk 7", role: "Fast Reload", magazine: 7, damage: 2, reloadSec: 0.52, price: 198 },
+    { id: "dmg-3", name: "Power 3", role: "Heavy Hit", magazine: 4, damage: 3, reloadSec: 0.63, price: 254 },
+    { id: "mag-8", name: "Eagle 8", role: "Balanced", magazine: 8, damage: 3, reloadSec: 0.51, price: 318 },
+    { id: "mag-9", name: "Storm 9", role: "Fast Reload", magazine: 9, damage: 3, reloadSec: 0.48, price: 390 },
+    { id: "dmg-4", name: "Power 4", role: "Heavy Hit", magazine: 6, damage: 4, reloadSec: 0.57, price: 472 },
+    { id: "mag-10", name: "Sky 10", role: "Balanced", magazine: 10, damage: 4, reloadSec: 0.46, price: 564 },
+    { id: "legend-10", name: "Legend 10", role: "All-Rounder", magazine: 10, damage: 5, reloadSec: 0.42, price: 668 },
   ];
 
   const difficulties = {
@@ -288,7 +299,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-screen1",
+    clientVersion: "2.4.0-economy1",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,
@@ -299,6 +310,9 @@
     skinOptions,
     achievements,
     dailyRewardCoins,
+    taskRewards,
+    economy,
+    comboReward,
     marketItems,
     specialCrops,
     weaponCatalog,

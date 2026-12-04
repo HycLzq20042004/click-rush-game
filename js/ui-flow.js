@@ -20,6 +20,17 @@
     function showSettlement(mode, cards) {
       els.overlay.dataset.result = mode;
       ui.refreshWallet();
+      const income = els.overlay.querySelector("[data-round-income]");
+      income.hidden = mode === "farm";
+      if (mode === "hunting") {
+        const coins = game.flockCoins + game.comboCoins + game.taskRewardCoins;
+        income.textContent = "+" + coins + " coins (" + game.flockCoins + " flock · " +
+          game.comboCoins + " combo · " + game.taskRewardCoins + " daily) · Loot worth " +
+          storage.bagTotalValue(game.lootEarnedThisRun) + " coins at Market";
+      } else if (mode === "pk") {
+        const paid = pk.match.earnings;
+        income.textContent = "+" + paid + (paid === 1 ? " coin" : " coins") + " from confirmed kills · Loot paid directly";
+      }
       const summary = els.overlay.querySelector("[data-result-summary]");
       summary.replaceChildren(...cards.map(([label, value]) =>
         ui.element("div", "", ui.element("span", "", label), ui.element("strong", "", String(value)))));
@@ -120,7 +131,7 @@
       ui.setText(els.resultCombo, `x${game.bestCombo}`);
       ui.setText(els.resultTime, game.clearTime ? ui.formatTime(game.clearTime) : "Not cleared");
       ui.setText(els.resultDifficulty, stateApi.getDifficulty().label);
-      ui.setText(els.resultCoins, `+${game.taskRewardCoins + game.flockCoins}`);
+      ui.setText(els.resultCoins, `+${game.taskRewardCoins + game.flockCoins + game.comboCoins}`);
       ui.setText(els.resultAccuracy, `${accuracy}%`);
       ui.setText(els.resultLoot, lootText);
 

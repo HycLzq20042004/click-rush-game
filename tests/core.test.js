@@ -82,22 +82,22 @@ test("market: carrot price comes from farmConfig (single source of truth)", () =
 test("selling loot moves items into coins and ignores unknown items", () => {
   const storage = createStorageAdapter(memoryStore());
   storage.addLootToBag({ normal_bird: 3, golden_bird: 2, carrot: 1 });
-  assert.equal(storage.bagTotalValue(), 3 * 1 + 2 * 5 + 1 * config.farmConfig.CARROT_SELL_PRICE);
+  assert.equal(storage.bagTotalValue(), 3 + 2 * 8 + config.farmConfig.CARROT_SELL_PRICE);
   const r1 = storage.sellBagItem("golden_bird", 1);
-  assert.equal(r1.coins, 5);
+  assert.equal(r1.coins, 8);
   const r2 = storage.sellBagItem("normal_bird", "all");
   assert.equal(r2.sold, 3);
   assert.equal(storage.sellBagItem("bomb_bird", 1).sold, 0);
-  assert.equal(storage.getCoins(), 8);
+  assert.equal(storage.getCoins(), 11);
   assert.deepEqual(storage.getHuntingBag(), { golden_bird: 1, carrot: 1 });
 });
 
 test("weapon purchase checks coins and inventory", () => {
   const storage = createStorageAdapter(memoryStore());
   assert.equal(storage.purchaseWeapon("mag-3").status, "insufficient");
-  storage.addCoins(20);
+  storage.addCoins(30);
   assert.equal(storage.purchaseWeapon("mag-3").status, "purchased");
-  assert.equal(storage.getCoins(), 8);
+  assert.equal(storage.getCoins(), 4);
   assert.equal(storage.purchaseWeapon("mag-3").status, "owned");
   assert.ok(storage.ownsWeapon("starter-2"));
 });
@@ -133,7 +133,7 @@ test("higher damage weapons never earn fewer points per kill", () => {
   }
   // Strong gun: one hit of 3 damage
   const strong = computeHitScore({ ...args, damageDealt: 3, killed: true });
-  assert.ok(strong >= weak * 0.85, `strong ${strong} vs weak ${weak}`);
+  assert.ok(strong >= weak, `strong ${strong} vs weak ${weak}`);
   const golden = computeHitScore({ ...args, damageDealt: 1, killed: true, birdType: "golden" });
   const normal = computeHitScore({ ...args, damageDealt: 1, killed: true });
   assert.ok(golden > normal);
@@ -280,4 +280,61 @@ test("career milestones trigger at thresholds and hit rate counts accepted shots
   assert.equal(store.getCareer().hits, 50);
   assert.equal(store.getCareer().shots, 61);
   assert.equal(earned.size, 6);
+});
+
+test("paid weapon tiers increase in price and effective mixed-flock throughput", () => {
+  const health = [...new Set(Object.values(config.flockRosters).flat().map(flock => flock.hp))];
+  let previousPrice = -1, previousRate = 0;
+  for (const weapon of config.weaponCatalog) {
+    assert.ok(Number.isSafeInteger(weapon.price) && weapon.price > previousPrice);
+    assert.equal(weapon.price === 0, weapon.id === "starter-2");
+    for (const value of [weapon.damage, weapon.magazine, weapon.reloadSec]) {
+      assert.ok(Number.isFinite(value) && value > 0);
+    }
+    // Four aimed shots per second; include wasted overkill and amortized magazine reloads.
+    const shots = health.reduce((sum, hp) => sum + Math.ceil(hp / weapon.damage), 0);
+    const seconds = shots * (0.25 + weapon.reloadSec / weapon.magazine);
+    const rate = health.reduce((sum, hp) => sum + hp, 0) / seconds;
+    assert.ok(rate > previousRate, weapon.name + " mixed-flock DPS " + rate);
+    previousRate = rate;
+    previousPrice = weapon.price;
+  }
+});
+
+test("ordinary hunting, farming and daily income support the first two upgrades", () => {
+  const storage = createStorageAdapter(memoryStore());
+  const hunt = storage.bagTotalValue({ normal_bird: 7, tough_bird: 4, golden_bird: 1 }) +
+    config.economy.flockCoins + config.comboReward(8);
+  assert.equal(hunt, 32);
+  assert.deepEqual(config.weaponCatalog.slice(1, 3).map(w => Math.ceil(w.price / hunt)), [1, 2]);
+  const farm = config.farmConfig;
+  for (const [id, expected] of [["carrot", 20], ["golden_carrot", 30], ["shield_berry", 30]]) {
+    const crop = config.specialCrops[id];
+    const cycles = Math.floor(farm.FARM_ROUND_TIME / (crop?.growTime || farm.CARROT_GROW_TIME));
+    const seedCost = crop ? config.getMarketItem(crop.seed).buyPrice : 0;
+    const net = cycles * farm.FARM_PLOT_COUNT * (config.getMarketItem(id).sellPrice + config.economy.harvestCoins - seedCost);
+    assert.equal(net, expected);
+  }
+  assert.equal(config.dailyRewardCoins + Object.values(config.taskRewards).reduce((a, b) => a + b), 26);
+});
+
+test("pre-balance wallets, equipment and records survive repricing; bulk sale keeps seeds", () => {
+  const backing = memoryStore(), keys = config.storageKeys;
+  backing.setItem(keys.coins, "71");
+  backing.setItem(keys.inventory, '["mag-10","dmg-3"]');
+  backing.setItem(keys.equippedWeapon, "dmg-3");
+  backing.setItem(keys.career, '{"shots":42,"hits":30,"bestCombo":6,"kills":17,"harvests":2,"pkWins":1,"rushes":1,"seeds":3}');
+  const storage = createStorageAdapter(backing);
+  assert.deepEqual(storage.getOwnedWeaponIds(), ["starter-2", "mag-10", "dmg-3"]);
+  assert.equal(storage.getItem(keys.equippedWeapon), "dmg-3");
+  assert.equal(storage.getCareer().shots, 42);
+  assert.equal(storage.purchaseWeapon("dmg-3").status, "owned");
+  assert.equal(storage.getCoins(), 71);
+  storage.addLootToBag({ gold_seed: 3, normal_bird: 2, carrot: 2, shield_berry: 1 });
+  const quote = storage.bagTotalValue();
+  assert.equal(storage.sellAllLoot(), quote);
+  assert.equal(storage.sellAllLoot(), 0);
+  assert.deepEqual(storage.getHuntingBag(), {gold_seed: 3});
+  assert.equal(storage.getCoins(), 71 + quote);
+  assert.equal(storage.nextUnownedWeapon().id, "mag-3");
 });

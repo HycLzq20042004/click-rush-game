@@ -246,11 +246,27 @@
       return bag;
     }
 
-    function bagTotalValue() {
-      return Object.entries(getHuntingBag()).reduce((total, [itemId, quantity]) => {
+    function bagTotalValue(bag = getHuntingBag()) {
+      return Object.entries(bag).reduce((total, [itemId, quantity]) => {
         const item = getMarketItem(itemId);
         return total + (item?.sellable ? item.sellPrice * quantity : 0);
       }, 0);
+    }
+
+    function sellAllLoot() {
+      const bag = getHuntingBag();
+      const coins = bagTotalValue(bag);
+      if (!coins) return 0;
+      for (const id of Object.keys(bag)) {
+        if (getMarketItem(id).sellable) delete bag[id];
+      }
+      saveHuntingBag(bag);
+      return addCoins(coins);
+    }
+
+    function nextUnownedWeapon() {
+      const owned = new Set(getOwnedWeaponIds());
+      return config.weaponCatalog.find(weapon => !owned.has(weapon.id));
     }
 
     function sellBagItem(itemId, amount) {
@@ -501,6 +517,8 @@
       addLootToBag,
       bagTotalValue,
       sellBagItem,
+      sellAllLoot,
+      nextUnownedWeapon,
       todayId,
       getDailyState,
       saveDailyState,

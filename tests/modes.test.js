@@ -178,8 +178,8 @@ test("farm lifecycle: bird click priority over empty plot, dead crop replant, sa
   farm.damageCrop(plot0.plot, originalCropId, 2);
   assert.equal(plot0.plot.crop.hp, config.farmConfig.CARROT_HP);
 
-  // Advance simulated time 30s -> auto-harvests both carrots and saves to bag on quit
-  for (let i = 0; i < 60; i += 1) {
+  // Advance through the configured growing cycle: auto-harvests both carrots and saves to bag on quit
+  for (let i = 0; i < config.farmConfig.CARROT_GROW_TIME * 2; i += 1) {
     farmState.birds = []; // clear spawned birds so we test pure growth/harvest
     farm.updateFarm(0.5);
   }
@@ -408,7 +408,8 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
     farm.plantCarrot(stateApi.farm.plots[i]);
     assert.equal(stateApi.farm.plots[i].crop.cropType, crop);
   }
-  for (let i = 0; i < 370; i++) { stateApi.farm.birds = []; farm.updateFarm(0.05); }
+  const growTime = Math.max(...Object.values(config.specialCrops).map(crop => crop.growTime));
+  for (let i = 0; i <= Math.ceil(growTime / .05); i++) { stateApi.farm.birds = []; farm.updateFarm(0.05); }
   assert.equal(storage.getCareer().harvests, 2);
   assert.ok(events.achievements.includes("first-harvest"));
   assert.ok(events.achievements.includes("golden-harvest"));
@@ -454,7 +455,7 @@ test("weapon progression preserves reload and handling within each upgrade line"
   const weapons = config.weaponCatalog;
   assert.equal(weapons.length, 13);
   assert.equal(weapons[0].reloadSec, 0.76);
-  assert.equal(weapons.at(-1).reloadSec, 0.54);
+  assert.equal(weapons.at(-1).reloadSec, 0.42);
   for (const prefix of ["mag-", "dmg-"]) {
     let previous = weapons[0], previousTier = 0;
     for (const weapon of weapons.filter(w => w.id.startsWith(prefix) || w.id === "legend-10")) {
@@ -467,4 +468,33 @@ test("weapon progression preserves reload and handling within each upgrade line"
   }
   state.game.activeMode = "pk";
   assert.equal(state.getActiveReloadDuration(), config.pkConfig.reloadSec);
+});
+
+test("hunting pays a capped best-combo bonus once on completion and none on quit", () => {
+  for (const [combo, reason, reward] of [[7, "timeout", 0], [8, "timeout", 2],
+    [16, "cleared", 4], [80, "timeout", 10], [16, "quit", 0]]) {
+    const { hunting, stateApi, storage } = createStubEnv();
+    hunting.startHunting();
+    stateApi.game.bestCombo = combo;
+    hunting.endHunting(reason);
+    hunting.endHunting(reason);
+    assert.equal(storage.getCoins(), reward);
+  }
+});
+
+test("a heavy gun matches the total kill score of multiple shots across a combo threshold", () => {
+  function score(damage) {
+    const { hunting, stateApi } = createStubEnv();
+    const game = stateApi.game;
+    hunting.startHunting();
+    game.weaponDamage = damage;
+    game.combo = 3;
+    game.ammo = 10;
+    const target = { ...game.birds[0], x: 200, y: 150, type: "normal", hp: 4, maxHp: 4 };
+    game.birds = [target, { ...target, x: 500 }];
+    while (target.hp > 0) hunting.clickHunting(200, 150);
+    return game.score;
+  }
+  assert.equal(score(1), score(4));
+  assert.equal(score(2), score(4));
 });

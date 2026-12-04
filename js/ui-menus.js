@@ -39,7 +39,7 @@
         return;
       }
       equipWeapon(result.weapon.id);
-      if (result.status === "purchased") ui.showToast(`Purchased: ${result.weapon.name}`, "");
+      if (result.status === "purchased") ui.showToast(`Purchased and equipped: ${result.weapon.name}`, "");
     }
 
     const coins = [];
@@ -164,10 +164,36 @@
       return button;
     }
 
-    function weaponCard(weapon) {
+    const maxDamage = Math.max(...config.weaponCatalog.map(w => w.damage));
+    const maxAmmo = Math.max(...config.weaponCatalog.map(w => w.magazine));
+    const fastestReload = Math.min(...config.weaponCatalog.map(w => w.reloadSec));
+
+    function statBar(label, value, fraction) {
+      const meter = ui.element("progress", "");
+      meter.max = 1;
+      meter.value = fraction;
+      meter.setAttribute("aria-label", label + " " + value);
+      return ui.element("div", "weapon-stat", ui.element("span", "", label), meter, ui.element("strong", "", value));
+    }
+
+    function weaponCard(weapon, shop = false) {
       const { element } = ui;
       const owned = storage.ownsWeapon(weapon.id);
       const equipped = game.weaponId === weapon.id;
+      if (shop) {
+        const affordable = !owned && storage.getCoins() >= weapon.price;
+        const card = element("article", "weapon-card" + (equipped ? " equipped" : ""),
+          element("div", "weapon-heading", root.BirdRush.art.picture(weapon.id),
+            element("div", "", element("h3", "", weapon.name), element("small", "", weapon.role))),
+          element("div", "weapon-stats",
+            statBar("Damage", String(weapon.damage), weapon.damage / maxDamage),
+            statBar("Ammo", String(weapon.magazine), weapon.magazine / maxAmmo),
+            statBar("Reload", weapon.reloadSec.toFixed(2) + " s", fastestReload / weapon.reloadSec)),
+          action(equipped ? "Equipped" : owned ? "Equip" : "Buy · " + weapon.price + " coins",
+            owned ? "equip" : "buy", weapon.id, equipped || (!owned && !affordable)));
+        card.toggleAttribute("data-affordable", affordable);
+        return card;
+      }
       const specs = `${weapon.magazine} shells | ${weapon.damage} damage | ${weapon.reloadSec.toFixed(2)}s reload`;
       return element("div", "weapon-card" + (equipped ? " equipped" : ""),
         element("div", "", root.BirdRush.art.picture(weapon.id), element("h3", "", weapon.name), element("p", "", specs + (owned ? " | Owned" : ` | ${weapon.price} coins`))),
@@ -187,7 +213,7 @@
       } else if (market) {
         const disabled = !quantity || !item.sellable;
         card.append(element("div", "item-actions", action("Sell One", "sellOne", item.itemId, disabled),
-          action("Sell All", "sellAll", item.itemId, disabled, "ghost-button")));
+          action("Sell stack", "sellAll", item.itemId, disabled, "ghost-button")));
       }
       return card;
     }
@@ -195,10 +221,12 @@
     function inventoryView(market) {
       const { element } = ui;
       const bag = storage.getHuntingBag();
-      const total = "Total value: " + storage.bagTotalValue() + " coins";
+      const value = storage.bagTotalValue(bag);
+      const total = "Total value: " + value + " coins";
       ui.setText(els.menuEyebrow, market ? "Trading" : "Loot");
       ui.setText(els.menuTitle, market ? "Market" : "Hunting Bag");
       const summary = element("div", "bag-summary", element("strong", "", total));
+      if (market) summary.append(action("Sell All · " + value + " coins", "sellBag", "", value === 0));
       summary.append(market ? action("Gun Shop", "openShop", "") : action("Go to Market", "openMarket", ""));
       els.menuContent.replaceChildren(summary, element("div", "item-list",
         ...(market ? config.marketItems : storage.getVisibleMarketItems(bag)).map(item => itemCard(item, bag[item.itemId] || 0, market))));
@@ -211,8 +239,8 @@
       shop() {
         ui.setText(els.menuEyebrow, "Coins");
         ui.setText(els.menuTitle, "Gun Shop");
-        els.menuContent.replaceChildren(ui.element("p", "helper-dark", "Higher damage helps against tougher flocks (up to 5 HP on Hard)."),
-          ui.element("div", "weapon-list", ...config.weaponCatalog.map(weaponCard)));
+        els.menuContent.replaceChildren(ui.element("p", "helper-dark", "Compare your upgrades. A longer Reload bar means a faster reload."),
+          ui.element("div", "weapon-list", ...config.weaponCatalog.map(weapon => weaponCard(weapon, true))));
       },
       bag() {
         ui.setText(els.menuEyebrow, "Inventory");

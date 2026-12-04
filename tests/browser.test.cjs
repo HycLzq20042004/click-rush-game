@@ -364,6 +364,11 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   assert.ok(await guest.isVisible('[data-result="pk"] [data-result-summary]'));
   assert.equal(await guest.isVisible("#readyPkButton"), false);
   assert.equal(await guest.locator("[data-result-summary] span").first().textContent(), "You");
+  for (const player of [host, guest]) {
+    assert.match(await player.textContent("[data-round-income]"), /\+1 coin from confirmed kills/);
+    const wallet = await player.evaluate(() => BirdRush.debug.storage.getCoins());
+    assert.equal(await player.textContent("[data-upgrade-hint]"), (26 - wallet) + " more coins for Pocket 3.");
+  }
   assert.equal(await host.textContent("#overlayTitle"), "Defeat");
   assert.equal(await guest.textContent("#overlayTitle"), "Victory");
   await guest.click("#restartPkButton");
@@ -732,6 +737,9 @@ browserTest("living birds show proportional health in hunting, farm and guest PK
 browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgrade", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
+  await page.click('[data-open="tasks"]');
+  await page.click("#claimDailyButton");
+  await page.click("#menuCloseButton");
   await page.click("#startButton");
   await page.evaluate(() => {
     const {game} = BirdRush.debug.stateApi;
@@ -743,12 +751,17 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   await page.click("#quitButton");
   const coins = () => page.evaluate(() => BirdRush.debug.storage.getCoins());
   const earned = await coins();
-  assert.ok(earned >= 2);
+  assert.equal(earned, 11);
+  assert.match(await page.textContent("[data-round-income]"), /Loot worth 16/);
+  assert.match(await page.textContent("[data-upgrade-hint]"), /15 more coins for Pocket 3/);
   await page.click('[data-result-store="market"]');
-  await page.click('[data-sell-all="golden_bird"]');
-  assert.equal(await coins(), earned + 10);
+  assert.match(await page.textContent("[data-sell-bag]"), /Sell All · 16 coins/);
+  await page.click("[data-sell-bag]");
+  assert.equal(await page.locator("[data-sell-bag]").isDisabled(), true);
+  assert.equal(await page.locator("#openShopButton[data-notice]").count(), 1);
+  assert.equal(await coins(), earned + 16);
   await page.click('[data-buy-seed="gold_seed"]');
-  assert.equal(await coins(), earned + 5);
+  assert.equal(await coins(), earned + 11);
   await page.click("#menuCloseButton");
   await page.click("[data-result-menu]");
   await page.click('[data-mode="farm"]');
@@ -757,15 +770,19 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   await stageClick(page, 115, 425);
   await page.evaluate(() => {
     const {modes, stateApi} = BirdRush.debug;
-    for (let n = 0; n < 370; n++) {stateApi.farm.birds = []; modes.farm.updateFarm(.05);}
+    const steps = Math.ceil(BirdRush.config.specialCrops.golden_carrot.growTime / .05);
+    for (let n = 0; n <= steps; n++) {stateApi.farm.birds = []; modes.farm.updateFarm(.05);}
   });
   await page.click("#quitButton");
-  assert.equal(await coins(), earned + 6);
+  assert.equal(await coins(), earned + 12);
   await page.click('[data-result-store="market"]');
   await page.click('[data-sell-one="golden_carrot"]');
   await page.click("[data-open-shop]");
+  assert.equal(await page.locator(".weapon-card[data-affordable] [data-buy='mag-3']").count(), 1);
+  assert.equal(await page.locator(".weapon-card progress").count(), 39);
   await page.click('[data-buy="mag-3"]');
-  assert.equal(await coins(), earned + 3);
+  assert.equal(await page.locator("#openShopButton[data-notice]").count(), 0);
+  assert.equal(await coins(), earned - 4);
   await page.reload();
   await page.click('[data-mode="hunting"]');
   await page.click("#startButton");

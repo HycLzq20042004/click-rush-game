@@ -8,7 +8,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-screen1">
+  <link rel="stylesheet" href="style.css?v=2.4.0-economy1">
 </head>
 <body>
   <main class="game-shell">
@@ -102,6 +102,8 @@
           </div>
           <button id="startButton" type="button">Start</button>
           <div data-result-wallet>
+            <p data-round-income hidden></p>
+            <p data-upgrade-hint hidden></p>
             <span>Wallet · <strong data-result-balance></strong></span>
             <button type="button" data-result-store="market">Sell loot</button>
             <button type="button" data-result-store="shop">Gun Shop</button>
@@ -249,7 +251,7 @@
                 <span class="label" data-art="coins">Daily (Hunting runs)</span>
                 <h3>Daily bonus</h3>
               </div>
-              <button id="claimDailyButton" class="ghost-button" type="button">Claim +20</button>
+              <button id="claimDailyButton" class="ghost-button" type="button">Claim bonus</button>
             </div>
             <p id="dailyRewardText" class="helper-dark">Come back each day for a coin bonus.</p>
             <div id="taskList" class="task-list"></div>
@@ -317,25 +319,25 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-screen1"></script>
-  <script src="js/challenge.js?v=2.4.0-screen1"></script>
-  <script src="js/storage.js?v=2.4.0-screen1"></script>
-  <script src="js/audio.js?v=2.4.0-screen1"></script>
-  <script src="js/state.js?v=2.4.0-screen1"></script>
-  <script src="js/art-sprites.js?v=2.4.0-screen1"></script>
-  <script src="js/art-scene.js?v=2.4.0-screen1"></script>
-  <script src="js/art-catalog.js?v=2.4.0-screen1"></script>
-  <script src="js/renderer.js?v=2.4.0-screen1"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-screen1"></script>
-  <script src="js/modes/farm.js?v=2.4.0-screen1"></script>
-  <script src="js/modes/pk.js?v=2.4.0-screen1"></script>
-  <script src="js/ui-hud.js?v=2.4.0-screen1"></script>
-  <script src="js/ui-flow.js?v=2.4.0-screen1"></script>
-  <script src="js/ui-progress.js?v=2.4.0-screen1"></script>
-  <script src="js/ui-menus.js?v=2.4.0-screen1"></script>
-  <script src="js/ui-input.js?v=2.4.0-screen1"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-screen1"></script>
-  <script src="js/ui.js?v=2.4.0-screen1"></script>
-  <script src="js/main.js?v=2.4.0-screen1"></script>
+  <script src="js/config.js?v=2.4.0-economy1"></script>
+  <script src="js/challenge.js?v=2.4.0-economy1"></script>
+  <script src="js/storage.js?v=2.4.0-economy1"></script>
+  <script src="js/audio.js?v=2.4.0-economy1"></script>
+  <script src="js/state.js?v=2.4.0-economy1"></script>
+  <script src="js/art-sprites.js?v=2.4.0-economy1"></script>
+  <script src="js/art-scene.js?v=2.4.0-economy1"></script>
+  <script src="js/art-catalog.js?v=2.4.0-economy1"></script>
+  <script src="js/renderer.js?v=2.4.0-economy1"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-economy1"></script>
+  <script src="js/modes/farm.js?v=2.4.0-economy1"></script>
+  <script src="js/modes/pk.js?v=2.4.0-economy1"></script>
+  <script src="js/ui-hud.js?v=2.4.0-economy1"></script>
+  <script src="js/ui-flow.js?v=2.4.0-economy1"></script>
+  <script src="js/ui-progress.js?v=2.4.0-economy1"></script>
+  <script src="js/ui-menus.js?v=2.4.0-economy1"></script>
+  <script src="js/ui-input.js?v=2.4.0-economy1"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-economy1"></script>
+  <script src="js/ui.js?v=2.4.0-economy1"></script>
+  <script src="js/main.js?v=2.4.0-economy1"></script>
 </body>
 </html>

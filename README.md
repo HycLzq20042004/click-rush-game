@@ -20,7 +20,7 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 | Mode | Goal | Core Mechanics |
 | :--- | :--- | :--- |
 | **Hunting** | Clear every flying bird flock before time runs out | 3 difficulties (`Easy` / `Normal` / `Hard`) with separate top-5 leaderboards (ranked by clear time, then score). Tougher flocks have up to 5 HP, plus rare Golden Birds worth extra loot. |
-| **Farm Defense** | Plant carrots and protect them from swooping birds for 60s | 5 plots, 30s carrot growth, 3 HP per crop. Click empty or lost plots to plant/replant; birds flying over plots take click priority so you can always defend crops. Harvested carrots go to your Hunting Bag. |
+| **Farm Defense** | Plant carrots and protect them from swooping birds for 60s | 5 plots, 31s carrot growth, 3 HP per crop. Click empty or lost plots to plant/replant; birds flying over plots take click priority so you can always defend crops. Harvested carrots go to your Hunting Bag. |
 | **Two Player PK** | Outscore your opponent in a 60s shared-sky match | Enter the same room code on two devices, connect, and ready up. Standardized 4-shell PK loadout for fairness. Normal `+1`, Golden `+5`, Bomb `-3`; final 10 seconds trigger **Frenzy Time (`2x`)**. |
 
 ## Screenshots
@@ -73,8 +73,8 @@ Golden kills have a 50% seed-drop chance. Every tenth combo hit also has a 35% c
 
 | Crop | Grow time | One-round effect in Hunting or Bot PK |
 | --- | ---: | --- |
-| Golden Carrot | 18 s | Double reload speed for the first 15 s |
-| Shield Berry | 14 s | Keep your combo through one missed shot |
+| Golden Carrot | 32 s | Double reload speed for the first 15 s |
+| Shield Berry | 26 s | Keep your combo through one missed shot |
 
 Select a harvested crop in **Backpack** before starting a run to consume it. Human PK always uses its standard loadout. Open **Career & Achievements** to inspect lifetime totals and badges. Older saves retain their leaderboard combo records. Other lifetime counters begin with the first tracked event.
 
@@ -154,4 +154,4 @@ MIT License — see [LICENSE](LICENSE).
 
 ### Coins and equipment
 
-Clear a hunting flock for 2 coins and sell collected birds at the Market. Each farm harvest deposits 1 coin and stores the crop. Special seeds cost 5 coins each at the Market; grow the crop to sell it or equip it as a single-run buff. In PK, each confirmed normal bird pays 1 coin and each golden bird pays 5. Bombs and the opponent’s kills pay nothing. The result screen links directly to the Market and Gun Shop. Purchased weapons apply to Hunting and Farm Defense; human PK uses the same magazine, damage and reload rules for both players.
+Clear a hunting flock for 3 coins. Finishing a run pays 2 more coins per 8 best combo, up to 10. Sell collected birds individually or together at the Market. Each farm harvest deposits 1 coin and stores the crop. Special seeds cost 5 coins each at the Market; grow the crop to sell it or equip it as a single-run buff. In PK, each confirmed normal bird pays 1 coin and each golden bird pays 8. Bombs and the opponent’s kills pay nothing. The result screen links directly to the Market and Gun Shop. Purchased weapons apply to Hunting and Farm Defense; human PK uses the same magazine, damage and reload rules for both players.

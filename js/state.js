@@ -108,6 +108,7 @@
       playerName: "Player",
       score: 0,
       taskRewardCoins: 0,
+      comboCoins: 0,
       flockCoins: 0,
       lootEarnedThisRun: {},
       timeLeft: difficulties.normal.duration,
@@ -127,11 +128,11 @@
       muzzleFlash: 0,
       smoke: null,
       shake: 0,
-      ammo: 2,
-      maxAmmo: 2,
+      ammo: config.weaponCatalog[0].magazine,
+      maxAmmo: config.weaponCatalog[0].magazine,
       weaponId: "starter-2",
-      weaponDamage: 1,
-      reloadDuration: 0.76,
+      weaponDamage: config.weaponCatalog[0].damage,
+      reloadDuration: config.weaponCatalog[0].reloadSec,
       reloading: false,
       reloadRemaining: 0,
       gender: "male",
@@ -180,7 +181,7 @@
         title: "Steady Hunter",
         description: "Hit 20 birds in one run.",
         target: 20,
-        reward: 8,
+        reward: config.taskRewards["hits-20"],
         progress: () => game.runHits,
       },
       {
@@ -188,7 +189,7 @@
         title: "Keep The Streak",
         description: "Reach a 10-hit combo.",
         target: 10,
-        reward: 10,
+        reward: config.taskRewards["combo-10"],
         progress: () => game.bestCombo,
       },
       {
@@ -196,7 +197,7 @@
         title: "Flock Cleaner",
         description: "Clear 2 flocks in one run.",
         target: 2,
-        reward: 12,
+        reward: config.taskRewards["flocks-2"],
         progress: () => game.flocksDefeated,
       },
     ];
@@ -223,7 +224,7 @@
     function birdMaxHp(index = game.flockIndex) {
       const flocks = getFlocks();
       const flock = flocks[Math.min(index, flocks.length - 1)];
-      return flock.hp || Math.min(getDifficulty().maxBirdHp, 1 + Math.floor(index / 2));
+      return flock.hp;
     }
 
     function getSkin() {
@@ -248,7 +249,7 @@
 
     function getActiveReloadDuration() {
       const base = game.activeMode === "pk" ? pkConfig.reloadSec : game.reloadDuration;
-      return buffsAllowed() && game.fastReloadLeft > 0 ? base / 2 : base;
+      return buffsAllowed() && game.fastReloadLeft > 0 ? base * config.specialCrops.golden_carrot.reloadFactor : base;
     }
 
     function buffsAllowed() {
@@ -263,7 +264,7 @@
       const id = game.selectedBuff;
       game.selectedBuff = "";
       if (!storage.consumeItem(id)) return;
-      game.fastReloadLeft = id === "golden_carrot" ? 15 : 0;
+      game.fastReloadLeft = config.specialCrops[id].reloadSeconds || 0;
       game.shield = id === "shield_berry";
     }
 

@@ -13,9 +13,9 @@
   const { LOGICAL_WIDTH, LOGICAL_HEIGHT, huntingConfig, birdColor, lootItemForBird } = config;
 
   function computeHitScore({ damageDealt, combo, flockIndex, difficultyScoreMultiplier, comboMultiplier, killed, birdType }) {
-    const baseHit = (18 + combo * 2 + flockIndex * 6) * Math.max(1, damageDealt);
-    const killBonus = killed ? 25 + flockIndex * 8 + (birdType === "golden" ? 45 : 0) : 0;
-    return Math.round((baseHit + killBonus) * difficultyScoreMultiplier * comboMultiplier);
+    const pointsPerHp = Math.round((18 + flockIndex * 6) * difficultyScoreMultiplier);
+    const killBonus = killed ? 25 + combo * 2 + flockIndex * 8 + (birdType === "golden" ? 45 : 0) : 0;
+    return pointsPerHp * damageDealt + Math.round(killBonus * difficultyScoreMultiplier * comboMultiplier);
   }
 
   function rollSeed(goldenKill, combo, random = Math.random) {
@@ -51,7 +51,7 @@
         );
         const direction = Math.random() > 0.5 ? 1 : -1;
         const isGolden = Math.random() < difficulty.goldenChance;
-        const hp = isGolden ? Math.max(1, Math.min(2, baseHp)) : baseHp;
+        const hp = isGolden ? Math.max(1, Math.min(huntingConfig.goldenHpCap, baseHp)) : baseHp;
         const speedBase =
           (0.75 + Math.random() * 0.75 + game.flockIndex * 0.08 + (isGolden ? 0.3 : 0)) *
           difficulty.speedMultiplier;
@@ -86,7 +86,7 @@
       // Hazards are optional targets and never count toward clearing a flock.
       if (Math.random() < 0.55) {
         const template = game.birds[0];
-        game.birds.push({ ...template, id: template.id + "-hazard", type: "bomb", hp: 1, maxHp: 1,
+        game.birds.push({ ...template, id: template.id + "-hazard", type: "bomb", hp: huntingConfig.hazardHp, maxHp: huntingConfig.hazardHp,
           y: 85, startY: 85, x: template.direction > 0 ? -25 : LOGICAL_WIDTH + 25, color: "#40384a" });
       }
       ui.renderFlockPanel();
@@ -184,6 +184,7 @@
 
       game.score = 0;
       game.taskRewardCoins = 0;
+      game.comboCoins = 0;
       game.flockCoins = 0;
       game.lootEarnedThisRun = {};
       game.combo = 0;
@@ -211,7 +212,7 @@
       const flocks = stateApi.getFlocks();
       if (game.flockMisses === 0) ui.unlockAchievement("perfect-flock");
       game.flocksDefeated += 1;
-      game.flockCoins += storage.addCoins(2);
+      game.flockCoins += storage.addCoins(config.economy.flockCoins);
       ui.refreshWallet?.();
       game.score += (120 + game.flockIndex * 80) * (game.rushLeft > 0 ? 2 : 1);
       game.flockIndex += 1;
@@ -271,12 +272,16 @@
       }
       storage.recordCareer({ shots: 1, hits: 1, kills: Number(killed), bestCombo: game.combo,
         rushes: Number(!wasRushing && game.rushLeft > 0), seeds: Number(Boolean(seed)) }, ui.unlockAchievement);
+      // Price each target at first contact so extra shots never inflate its value.
+      if (!bird.scoreBasis) {
+        bird.scoreBasis = { combo: game.combo, comboMultiplier: stateApi.comboScoreMultiplier() };
+      }
       const points = (game.rushLeft > 0 ? 2 : 1) * computeHitScore({
         damageDealt,
-        combo: game.combo,
+        combo: bird.scoreBasis.combo,
         flockIndex: game.flockIndex,
         difficultyScoreMultiplier: stateApi.getDifficulty().scoreMultiplier,
-        comboMultiplier: stateApi.comboScoreMultiplier(),
+        comboMultiplier: bird.scoreBasis.comboMultiplier,
         killed,
         birdType: bird.type,
       });
@@ -442,6 +447,7 @@
       }
 
       storage.addLootToBag(game.lootEarnedThisRun);
+      game.comboCoins = reason === "quit" ? 0 : storage.addCoins(config.comboReward(game.bestCombo));
       game.taskRewardCoins = ui.claimCompletedTasks();
       ui.checkRunAchievements(reason);
       ui.renderLeaderboard();

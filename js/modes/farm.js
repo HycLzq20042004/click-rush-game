@@ -93,11 +93,11 @@
       const center = plotCenter(plot.id);
       stateApi.addFloatingText(`+1 ${name}!`, center.x, center.y - 28, "#86efac");
       stateApi.emit("soil",center.x,center.y,8);
-      farm.earnings += storage.addCoins(1);
+      farm.earnings += storage.addCoins(config.economy.harvestCoins);
       ui.refreshWallet?.();
       ui.coinFlight?.(center);
       audio.playSound("harvest");
-      ui.showToast(`${name} stored · +1 coin`, "");
+      ui.showToast(`${name} stored · +${config.economy.harvestCoins} coin`, "");
       storage.recordCareer({ harvests: 1 }, ui.unlockAchievement);
       if (crop.cropType === "golden_carrot") ui.unlockAchievement("golden-harvest");
       if (crop.cropType === "shield_berry") ui.unlockAchievement("berry-harvest");
@@ -135,8 +135,8 @@
         targetY: target.y,
         targetPlotId: targetPlot.id,
         targetCropId: targetPlot.crop.id,
-        hp: 1,
-        maxHp: 1,
+        hp: farmConfig.FARM_BIRD_HP,
+        maxHp: farmConfig.FARM_BIRD_HP,
         damage: farmConfig.FARM_BIRD_DAMAGE,
         speed: farmConfig.FARM_BIRD_SPEED + Math.random() * 0.35,
         radius,

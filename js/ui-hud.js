@@ -30,6 +30,17 @@
       const coins = storage.getCoins();
       ui.setText(els.coinBalance, `${coins} coins`);
       ui.setText(els.menuCoinBalance, `${coins} coins`);
+      const next = storage.nextUnownedWeapon();
+      els.openShopButton.toggleAttribute("data-notice", !!next && coins >= next.price);
+      const mode = els.overlay.dataset.result;
+      const hint = els.overlay.querySelector("[data-upgrade-hint]");
+      hint.hidden = mode !== "pk" && mode !== "hunting";
+      if (!hint.hidden) {
+        hint.textContent = !next ? "Weapon collection complete." : coins >= next.price
+          ? next.name + " is ready to buy in Gun Shop."
+          : (next.price - coins) + " more coins for " + next.name + "." +
+            (coins + storage.bagTotalValue() >= next.price ? " Sell loot to afford it now." : "");
+      }
       const receipt = els.overlay.querySelector("[data-result-balance]");
       if (receipt) receipt.textContent = coins + " coins";
     }

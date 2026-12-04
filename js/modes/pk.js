@@ -229,8 +229,8 @@
         y: initialY,
         startY: initialY,
         type,
-        hp: pkConfig.birdHp[type] || 1,
-        maxHp: pkConfig.birdHp[type] || 1,
+        hp: pkConfig.birdHp[type],
+        maxHp: pkConfig.birdHp[type],
         scoreValue: pkBirdScore(type),
         alive: true,
         claimedBy: null,
@@ -463,7 +463,7 @@
       if (!bird || !bird.alive) return false;
 
       bird.hitFlash = 7;
-      bird.hp -= 1;
+      bird.hp -= pkConfig.damage;
       stateApi.feedback(bird,0);
       if (bird.type === "bomb") bird.hp = 0;
       if (bird.hp > 0) return true;
