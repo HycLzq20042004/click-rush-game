@@ -101,6 +101,11 @@
       if (mode === "hunting" && elapsed >= limit) modes.hunting.endHunting("challenge");
     }
 
+    function penalizeChallenge(seconds) {
+      if (!recording || seconds <= 0) return;
+      advanceChallenge(seconds);
+    }
+
     function finishChallengeRun() {
       if (!recording) return;
       try {
@@ -136,7 +141,7 @@
     }
 
     return { readChallenge, clearChallengeView, startGhost, beginChallengeRun, advanceChallenge,
-      finishChallengeRun, renderGhostScores, challengeLink };
+      penalizeChallenge, finishChallengeRun, renderGhostScores, challengeLink };
   }
 
   root.BirdRush.createChallengeUi = createChallengeUi;

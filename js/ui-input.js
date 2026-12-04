@@ -5,9 +5,14 @@
     // ---------- Input ----------
     function handleStartButton() {
       if (game.selectedMode === "pk") {
+        if (pk.botDifficulty) {
+          if (pk.countdownActive) modes.pk.leavePkRoom("Bot match canceled.");
+          else modes.pk.challengeBot(pk.botDifficulty);
+          return;
+        }
         if (!pk.connected) {
           ui.setPkStatus("Connect to a room before starting Two Player PK.");
-          ui.showToast("Enter a room code and press Connect first", "");
+          ui.showToast("Enter a room code and press Join / Create first", "");
           ui.openMenu("online", els.startButton);
           els.pkRoomInput.focus();
           return;
@@ -42,6 +47,20 @@
     }
 
     function handleRestart() {
+      if (game.ghost) {
+        const ghost = game.ghost;
+        if (game.activeMode === "pk") {
+          modes.pk.startPkMatch({ ghost, duration: ghost.seconds,
+            players: { player1: ui.getPlayerName(), player2: ghost.name } });
+        } else {
+          modes.hunting.startHunting(ghost);
+        }
+        return;
+      }
+      if (pk.botDifficulty) {
+        modes.pk.challengeBot(pk.botDifficulty);
+        return;
+      }
       if (game.activeMode === "pk" || (!game.running && game.selectedMode === "pk")) {
         ui.showToast("Online PK restarts when both players press Ready", "");
         return;
@@ -102,22 +121,23 @@
         audio.sync();
       });
       const mute = document.querySelector("[data-mute]");
-      game.muted = storage.getItem("audio-muted") === "true";
+      game.muted = storage.getItem(config.storageKeys.audioMuted) === "true";
       const syncMute = () => {
         mute.textContent = game.muted ? "♩" : "♪";
         mute.setAttribute("aria-label", game.muted ? "Unmute audio" : "Mute audio");
         mute.setAttribute("aria-pressed", String(game.muted));
       };
+      ui.syncMuteButton = syncMute;
       syncMute();
       function toggleMute() {
         game.muted = !game.muted;
-        storage.setItem("audio-muted", String(game.muted));
+        storage.setItem(config.storageKeys.audioMuted, String(game.muted));
         syncMute();
         ui.updateAudioControls();
       }
       on(mute, "click", toggleMute);
-      for (const key of ["bgm","sfx"]) {
-        const saved = storage.getItem("volume-" + key);
+      for (const [key, storageKey] of [["bgm", config.storageKeys.bgmVolume], ["sfx", config.storageKeys.sfxVolume]]) {
+        const saved = storage.getItem(storageKey);
         game[key + "Volume"] = saved == null ? .75 : Math.min(1, Math.max(0, Number(saved)/100)) || 0;
       }
       on(els.menuContent, "input", event => {
@@ -137,7 +157,10 @@
         const link = ui.challengeLink();
         if (link) copyText(link, els.challengeFallback, "Challenge link copied");
       });
-      on(els.buffSelect, "change", () => { game.selectedBuff = els.buffSelect.value; });
+      on(els.buffSelect, "change", () => {
+        game.selectedBuff = els.buffSelect.value;
+        ui.updateLoadoutDisplay();
+      });
       on(els.cropSelect, "change", () => { game.selectedCrop = els.cropSelect.value || "carrot"; });
       on(els.touchReload, "click", () => modes.hunting.manualReload());
       on(els.touchPause, "click", togglePause);
@@ -228,7 +251,8 @@
         els.pkRoomInput.value = els.pkRoomInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12);
       });
       on(els.playerNameInput, "change", () => {
-        storage.setItem(config.storageKeys.playerName, ui.getPlayerName());
+        game.playerName = ui.getPlayerName();
+        storage.setItem(config.storageKeys.playerName, game.playerName);
         if (modes.pk) modes.pk.sendLobbyState(true);
       });
 
@@ -253,8 +277,18 @@
         } else if ("exportSave" in d) {
           copyText(storage.exportSave(), els.menuContent.querySelector("[data-save-code]"), "Save code copied");
         } else if ("importSave" in d) {
+          if (game.running) {
+            ui.showToast("Finish or quit the current round before importing a save.", "");
+            return;
+          }
+          const rawCode = els.menuContent.querySelector("[data-save-code]").value;
+          const check = storage.parseSave(rawCode);
+          if (!check.ok) {
+            ui.showToast(check.error, "");
+            return;
+          }
           if (!window.confirm("Replace your progress with this save?")) return;
-          const result = storage.importSave(els.menuContent.querySelector("[data-save-code]").value.trim());
+          const result = storage.importSave(rawCode);
           if (result.ok) {
             ui.restoreSettings();
             ui.initialRender();
@@ -262,7 +296,7 @@
           }
           ui.showToast(result.ok ? "Save imported" : result.error, "");
         } else if (d.buySeed) {
-          if (storage.buySeed(d.buySeed)) ui.showToast(config.getMarketItem(d.buySeed).name + " added to Bag", "");
+          if (storage.buySeed(d.buySeed)) ui.showToast(config.getMarketItem(d.buySeed).name + " added to Hunting Bag", "");
           ui.updateLoadoutDisplay();
           ui.renderMenu("market");
         } else if (d.buy) ui.buyWeapon(d.buy);
@@ -306,7 +340,9 @@
           ui.updateAudioControls();
           audio.sync();
           const channel = event.target.dataset.volume;
-          if (channel === "bgm" || channel === "sfx") storage.setItem("volume-" + channel, event.target.value);
+          if (channel === "bgm" || channel === "sfx") {
+            storage.setItem(config.storageKeys[channel + "Volume"], event.target.value);
+          }
           if (channel === "sfx") audio.playSound("hit");
         }
         if (event.target.matches("[data-setting='screenShake']")) {
@@ -351,6 +387,23 @@
             togglePause();
           }
         }
+      });
+      on(window, "storage", (event) => {
+        if (event.key !== null && !event.key.startsWith("bird-rush-") && !event.key.startsWith("click-rush-") &&
+            event.key !== "audio-muted" && !event.key.startsWith("volume-")) return;
+        if (game.running) {
+          ui.refreshWallet();
+          ui.renderAchievements();
+          ui.renderDailyReward();
+          return;
+        }
+        ui.restoreSettings();
+        ui.renderLeaderboard();
+        ui.renderAchievements();
+        ui.renderDailyReward();
+        ui.renderTasks();
+        ui.updateLoadoutDisplay();
+        ui.renderCurrentMenu();
       });
       on(window, "beforeunload", () => {
         controller.abort();

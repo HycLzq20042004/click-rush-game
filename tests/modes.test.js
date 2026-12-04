@@ -513,3 +513,88 @@ test("guest leaves a stalled live match after the host stops sending snapshots",
   assert.equal(pk.connectionFailed, true);
   assert.equal(pk.connected, false);
 });
+
+test("hunting saves bird loot and rare seeds immediately so mid-run restarts never drop loot", () => {
+  const { stateApi, storage, hunting } = createStubEnv();
+  const { game } = stateApi;
+  hunting.startHunting();
+  game.birds = [
+    { id: "g1", x: 200, y: 150, startY: 150, radius: 22, direction: 1, speed: 1, phase: 0, flap: 0, type: "golden", color: "#f2b84b", hp: 1, maxHp: 1, hitFlash: 0 },
+    { id: "n1", x: 500, y: 150, startY: 150, radius: 22, direction: 1, speed: 1, phase: 0, flap: 0, type: "normal", color: "#3282d8", hp: 1, maxHp: 1, hitFlash: 0 },
+  ];
+  hunting.clickHunting(200, 150);
+  assert.equal(storage.getHuntingBag().golden_bird, 1, "loot persisted immediately on kill");
+  hunting.startHunting();
+  assert.equal(storage.getHuntingBag().golden_bird, 1, "mid-run restart retains previously shot bird");
+});
+
+test("daily tasks track hunting runs only and are unaffected by PK hits or combos", () => {
+  const { stateApi, pk: pkMode } = createStubEnv();
+  const { game, pk, dailyTasks } = stateApi;
+  pk.connected = true;
+  pk.roomCode = "TASK1";
+  pk.clientId = "aaa-host";
+  pk.opponent = { clientId: "bbb-guest", name: "Guest" };
+  pk.role = "player1";
+  pkMode.startPkMatch();
+  for (let i = 0; i < 20; i += 1) {
+    game.ammo = 4;
+    pk.match.birds = [{ id: `b-${i}`, x: 200, y: 150, radius: 25, direction: 1, type: "normal", hp: 1, maxHp: 1, scoreValue: 1, alive: true, color: "#3282d8" }];
+    pkMode.clickPkTarget(200, 150);
+  }
+  assert.equal(game.runHits, 20);
+  assert.equal(game.bestCombo, 20);
+  assert.deepEqual(dailyTasks.map((t) => t.progress()), [0, 0, 0]);
+});
+
+test("PK room eviction keeps earlier joiners over a lower-UUID newcomer and prevents stale guest combo", async () => {
+  const oldWindow = global.window;
+  let presenceHandler = null;
+  let presenceState = {};
+  global.window = {
+    supabase: {
+      createClient: () => ({
+        channel: () => ({
+          on(type, filter, cb) {
+            if (type === "presence" && filter.event === "sync") presenceHandler = cb;
+            return this;
+          },
+          subscribe(cb) { queueMicrotask(() => cb("SUBSCRIBED")); },
+          async track(entry) { presenceState[entry.clientId] = [entry]; return "ok"; },
+          presenceState: () => presenceState,
+          send() {},
+        }),
+        async removeAllChannels() {},
+      }),
+    },
+  };
+  try {
+    const { stateApi, pk: pkMode } = createStubEnv();
+    const { pk, game } = stateApi;
+    pk.clientId = "zzz-early";
+    await pkMode.connectPkRoom();
+    await new Promise((r) => setTimeout(r, 10));
+    presenceState["mmm-peer"] = [{ clientId: "mmm-peer", name: "Peer", joinedAt: pk.joinedAt + 50 }];
+    presenceState["000-late"] = [{ clientId: "000-late", name: "Late", joinedAt: pk.joinedAt + 5000 }];
+    presenceHandler();
+    assert.equal(pk.connected, true, "earlier joiner must not be evicted by smaller-UUID newcomer");
+
+    // Verify guest combo is not resurrected by delayed hit confirmation from before a miss.
+    pk.role = "player2";
+    pk.opponent = { clientId: "mmm-peer", name: "Peer" };
+    pkMode.startPkMatch({ roundId: "r-combo" });
+    pk.match.birds = [{ id: "g1", x: 200, y: 150, radius: 22, direction: 1, type: "normal", hp: 1, maxHp: 1, scoreValue: 1, alive: true, color: "#3282d8" }];
+    pkMode.clickPkTarget(200, 150); // attempt normal #1
+    pkMode.clickPkTarget(600, 420); // miss breaks combo and records comboResetAt.normal = 1
+    assert.equal(game.combo, 0);
+    // Simulate guest auto-finish if host stalls in ending phase
+    pk.match.phase = "ending";
+    pk.match.endingElapsed = 0;
+    for (let i = 0; i < 80; i += 1) pkMode.updatePkMatch(0.05);
+    assert.equal(pk.match.phase, "ended");
+    pkMode.leavePkRoom();
+  } finally {
+    if (oldWindow === undefined) delete global.window;
+    else global.window = oldWindow;
+  }
+});

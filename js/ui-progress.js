@@ -46,7 +46,7 @@
     }
 
     function renderAchievements() {
-      const seen = new Set((storage.getItem("bird-rush-seen-badges") || "").split(","));
+      const seen = new Set(storage.getSeenBadges());
       const hasNew = storage.getUnlockedAchievements().some(id => !seen.has(id));
       els.openAchievementsButton.toggleAttribute("data-notice", hasNew);
     }

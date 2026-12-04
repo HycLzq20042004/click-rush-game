@@ -73,6 +73,7 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 #startButton { min-width: 172px; min-height: 44px; font-size: 18px; }
 .pk-connect input { width: 12ch; flex: 1; }
 .pk-connect button { padding-inline: 10px; }
+#pkLobbyNotice, #buffNotice { margin: 4px 0 0; font-size: 13px; color: var(--teal); font-weight: 600; }
 .dock, .controls { grid-row: 3; align-self: start; }
 .dock { display: grid; grid-template-columns: repeat(9,minmax(0,1fr)); min-height: 70px; padding: 3px 6px; }
 .dock button { position: relative; display: grid; align-content: center; justify-items: center; gap: 4px; padding: 4px 1px; color: var(--ink); background: transparent; font-size: 11px; }

@@ -49,7 +49,7 @@
       game.lastFrameTime = now;
 
       if (!game.paused) {
-        ui.advanceChallenge(dt);
+        if (!(game.activeMode === "hunting" && game.transition)) ui.advanceChallenge(dt);
         if (game.activeMode === "hunting") modes.hunting.updateHunting(dt);
         else if (game.activeMode === "farm") modes.farm.updateFarm(dt);
         else if (game.activeMode === "pk") modes.pk.updatePkMatch(dt);
@@ -74,6 +74,9 @@
   });
 
   ui.bindEvents();
+  storage.setFailureHandler(() => {
+    ui.showToast("Browser storage unavailable — progress won't persist after closing.", "");
+  });
   ui.restoreSettings();
   ui.initialRender();
   modes.renderer.resizeCanvas();

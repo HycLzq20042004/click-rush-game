@@ -39,12 +39,12 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 | **Close Dialogs / Resume** | `Esc` key, or tap Close / Resume |
 | **Aim without firing** | Move the mouse over the stage |
 | **Restart / Quit** | Click or tap the controls below the stage |
-| **PK lobby** | Enter a room code, press Enter or Connect, then Ready |
+| **PK lobby** | Enter a room code, press Enter or Join / Create, then Ready |
 | **Menus and setup** | Click, tap, or Tab to a control and press Enter / Space |
 
 Room invitations open the PK lobby with the code filled in. Connect and Ready to play, then choose Rematch to stay in the room. Easy Bot and Hard Bot use the same 60-second match offline.
 
-Settings → Transfer save copies a versioned code for progress, settings, daily rewards, and leaderboards. Paste it on another device and confirm Import. The custom PK server is configured separately on each device.
+Settings → Transfer save copies a versioned code for progress, settings (including audio mixer and screen shake), daily rewards, and leaderboards. Paste it on another device and confirm Import. The custom PK server is configured separately on each device.
 
 ## Economy & Progression
 

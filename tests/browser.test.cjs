@@ -848,3 +848,42 @@ browserTest("cached original URL picks up new HTML and preserves room links on r
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+browserTest("mid-run Settings auto-pauses and blocks save import, while Bot rematch shows visible countdown", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.click("#startButton");
+  await page.click('.hud [data-open="settings"]');
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.paused), true);
+  assert.equal(await page.isDisabled("[data-import-save]"), true);
+  await page.click("#menuCloseButton");
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.paused), false);
+  await page.click("#quitButton");
+  await page.click("[data-result-menu]");
+
+  // Idle Farm and PK HUD show mode-specific time (60s) and dash for Best.
+  await page.click('[data-mode="farm"]');
+  assert.equal(await page.textContent("#time"), "60");
+  assert.equal(await page.textContent("#best"), "—");
+  await page.click("#startButton");
+  await page.click("#quitButton");
+  assert.equal(await page.isVisible("[data-round-income]"), true);
+  assert.equal(await page.isVisible("[data-upgrade-hint]"), true);
+  await page.click('[data-result-store="market"]');
+  assert.doesNotMatch(await page.textContent("#menuContent"), /Total 0\s*Buy seed/);
+  await page.click("#menuCloseButton");
+  await page.click("#backToMenuButton");
+
+  // Bot rematch displays visible countdown notice and cancelable button on main menu.
+  await page.clock.install();
+  await page.click('[data-mode="pk"]');
+  assert.equal(await page.textContent("#time"), "60");
+  await page.click("[data-bot-entry]");
+  await page.click('[data-bot="easy"]');
+  await page.click("#menuCloseButton");
+  assert.equal(await page.isVisible("#pkLobbyNotice"), true);
+  assert.match(await page.textContent("#pkLobbyNotice"), /Starting vs Bot/);
+  assert.match(await page.textContent("#startButton"), /Cancel Bot/);
+  await page.click("#startButton");
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownActive), false);
+});

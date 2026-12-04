@@ -8,11 +8,11 @@
     const ids = [
       "challengeInvite", "challengeBrief", "acceptChallenge", "challengeResult", "challengeName",
       "shareChallenge", "replayChallenge", "challengeFallback", "ghostStatus",
-      "settingsTemplate", "buffSelect", "cropSelect", "touchTools", "touchPause", "touchReload", "inviteButton", "inviteFallback",
+      "settingsTemplate", "buffSelect", "buffNotice", "cropSelect", "touchTools", "touchPause", "touchReload", "inviteButton", "inviteFallback",
       "score", "time", "best", "combo", "powerStatus", "overlay", "overlayTitle", "overlayText",
       "startButton", "restartPkButton", "backToMenuButton", "pkResultActions", "restartButton",
       "pauseButton", "quitButton", "leaderboardList", "leaderboardTitle", "clearLeaderboardButton", "playerNameInput",
-      "pkRoomInput", "connectPkButton", "leavePkButton", "readyPkButton", "pkStatus", "opponentPanel", "opponentTitle",
+      "pkRoomInput", "pkLobbyNotice", "connectPkButton", "leavePkButton", "readyPkButton", "pkStatus", "opponentPanel", "opponentTitle",
       "pkRecovery", "pkOutcome", "opponentName", "opponentScore", "opponentBosses", "opponentTime", "pkPlayerOneName",
       "pkPlayerOneScore", "pkPlayerTwoName", "pkPlayerTwoScore", "pkRoleLabel", "pkFrenzyLabel",
       "resultPanel", "resultPlayer", "resultScore", "resultBosses", "resultCombo", "resultTime",
@@ -85,6 +85,10 @@
 
     function setPkStatus(message) {
       setText(els.pkStatus, message);
+      if (els.pkLobbyNotice) {
+        setText(els.pkLobbyNotice, message);
+        els.pkLobbyNotice.hidden = !(pk.connected || pk.botDifficulty || pk.countdownActive || pk.connectionFailed);
+      }
     }
 
     function getRoomInputValue() {

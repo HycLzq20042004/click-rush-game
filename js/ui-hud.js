@@ -24,6 +24,11 @@
         [id, id, crop.name + " · " + crop.effect]), game.selectedBuff);
       game.selectedCrop = options(els.cropSelect, "Carrot · free", crops.map(([id, crop]) =>
         [id, crop.seed, crop.name]), game.selectedCrop) || "carrot";
+      if (els.buffNotice) {
+        const armed = config.specialCrops[game.selectedBuff];
+        els.buffNotice.hidden = !armed || game.selectedMode !== "hunting";
+        if (armed) ui.setText(els.buffNotice, `Buff armed: ${armed.name} (${armed.effect})`);
+      }
     }
 
     function refreshWallet() {
@@ -34,7 +39,7 @@
       els.openShopButton.toggleAttribute("data-notice", !!next && coins >= next.price);
       const mode = els.overlay.dataset.result;
       const hint = els.overlay.querySelector("[data-upgrade-hint]");
-      hint.hidden = mode !== "pk" && mode !== "hunting";
+      hint.hidden = !["pk", "hunting", "farm"].includes(mode);
       if (!hint.hidden) {
         hint.textContent = !next ? "Weapon collection complete." : coins >= next.price
           ? next.name + " is ready to buy in Gun Shop."
@@ -60,19 +65,24 @@
     function updateHud(opts = {}) {
       els.opponentPanel.hidden = !(game.running && (game.activeMode === "pk" || game.ghost));
       const mode = currentViewMode();
-      if (mode === "farm" && (farm.active || farm.phase === "ended")) {
-        ui.setText(els.score, farm.birdsDefeated);
-        ui.setText(els.time, farm.timeLeft);
+      if (mode === "farm") {
+        const inFarm = farm.active || farm.phase === "ended";
+        ui.setText(els.score, inFarm ? farm.birdsDefeated : 0);
+        ui.setText(els.time, inFarm ? farm.timeLeft : config.farmConfig.FARM_ROUND_TIME);
+        ui.setText(els.best, "—");
         ui.setText(els.combo, `x${farm.combo}`);
-      } else if (mode === "pk" && (pk.match.active || pk.match.phase === "ended")) {
+      } else if (mode === "pk") {
+        const inPk = pk.match.active || pk.match.phase === "ended";
         if (!game.ghost) {
-          ui.setText(els.score, pk.match.scores[pk.role] || 0);
-          ui.setText(els.time, pk.match.timeLeft);
+          ui.setText(els.score, inPk ? pk.match.scores[pk.role] || 0 : 0);
+          ui.setText(els.time, inPk ? pk.match.timeLeft : config.pkConfig.duration);
         }
+        ui.setText(els.best, "—");
         ui.setText(els.combo, `x${game.combo}`);
       } else {
         ui.setText(els.score, game.score);
         if (!game.ghost) ui.setText(els.time, game.timeLeft);
+        ui.setText(els.best, storage.getBestScore(game.difficulty));
         ui.setText(els.combo, `x${game.combo}`);
       }
       const buff = game.running && (game.shield ? " · Shield" : game.fastReloadLeft > 0 ? " · Quick reload" : "");
@@ -197,6 +207,9 @@
     function renderOpponent() {
       els.opponentPanel.hidden = !(game.running && (game.activeMode === "pk" || game.ghost));
       els.pkRecovery.hidden = !pk.connectionFailed;
+      if (els.pkLobbyNotice) {
+        els.pkLobbyNotice.hidden = !(pk.connected || pk.botDifficulty || pk.countdownActive || pk.connectionFailed);
+      }
       if (ui.renderGhostScores()) {
         els.opponentPanel.setAttribute("aria-label", "Ghost opponent");
         els.inviteButton.disabled = true;
@@ -212,7 +225,7 @@
         ui.setText(els.pkOutcome, "Solo mode");
         ui.setText(els.opponentName, "Waiting");
         ui.setText(els.opponentScore, "0");
-        ui.setText(els.opponentBosses, "0 / 0");
+        ui.setText(els.opponentBosses, "—");
         ui.setText(els.opponentTime, "-");
         updatePkPanel();
         return;
@@ -223,7 +236,7 @@
         ui.setText(els.pkOutcome, "Waiting for opponent");
         ui.setText(els.opponentName, "Waiting");
         ui.setText(els.opponentScore, "0");
-        ui.setText(els.opponentBosses, "0 / 0");
+        ui.setText(els.opponentBosses, "Waiting");
         ui.setText(els.opponentTime, "-");
         updatePkPanel();
         return;
@@ -231,9 +244,16 @@
 
       const inMatch = pk.match.active || pk.match.phase === "ended";
       const opponentRole = pk.role === "player1" ? "player2" : "player1";
+      const activity = pk.botDifficulty
+        ? "Bot match"
+        : pk.match.active
+          ? "In PK"
+          : opponent.phase === "playing" && opponent.pkPhase !== "playing" && Number(opponent.totalBosses) > 0
+            ? `Hunting ${Number(opponent.bossesDefeated) || 0}/${Number(opponent.totalBosses)}`
+            : opponent.ready ? "Ready for PK" : "In lobby";
       ui.setText(els.opponentName, ui.safeName(opponent.name, "Opponent"));
       ui.setText(els.opponentScore, inMatch ? pk.match.scores[opponentRole] || 0 : Number(opponent.score) || 0);
-      ui.setText(els.opponentBosses, `${Number(opponent.bossesDefeated) || 0} / ${Number(opponent.totalBosses) || 0}`);
+      ui.setText(els.opponentBosses, activity);
       ui.setText(els.opponentTime, pk.match.active ? `${pk.match.timeLeft}s` : opponent.ready ? "Ready" : "Not ready");
       ui.setText(
         els.pkOutcome,

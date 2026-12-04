@@ -31,6 +31,8 @@ const pkLibrary = html.match(/<template id="pkLibrary">\s*(<script\b[^>]+>)/)?.[
 assert.ok(pkLibrary.includes('src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"'));
 assert.ok(pkLibrary.includes('integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"'));
 assert.ok(pkLibrary.includes('crossorigin="anonymous"'));
+const styleVersion = html.match(/<link rel="stylesheet" href="style\.css\?v=([^"]+)"/)?.[1];
+assert.equal(styleVersion, config.clientVersion, "style.css version must match clientVersion");
 const loaded = [...html.matchAll(/<script src="(js\/[^"?]+)\?v=([^"]+)"/g)].map(match => {
   assert.equal(match[2], config.clientVersion);
   return match[1];

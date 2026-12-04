@@ -251,23 +251,72 @@ test("invite parser rejects malformed, duplicate and oversized room parameters",
   }
 });
 
-test("v1 transfers and pre-career browser saves preserve progress and known best combo", () => {
+test("v1 and v2 transfers and pre-career browser saves preserve progress and known best combo", () => {
   const src = createStorageAdapter(memoryStore());
   src.saveCoins(71);
   src.saveLeaderboard("easy", [{ name: "Old", score: 42, combo: 7, difficulty: "Easy", bosses: 1, clearTime: null, date: "Nov 30" }]);
-  const envelope = JSON.parse(Buffer.from(src.exportSave(), "base64"));
-  delete envelope.data.career;
-  envelope.version = 1;
-  let hash = 2166136261;
-  for (const byte of Buffer.from(JSON.stringify(envelope.data))) hash = Math.imul(hash ^ byte, 16777619);
-  envelope.checksum = (hash >>> 0).toString(16).padStart(8, "0");
-  const dst = createStorageAdapter(memoryStore());
-  assert.equal(dst.importSave(Buffer.from(JSON.stringify(envelope)).toString("base64")).ok, true);
+  const packLegacy = (envelope) => {
+    let hash = 2166136261;
+    for (const byte of Buffer.from(JSON.stringify(envelope.data))) hash = Math.imul(hash ^ byte, 16777619);
+    envelope.checksum = (hash >>> 0).toString(16).padStart(8, "0");
+    return Buffer.from(JSON.stringify(envelope)).toString("base64");
+  };
+  const v2Envelope = JSON.parse(Buffer.from(src.exportSave(), "base64"));
+  delete v2Envelope.data.seenBadges;
+  for (const key of ["screenShake", "audioMuted", "bgmVolume", "sfxVolume"]) delete v2Envelope.data.settings[key];
+  v2Envelope.version = 2;
+  const v1Envelope = structuredClone(v2Envelope);
+  delete v1Envelope.data.career;
+  v1Envelope.version = 1;
+
+  for (const code of [packLegacy(v1Envelope), packLegacy(v2Envelope)]) {
+    const dst = createStorageAdapter(memoryStore());
+    assert.equal(dst.importSave(code).ok, true);
+    assert.equal(dst.getCareer().bestCombo, 7);
+    assert.equal(dst.getCareer().shots, 0);
+    assert.equal(dst.getCoins(), 71);
+    assert.deepEqual(dst.getLeaderboard("easy"), src.getLeaderboard("easy"));
+  }
   assert.equal(src.getCareer().bestCombo, 7);
-  assert.equal(dst.getCareer().bestCombo, 7);
-  assert.equal(dst.getCareer().shots, 0);
-  assert.equal(dst.getCoins(), 71);
-  assert.deepEqual(dst.getLeaderboard("easy"), src.getLeaderboard("easy"));
+});
+
+test("v3 saves sanitize dirty local data, migrate bare audio keys, tolerate whitespace, and surface storage failures", () => {
+  const backing = memoryStore();
+  backing.setItem("audio-muted", "true");
+  backing.setItem("volume-bgm", "42");
+  backing.setItem("volume-sfx", "18");
+  backing.setItem(config.storageKeys.screenShake, "false");
+  backing.setItem(config.storageKeys.equippedWeapon, "not-owned");
+  backing.setItem(config.storageKeys.playerName, "A".repeat(30));
+  backing.setItem(config.storageKeys.achievements, JSON.stringify(["first-shot", "first-shot", "legacy-removed"]));
+  backing.setItem(`${config.storageKeys.leaderboard}-normal`, JSON.stringify([
+    { name: "LongNameExceedingFourteen", score: 120, extraLegacyField: true },
+  ]));
+  const src = createStorageAdapter(backing);
+  assert.equal(src.getItem(config.storageKeys.audioMuted), "true");
+  assert.equal(src.getItem(config.storageKeys.bgmVolume), "42");
+  src.setItem(config.storageKeys.bgmVolume, "55");
+  assert.equal(backing.getItem("volume-bgm"), null, "writing prefixed key cleans up bare legacy key");
+
+  const exported = src.exportSave();
+  const wrapped = exported.match(/.{1,32}/g).join("\n  ");
+  const dst = createStorageAdapter(memoryStore());
+  assert.equal(dst.parseSave(wrapped).ok, true);
+  assert.equal(dst.importSave(wrapped).ok, true);
+  assert.equal(dst.getItem(config.storageKeys.screenShake), "false");
+  assert.equal(dst.getItem(config.storageKeys.audioMuted), "true");
+  assert.equal(dst.getItem(config.storageKeys.bgmVolume), "55");
+  assert.equal(dst.getItem(config.storageKeys.sfxVolume), "18");
+  assert.equal(dst.getItem(config.storageKeys.equippedWeapon), "starter-2");
+  assert.deepEqual(dst.getUnlockedAchievements(), ["first-shot"]);
+
+  let warned = 0;
+  const broken = createStorageAdapter(throwingStore());
+  broken.setFailureHandler(() => { warned += 1; });
+  broken.addCoins(5);
+  broken.addCoins(5);
+  assert.equal(broken.hasStorageWarning(), true);
+  assert.equal(warned, 1);
 });
 
 test("career milestones trigger at thresholds and hit rate counts accepted shots", () => {

@@ -21,35 +21,55 @@
     new Set(values).size === values.length && values.every(oneOf(options));
   const shape = (value, schema) => record(value) && Object.keys(value).length === Object.keys(schema).length &&
     Object.entries(schema).every(([key, check]) => Object.hasOwn(value, key) && check(value[key]));
-  const settings = {
+  const achievementIds = config.achievements.map(a => a.id);
+  const taskIds = ["hits-20", "combo-10", "flocks-2"];
+  const weaponIds = config.weaponCatalog.map(w => w.id);
+  const legacyKeyMap = {
+    [storageKeys.audioMuted]: "audio-muted",
+    [storageKeys.bgmVolume]: "volume-bgm",
+    [storageKeys.sfxVolume]: "volume-sfx",
+  };
+  const volumeString = v => typeof v === "string" && /^\d{1,3}$/.test(v) && +v >= 0 && +v <= 100;
+  const settingsBase = {
     playerName: ["", v => shortText(v, 14)], difficulty: ["normal", oneOf(difficulties)],
     gender: ["male", oneOf(Object.keys(config.genderOptions))], avatar: ["classic", oneOf(Object.keys(config.avatarOptions))],
     skin: ["coral", oneOf(Object.keys(config.skinOptions))], music: ["true", oneOf(["true", "false"])],
     hitSound: ["true", oneOf(["true", "false"])], tutorialSeen: ["false", oneOf(["true", "false"])],
     brightness: ["1", v => typeof v === "string" && /^\d(?:\.\d{1,3})?$/.test(v) && +v >= 0.8 && +v <= 1.3],
-    equippedWeapon: ["starter-2", oneOf(config.weaponCatalog.map(w => w.id))],
+    equippedWeapon: ["starter-2", oneOf(weaponIds)],
+  };
+  const settingsV3 = {
+    ...settingsBase,
+    screenShake: ["true", oneOf(["true", "false"])],
+    audioMuted: ["false", oneOf(["true", "false"])],
+    bgmVolume: ["75", volumeString],
+    sfxVolume: ["75", volumeString],
   };
   const entrySchema = {
     name: v => shortText(v, 14), score: uint, difficulty: oneOf(["Easy", "Normal", "Hard"]),
     bosses: uint, combo: uint, clearTime: v => v === null || (Number.isFinite(v) && v >= 0 && v <= 3600),
     date: v => shortText(v, 64),
   };
-  const saveSchema = {
-    coins: uint, bag: v => record(v) && Object.entries(v).every(([k, n]) => getMarketItem(k) && uint(n)),
-    inventory: listOf(config.weaponCatalog.map(w => w.id)), achievements: listOf(config.achievements.map(a => a.id)),
-    settings: v => shape(v, Object.fromEntries(Object.entries(settings).map(([k, pair]) => [k, pair[1]]))),
-    daily: v => shape(v, { date: d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d),
-      rewardClaimed: b => typeof b === "boolean", completedTasks: listOf(["hits-20", "combo-10", "flocks-2"]) }),
-    boards: v => shape(v, Object.fromEntries(difficulties.map(d => [d, board => shape(board, {
-      best: uint, entries: rows => Array.isArray(rows) && rows.length <= 5 && rows.every(row => shape(row, entrySchema)),
-    })]))),
-  };
+  function makeSaveSchema(settingsMap) {
+    return {
+      coins: uint, bag: v => record(v) && Object.entries(v).every(([k, n]) => getMarketItem(k) && uint(n)),
+      inventory: listOf(weaponIds), achievements: listOf(achievementIds),
+      settings: v => shape(v, Object.fromEntries(Object.entries(settingsMap).map(([k, pair]) => [k, pair[1]]))),
+      daily: v => shape(v, { date: d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d),
+        rewardClaimed: b => typeof b === "boolean", completedTasks: listOf(taskIds) }),
+      boards: v => shape(v, Object.fromEntries(difficulties.map(d => [d, board => shape(board, {
+        best: uint, entries: rows => Array.isArray(rows) && rows.length <= 5 && rows.every(row => shape(row, entrySchema)),
+      })]))),
+    };
+  }
+  const saveSchema = makeSaveSchema(settingsBase);
 
   const careerFields = ["shots", "hits", "bestCombo", "kills", "harvests", "pkWins", "rushes", "seeds"];
   const emptyCareer = () => Object.fromEntries(careerFields.map(key => [key, 0]));
   const validCareer = value => shape(value, Object.fromEntries(careerFields.map(key => [key, uint]))) &&
     value.hits <= value.shots;
-  const currentSchema = { ...saveSchema, career: validCareer };
+  const v2Schema = { ...saveSchema, career: validCareer };
+  const currentSchema = { ...makeSaveSchema(settingsV3), career: validCareer, seenBadges: listOf(achievementIds) };
 
   function checksum(data) {
     let hash = 2166136261;
@@ -60,6 +80,23 @@
   function createStorageAdapter(backingStore) {
     const memory = new Map();
     const failedWrites = new Set();
+    let onStorageFailure = null;
+    let failureNotified = false;
+
+    function notifyFailure() {
+      if (failureNotified || typeof onStorageFailure !== "function") return;
+      failureNotified = true;
+      onStorageFailure();
+    }
+
+    function setFailureHandler(fn) {
+      onStorageFailure = typeof fn === "function" ? fn : null;
+      if (failedWrites.size > 0) notifyFailure();
+    }
+
+    function hasStorageWarning() {
+      return failedWrites.size > 0;
+    }
 
     function getNative() {
       if (backingStore) return backingStore;
@@ -71,7 +108,7 @@
       return null;
     }
 
-    function getItem(key) {
+    function readRaw(key) {
       if (failedWrites.has(key)) return memory.get(key) ?? null;
       const native = getNative();
       if (native) {
@@ -84,6 +121,13 @@
       return memory.has(key) ? memory.get(key) : null;
     }
 
+    function getItem(key) {
+      const value = readRaw(key);
+      if (value !== null) return value;
+      const legacy = legacyKeyMap[key];
+      return legacy ? readRaw(legacy) : null;
+    }
+
     function setItem(key, value) {
       const stringVal = String(value);
       memory.set(key, stringVal);
@@ -92,21 +136,33 @@
         try {
           native.setItem(key, stringVal);
           failedWrites.delete(key);
+          const legacy = legacyKeyMap[key];
+          if (legacy) {
+            memory.delete(legacy);
+            try { native.removeItem(legacy); } catch { /* ignore cleanup errors */ }
+          }
         } catch {
           failedWrites.add(key);
+          notifyFailure();
         }
       }
     }
 
     function removeItem(key) {
       memory.delete(key);
+      const legacy = legacyKeyMap[key];
+      if (legacy) memory.delete(legacy);
       const native = getNative();
       if (native) {
         try {
           native.removeItem(key);
           failedWrites.delete(key);
+          if (legacy) {
+            try { native.removeItem(legacy); } catch { /* ignore cleanup errors */ }
+          }
         } catch {
           failedWrites.add(key);
+          notifyFailure();
         }
       }
     }
@@ -192,11 +248,21 @@
 
     function getUnlockedAchievements() {
       const ids = readJson(storageKeys.achievements, [], Array.isArray);
-      return ids.filter((id) => typeof id === "string");
+      return [...new Set(ids.filter((id) => typeof id === "string" && achievementIds.includes(id)))];
     }
 
     function saveUnlockedAchievements(ids) {
-      writeJson(storageKeys.achievements, [...new Set(ids)]);
+      writeJson(storageKeys.achievements, [...new Set(ids.filter((id) => achievementIds.includes(id)))]);
+    }
+
+    function getSeenBadges() {
+      const raw = getItem(storageKeys.seenBadges) || "";
+      return [...new Set(raw.split(",").filter((id) => achievementIds.includes(id)))];
+    }
+
+    function saveSeenBadges(ids) {
+      const valid = [...new Set((ids || []).filter((id) => achievementIds.includes(id)))];
+      setItem(storageKeys.seenBadges, valid.join(","));
     }
 
     function getCoins() {
@@ -314,7 +380,7 @@
         date: state.date,
         rewardClaimed: Boolean(state.rewardClaimed),
         completedTasks: Array.isArray(state.completedTasks)
-          ? state.completedTasks.filter((id) => typeof id === "string")
+          ? [...new Set(state.completedTasks.filter((id) => typeof id === "string" && taskIds.includes(id)))]
           : [],
       };
     }
@@ -444,47 +510,109 @@
       return true;
     }
 
+    function cleanBoardEntries(difficulty, rows) {
+      const label = config.difficulties[difficulty]?.label || "Normal";
+      return (Array.isArray(rows) ? rows : [])
+        .filter((row) => row && typeof row === "object" && !Array.isArray(row))
+        .slice(0, 5)
+        .map((row) => {
+          const score = Math.max(0, Math.min(1e12, Math.floor(Number(row.score) || 0)));
+          const bosses = Math.max(0, Math.min(1e12, Math.floor(Number(row.bosses) || 0)));
+          const combo = Math.max(0, Math.min(1e12, Math.floor(Number(row.combo) || 0)));
+          const rawClear = row.clearTime;
+          const clearTime = rawClear === null || rawClear === undefined
+            ? null
+            : Number.isFinite(Number(rawClear)) && Number(rawClear) >= 0 && Number(rawClear) <= 3600
+              ? Number(rawClear)
+              : null;
+          return {
+            name: String(row.name || "Player").slice(0, 14),
+            score,
+            difficulty: ["Easy", "Normal", "Hard"].includes(row.difficulty) ? row.difficulty : label,
+            bosses,
+            combo,
+            clearTime,
+            date: String(row.date || "").slice(0, 64),
+          };
+        });
+    }
+
+    function cleanExportSettings(inventory) {
+      const result = {};
+      for (const [key, [fallback, check]] of Object.entries(settingsV3)) {
+        let value = getItem(storageKeys[key]);
+        if (value === null || value === undefined) value = fallback;
+        if (key === "playerName") value = String(value).slice(0, 14);
+        else if (key === "brightness") {
+          const num = Number(value);
+          value = Number.isFinite(num) ? String(Number(Math.min(1.3, Math.max(0.8, num)).toFixed(3))) : fallback;
+        } else if (key === "bgmVolume" || key === "sfxVolume") {
+          const num = Number(value);
+          value = Number.isFinite(num) ? String(Math.round(Math.min(100, Math.max(0, num)))) : fallback;
+        } else if (key === "equippedWeapon") {
+          value = inventory.includes(value) ? value : "starter-2";
+        } else if (!check(value)) {
+          value = fallback;
+        }
+        result[key] = value;
+      }
+      return result;
+    }
+
     function exportSave() {
+      const inventory = getOwnedWeaponIds();
       const data = {
-        career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory: getOwnedWeaponIds(),
-        achievements: getUnlockedAchievements(), daily: getDailyState(),
-        settings: Object.fromEntries(Object.entries(settings).map(([key, [fallback]]) =>
-          [key, getItem(storageKeys[key]) ?? fallback])),
-        boards: Object.fromEntries(difficulties.map(d => [d, { best: getBestScore(d), entries: getLeaderboard(d) }])),
+        career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory,
+        achievements: getUnlockedAchievements(), seenBadges: getSeenBadges(), daily: getDailyState(),
+        settings: cleanExportSettings(inventory),
+        boards: Object.fromEntries(difficulties.map(d => [d, {
+          best: Math.max(0, Math.min(1e12, Math.floor(getBestScore(d)))),
+          entries: cleanBoardEntries(d, getLeaderboard(d)),
+        }])),
       };
-      const bytes = new TextEncoder().encode(JSON.stringify({ version: 2, checksum: checksum(data), data }));
+      const bytes = new TextEncoder().encode(JSON.stringify({ version: 3, checksum: checksum(data), data }));
       return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
     }
 
-    function importSave(code) {
+    function parseSave(code) {
       try {
-        if (typeof code !== "string" || code.length > 100000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(code)) throw Error();
-        const bytes = Uint8Array.from(atob(code), c => c.charCodeAt(0));
+        if (typeof code !== "string") throw Error();
+        const compact = code.replace(/\s+/g, "");
+        if (!compact || compact.length > 100000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) throw Error();
+        const bytes = Uint8Array.from(atob(compact), c => c.charCodeAt(0));
         const envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes), (k, v) => {
           if (["__proto__", "constructor", "prototype"].includes(k)) throw Error();
           return v;
         });
-        const schema = envelope?.version === 1 ? saveSchema : currentSchema;
-        if (!shape(envelope, { version: oneOf([1, 2]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
+        const schema = envelope?.version === 1 ? saveSchema : envelope?.version === 2 ? v2Schema : currentSchema;
+        if (!shape(envelope, { version: oneOf([1, 2, 3]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
         const data = envelope.data;
         if (checksum(data) !== envelope.checksum || !data.inventory.includes("starter-2") ||
             !data.inventory.includes(data.settings.equippedWeapon)) throw Error();
-        saveCoins(data.coins);
-        saveHuntingBag(data.bag);
-        saveOwnedWeaponIds(data.inventory);
-        saveUnlockedAchievements(data.achievements);
-        saveDailyState(data.daily);
-        for (const [key, value] of Object.entries(data.settings)) setItem(storageKeys[key], value);
-        for (const [difficulty, board] of Object.entries(data.boards)) {
-          setItem(bestKey(difficulty), board.best);
-          saveLeaderboard(difficulty, board.entries);
-        }
-        if (data.career) writeJson(storageKeys.career, data.career);
-        else removeItem(storageKeys.career);
-        return { ok: true };
+        return { ok: true, envelope };
       } catch {
         return { ok: false, error: "Invalid or damaged save code. Check the complete code and version." };
       }
+    }
+
+    function importSave(code) {
+      const parsed = parseSave(code);
+      if (!parsed.ok) return parsed;
+      const { data } = parsed.envelope;
+      saveCoins(data.coins);
+      saveHuntingBag(data.bag);
+      saveOwnedWeaponIds(data.inventory);
+      saveUnlockedAchievements(data.achievements);
+      saveSeenBadges(data.seenBadges || data.achievements);
+      saveDailyState(data.daily);
+      for (const [key, value] of Object.entries(data.settings)) setItem(storageKeys[key], value);
+      for (const [difficulty, board] of Object.entries(data.boards)) {
+        setItem(bestKey(difficulty), board.best);
+        saveLeaderboard(difficulty, board.entries);
+      }
+      if (data.career) writeJson(storageKeys.career, data.career);
+      else removeItem(storageKeys.career);
+      return { ok: true };
     }
 
     function clearCustomPkServer() {
@@ -495,8 +623,11 @@
       getCareer,
       recordCareer,
       consumeItem,
+      parseSave,
       exportSave,
       importSave,
+      setFailureHandler,
+      hasStorageWarning,
       getItem,
       setItem,
       removeItem,
@@ -509,6 +640,8 @@
       clearLeaderboard,
       getUnlockedAchievements,
       saveUnlockedAchievements,
+      getSeenBadges,
+      saveSeenBadges,
       getCoins,
       saveCoins,
       addCoins,

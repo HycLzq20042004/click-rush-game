@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-pk5">
+  <link rel="stylesheet" href="style.css?v=2.4.0-pk6">
 </head>
 <body>
   <main class="game-shell">
@@ -69,7 +69,7 @@
           <p id="overlayText"></p>
           <section data-result-summary aria-label="Round results"></section>
           <div id="challengeResult" hidden>
-            <label>Challenge nickname <input id="challengeName" maxlength="32" autocomplete="off"></label>
+            <label>Challenge nickname <input id="challengeName" maxlength="16" autocomplete="off"></label>
             <button id="shareChallenge" type="button">Copy challenge link</button>
             <button id="replayChallenge" type="button" hidden>Race again</button>
             <input id="challengeFallback" aria-label="Challenge link to copy" readonly hidden>
@@ -85,6 +85,7 @@
               <button type="button" class="difficulty-button active" data-difficulty="normal">Normal</button>
               <button type="button" class="difficulty-button" data-difficulty="hard">Hard</button>
             </div>
+            <p id="buffNotice" class="helper-text" hidden></p>
             <label data-for="farm" hidden>Seeds <select id="cropSelect"></select></label>
             <div data-for="pk" hidden data-room-home>
               <div class="pk-connect" data-room-row>
@@ -92,6 +93,7 @@
                 <button id="connectPkButton" type="button">Join / Create</button>
                 <button type="button" data-open="online" data-bot-entry>Bot</button>
               </div>
+              <p id="pkLobbyNotice" class="helper-text" role="status" aria-live="polite" hidden></p>
             </div>
           </div>
           <div id="resultPanel" class="result-panel hidden" aria-label="round result">
@@ -226,7 +228,7 @@
               <div class="opponent-grid">
                 <div><span class="label">Opponent</span><strong id="opponentName">Waiting</strong></div>
                 <div><span class="label">Score</span><strong id="opponentScore">0</strong></div>
-                <div><span class="label">Flocks</span><strong id="opponentBosses">0 / 0</strong></div>
+                <div><span class="label">Activity</span><strong id="opponentBosses">—</strong></div>
                 <div><span class="label">Status</span><strong id="opponentTime">-</strong></div>
                 <div><span class="label">You Are</span><strong id="pkRoleLabel">Not joined</strong></div>
                 <div><span class="label">Frenzy</span><strong id="pkFrenzyLabel">Off</strong></div>
@@ -324,25 +326,25 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-pk5"></script>
-  <script src="js/challenge.js?v=2.4.0-pk5"></script>
-  <script src="js/storage.js?v=2.4.0-pk5"></script>
-  <script src="js/audio.js?v=2.4.0-pk5"></script>
-  <script src="js/state.js?v=2.4.0-pk5"></script>
-  <script src="js/art-sprites.js?v=2.4.0-pk5"></script>
-  <script src="js/art-scene.js?v=2.4.0-pk5"></script>
-  <script src="js/art-catalog.js?v=2.4.0-pk5"></script>
-  <script src="js/renderer.js?v=2.4.0-pk5"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-pk5"></script>
-  <script src="js/modes/farm.js?v=2.4.0-pk5"></script>
-  <script src="js/modes/pk.js?v=2.4.0-pk5"></script>
-  <script src="js/ui-hud.js?v=2.4.0-pk5"></script>
-  <script src="js/ui-flow.js?v=2.4.0-pk5"></script>
-  <script src="js/ui-progress.js?v=2.4.0-pk5"></script>
-  <script src="js/ui-menus.js?v=2.4.0-pk5"></script>
-  <script src="js/ui-input.js?v=2.4.0-pk5"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-pk5"></script>
-  <script src="js/ui.js?v=2.4.0-pk5"></script>
-  <script src="js/main.js?v=2.4.0-pk5"></script>
+  <script src="js/config.js?v=2.4.0-pk6"></script>
+  <script src="js/challenge.js?v=2.4.0-pk6"></script>
+  <script src="js/storage.js?v=2.4.0-pk6"></script>
+  <script src="js/audio.js?v=2.4.0-pk6"></script>
+  <script src="js/state.js?v=2.4.0-pk6"></script>
+  <script src="js/art-sprites.js?v=2.4.0-pk6"></script>
+  <script src="js/art-scene.js?v=2.4.0-pk6"></script>
+  <script src="js/art-catalog.js?v=2.4.0-pk6"></script>
+  <script src="js/renderer.js?v=2.4.0-pk6"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-pk6"></script>
+  <script src="js/modes/farm.js?v=2.4.0-pk6"></script>
+  <script src="js/modes/pk.js?v=2.4.0-pk6"></script>
+  <script src="js/ui-hud.js?v=2.4.0-pk6"></script>
+  <script src="js/ui-flow.js?v=2.4.0-pk6"></script>
+  <script src="js/ui-progress.js?v=2.4.0-pk6"></script>
+  <script src="js/ui-menus.js?v=2.4.0-pk6"></script>
+  <script src="js/ui-input.js?v=2.4.0-pk6"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-pk6"></script>
+  <script src="js/ui.js?v=2.4.0-pk6"></script>
+  <script src="js/main.js?v=2.4.0-pk6"></script>
 </body>
 </html>

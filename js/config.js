@@ -246,6 +246,10 @@
     equippedWeapon: "bird-rush-equipped-weapon",
     career: "bird-rush-career",
     pkServer: "bird-rush-pk-server",
+    audioMuted: "bird-rush-audio-muted",
+    bgmVolume: "bird-rush-volume-bgm",
+    sfxVolume: "bird-rush-volume-sfx",
+    seenBadges: "bird-rush-seen-badges",
   };
 
   function getMarketItem(itemId) {
@@ -300,7 +304,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-pk5",
+    clientVersion: "2.4.0-pk6",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,

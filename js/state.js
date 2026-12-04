@@ -56,6 +56,7 @@
       earnings: 0,
       attempts: { normal: 0, golden: 0 },
       credited: { normal: 0, golden: 0 },
+      comboResetAt: { normal: 0, golden: 0 },
       aimSeq: 0,
       sentAim: { x: 360, y: 175, cooldown: 0, reloading: false },
       rivalAim: { x: 360, y: 175, drawX: 360, drawY: 175, flash: 0, sequence: 0, reloading: false },
@@ -148,6 +149,8 @@
       flocksDefeated: 0,
       runHits: 0,
       runMisses: 0,
+      huntHits: 0,
+      huntBestCombo: 0,
       flockMisses: 0,
       clearTime: null,
       animationId: null,
@@ -169,6 +172,8 @@
       countdownTimerId: null,
       lastSentAt: 0,
       syncSentAt: 0,
+      joinedAt: 0,
+      lastRoundId: "",
       role: null,
       match: createFreshPkMatch(),
     };
@@ -182,7 +187,7 @@
         description: "Hit 20 birds in one run.",
         target: 20,
         reward: config.taskRewards["hits-20"],
-        progress: () => game.runHits,
+        progress: () => game.huntHits,
       },
       {
         id: "combo-10",
@@ -190,7 +195,7 @@
         description: "Reach a 10-hit combo.",
         target: 10,
         reward: config.taskRewards["combo-10"],
-        progress: () => game.bestCombo,
+        progress: () => game.huntBestCombo,
       },
       {
         id: "flocks-2",

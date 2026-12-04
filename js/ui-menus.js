@@ -3,6 +3,7 @@
     const { config, stateApi, storage, audio, modes, els, difficultyButtons, game, pk } = context;
 
     let lastMenuOpener = null;
+    let pausedByMenu = false;
     const roomRow = document.querySelector("[data-room-row]");
     const roomHome = document.querySelector("[data-room-home]");
     const roomLobby = document.querySelector("[data-room-lobby]");
@@ -203,11 +204,18 @@
 
     function itemCard(item, quantity, market) {
       const { element } = ui;
+      const summary = item.type === "seed"
+        ? "Farm supply · Plant in Farm Defense"
+        : item.type === "buff"
+          ? `Farm crop / Buff · ${item.sellPrice} coins each`
+          : item.type === "bird"
+            ? `Hunting loot · ${item.sellPrice} coins each`
+            : `Farm crop · ${item.sellPrice} coins each`;
+      const valueText = item.sellable ? "Total " + item.sellPrice * quantity : item.buyPrice + " coins each";
       const card = element("div", "item-card" + (quantity ? "" : " empty"),
-        element("div", "", root.BirdRush.art.picture(item.itemId), element("h3", "", item.name), element("p", "",
-          `${item.category} | ${item.type} | ${item.sellable ? item.sellPrice + " coins each" : "not sellable"}`)),
+        element("div", "", root.BirdRush.art.picture(item.itemId), element("h3", "", item.name), element("p", "", summary)),
         element("div", "item-value", element("strong", "", "x" + quantity),
-          element("span", "", "Total " + item.sellPrice * quantity)));
+          element("span", "", valueText)));
       if (market && item.type === "seed") {
         card.append(action("Buy seed · " + item.buyPrice + " coins", "buySeed", item.itemId, storage.getCoins() < item.buyPrice));
       } else if (market) {
@@ -251,7 +259,7 @@
       "hunting-bag": () => inventoryView(false),
       market: () => inventoryView(true),
       achievements() {
-        storage.setItem("bird-rush-seen-badges", storage.getUnlockedAchievements().join(","));
+        storage.saveSeenBadges(storage.getUnlockedAchievements());
         ui.renderAchievements();
         ui.setText(els.menuEyebrow, "Lifetime");
         ui.setText(els.menuTitle, "Career & Achievements");
@@ -291,6 +299,16 @@
         els.menuContent.querySelector("[data-setting=screenShake]").checked = game.screenShakeEnabled;
         els.menuContent.querySelector("[data-brightness]").value = Math.round(game.brightness * 100);
         ui.setText(els.menuContent.querySelector("[data-brightness-value]"), Math.round(game.brightness * 100) + "%");
+        const importBtn = els.menuContent.querySelector("[data-import-save]");
+        if (importBtn) {
+          importBtn.disabled = game.running;
+          if (game.running) importBtn.title = "Finish or quit the current round before importing a save.";
+        }
+        if (storage.hasStorageWarning()) {
+          els.menuContent.querySelector(".settings-list").prepend(
+            ui.element("p", "helper-dark", "Browser storage is unavailable in this tab. Export a save code to keep your progress."),
+          );
+        }
         els.menuContent.querySelector("details").open = Boolean(customPk);
         els.menuContent.querySelector("summary").append(customPk ? " — Custom" : " — Default");
         els.menuContent.querySelector("[data-reset-pk-server]").disabled = !customPk;
@@ -322,8 +340,16 @@
     }
 
     function openMenu(name, opener) {
-      if (els.menuOverlay.classList.contains("hidden")) {
+      const opening = els.menuOverlay.classList.contains("hidden");
+      if (opening) {
         lastMenuOpener = opener || document.querySelector('.dock [data-open="online"]');
+        if (game.running && !game.paused && (game.activeMode === "hunting" || game.activeMode === "farm")) {
+          game.paused = true;
+          pausedByMenu = true;
+          audio.stopMusic();
+          ui.updateHud();
+          ui.draw();
+        }
       }
       if (name === "online" && game.selectedMode !== "pk") ui.setMode("pk");
       backgroundInert(true);
@@ -334,9 +360,23 @@
 
     function closeMenu() {
       if (els.menuOverlay.classList.contains("hidden")) return;
+      if (document.activeElement === els.playerNameInput) {
+        game.playerName = ui.getPlayerName();
+        storage.setItem(config.storageKeys.playerName, game.playerName);
+        if (modes.pk) modes.pk.sendLobbyState(true);
+      }
       els.menuOverlay.classList.add("hidden");
       roomHome.append(roomRow);
       backgroundInert(false);
+      if (pausedByMenu) {
+        pausedByMenu = false;
+        if (game.running && game.paused && (game.activeMode === "hunting" || game.activeMode === "farm")) {
+          game.paused = false;
+          if (game.musicEnabled) audio.startMusic();
+          ui.updateHud();
+          ui.draw();
+        }
+      }
       if (lastMenuOpener && typeof lastMenuOpener.focus === "function") lastMenuOpener.focus();
       lastMenuOpener = null;
     }
@@ -359,6 +399,13 @@
     function restoreSettings() {
       const keys = config.storageKeys;
       els.playerNameInput.value = (storage.getItem(keys.playerName) || "").slice(0, 14);
+      game.playerName = ui.getPlayerName();
+      game.muted = storage.getItem(keys.audioMuted) === "true";
+      for (const [prop, storageKey] of [["bgmVolume", keys.bgmVolume], ["sfxVolume", keys.sfxVolume]]) {
+        const saved = storage.getItem(storageKey);
+        game[prop] = saved == null ? 0.75 : Math.min(1, Math.max(0, Number(saved) / 100)) || 0;
+      }
+      if (typeof ui.syncMuteButton === "function") ui.syncMuteButton();
       const savedHit = storage.getItem(keys.hitSound);
       const legacySound = storage.getItem(keys.soundLegacy);
       setMusicEnabled(storage.getItem(keys.music) !== "false");
@@ -372,6 +419,7 @@
       equipWeapon(storage.ownsWeapon(savedWeapon) ? savedWeapon : "starter-2");
       const savedDifficulty = storage.getItem(keys.difficulty);
       setDifficulty(config.difficulties[savedDifficulty] ? savedDifficulty : "normal");
+      audio.sync();
     }
 
     return {

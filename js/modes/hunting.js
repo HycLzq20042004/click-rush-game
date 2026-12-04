@@ -191,6 +191,8 @@
       game.bestCombo = 0;
       game.runHits = 0;
       game.runMisses = 0;
+      game.huntHits = 0;
+      game.huntBestCombo = 0;
       game.flockMisses = 0;
       game.elapsedSec = 0;
       game.playTimeSec = 0;
@@ -219,6 +221,7 @@
       game.combo += 2;
       storage.recordCareer({ bestCombo: game.combo }, ui.unlockAchievement);
       game.bestCombo = Math.max(game.bestCombo, game.combo);
+      game.huntBestCombo = Math.max(game.huntBestCombo, game.combo);
       game.birds = [];
       game.flockTotal = game.flockIndex < flocks.length ? stateApi.flockSize() : game.flockTotal;
       audio.playSound("boss");
@@ -250,8 +253,10 @@
 
       const killed = bird.hp <= 0;
       game.runHits += 1;
+      game.huntHits += 1;
       game.combo += 1;
       game.bestCombo = Math.max(game.bestCombo, game.combo);
+      game.huntBestCombo = Math.max(game.huntBestCombo, game.combo);
       const wasRushing = game.rushLeft > 0;
       game.sinceHit = 0;
       if (!wasRushing) {
@@ -267,6 +272,7 @@
       }
       const seed = rollSeed(killed && bird.type === "golden", game.combo, deps.random);
       if (seed) {
+        addLootThisRun(seed);
         storage.addLootToBag({ [seed]: 1 });
         stateApi.addFloatingText("+ " + config.getMarketItem(seed).name, bird.x, bird.y + 24, "#aff58c");
       }
@@ -316,7 +322,9 @@
           life: 90,
         });
         game.birds = game.birds.filter((item) => item !== bird);
-        addLootThisRun(lootItemForBird(bird));
+        const lootId = lootItemForBird(bird);
+        addLootThisRun(lootId);
+        storage.addLootToBag({ [lootId]: 1 });
       }
 
       ui.updateHud({ refreshTasks: true });
@@ -338,6 +346,7 @@
       if (game.difficulty === "hard") {
         game.playTimeSec += 1;
         game.timeLeft = Math.max(0, Math.ceil(stateApi.getDifficulty().duration - game.playTimeSec));
+        ui.penalizeChallenge?.(1);
       }
       ui.updateHud({ refreshTasks: true });
       audio.playSound("miss");
@@ -446,7 +455,6 @@
         storage.updateBestScoreIfHigher(game.difficulty, game.score);
       }
 
-      storage.addLootToBag(game.lootEarnedThisRun);
       game.comboCoins = reason === "quit" ? 0 : storage.addCoins(config.comboReward(game.bestCombo));
       game.taskRewardCoins = ui.claimCompletedTasks();
       ui.checkRunAchievements(reason);

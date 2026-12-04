@@ -124,7 +124,9 @@
         ctx.strokeStyle = cream;
         ctx.lineWidth = 2.5;
         ctx.fillStyle = ink;
-        const label = kind === "bomb" ? "−3" : "+5";
+        const label = kind === "bomb"
+          ? pk.match.frenzy ? "−6" : "−3"
+          : pk.match.frenzy ? "+10" : "+5";
         ctx.strokeText(label, 0, r * 0.94);
         ctx.fillText(label, 0, r * 0.94);
       }
@@ -430,6 +432,17 @@
       drawCrosshair();
     }
 
+    const floatingInk = {
+      "#ff8090": "#974f41",
+      "#ffbe7a": "#974f41",
+      "#ffe066": "#9a6518",
+      "#ffcc52": "#9a6518",
+      "#f2b84b": "#9a6518",
+      "#fde047": "#9a6518",
+      "#86efac": "#346244",
+      "#aff58c": "#346244",
+    };
+
     function drawFloatingTexts() {
       if (!game.floatingTexts || game.floatingTexts.length === 0) return;
       ctx.save();
@@ -440,7 +453,7 @@
       game.floatingTexts.forEach((item) => {
         ctx.globalAlpha = Math.max(0, Math.min(1, item.life / item.maxLife));
         ctx.strokeText(item.text, item.x, item.y);
-        ctx.fillStyle = item.text.startsWith("-") ? "#974f41" : "#4a5346";
+        ctx.fillStyle = item.text.startsWith("-") ? "#974f41" : (floatingInk[item.color] || "#4a5346");
         ctx.fillText(item.text, item.x, item.y);
       });
       ctx.restore();

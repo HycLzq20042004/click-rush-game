@@ -113,7 +113,8 @@
         crop.status = "dead";
         farm.lostCrops += 1;
         stateApi.addFloatingText("Crop Lost!", center.x, center.y - 26, "#ff8090");
-        ui.showToast("A carrot was lost — click plot to replant", "");
+        const lostName = config.getMarketItem(crop.cropType)?.name || "Crop";
+        ui.showToast(`${lostName} was lost — click plot to replant`, "");
       } else {
         stateApi.addFloatingText(`-${damage} HP`, center.x, center.y - 24, "#fde047");
       }
@@ -160,7 +161,6 @@
       game.ammo = game.maxAmmo;
 
       ui.enterPlayView();
-      ui.setPkStatus("Farm Defense started. Click empty plots to plant carrots.");
       ui.renderFarmPanel();
       ui.updateHud({ refreshLoadout: true });
       audio.playSound("start");

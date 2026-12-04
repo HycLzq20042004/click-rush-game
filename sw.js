@@ -9,12 +9,18 @@ async function openGame(event, url) {
   const source = new URL(entry);
   source.searchParams.set("_entry", Date.now().toString(36));
   try {
-    const response = await fetch(source, { cache: "no-store", credentials: "same-origin" });
+    const init = { cache: "no-store", credentials: "same-origin" };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      init.signal = AbortSignal.timeout(4500);
+    }
+    const response = await fetch(source, init);
     if (response.ok) {
       const copy = response.clone();
       event.waitUntil(caches.open(cacheName).then(cache => cache.put(entry, copy)).catch(() => {}));
+      return response;
     }
-    return response;
+    const saved = await caches.match(entry, { cacheName });
+    return saved || response;
   } catch (error) {
     const saved = await caches.match(entry, { cacheName });
     return saved || fetch(url, { cache: "only-if-cached", mode: "same-origin" });

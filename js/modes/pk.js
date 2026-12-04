@@ -84,6 +84,7 @@
     let cancelLibraryLoad;
     let roomRequest = 0;
     let missingPeerTimer = null;
+    let finishRetryTimer = null;
 
     async function loadLibrary() {
       if (typeof document === "undefined" || window.supabase) return;
@@ -126,7 +127,9 @@
 
     function pkPlayers() {
       const localName = ui.getPlayerName();
-      const opponentNameValue = pk.botDifficulty ? `Bot (${pk.botDifficulty})` : pk.opponent?.name || "Waiting";
+      const rawOpponent = pk.opponent?.name;
+      const safeOpponent = typeof ui.safeName === "function" ? ui.safeName(rawOpponent, "Waiting") : rawOpponent || "Waiting";
+      const opponentNameValue = pk.botDifficulty ? `Bot (${pk.botDifficulty})` : safeOpponent;
       const localIsPlayerOne = resolvePkRole() === "player1";
       return {
         player1: localIsPlayerOne ? localName : opponentNameValue,
@@ -200,6 +203,7 @@
       pk.countdownTimerId = null;
       pk.countdownActive = false;
       pk.countdownRemaining = 0;
+      ui.setReadyButtonLabel(pk.ready);
       if (message) ui.setPkStatus(message);
       if (broadcast && isPkHost()) {
         sendPkEvent("pk-countdown-cancel", { message });
@@ -294,13 +298,15 @@
 
     function creditLocalHits(stats) {
       const match = pk.match;
-      let hits = 0, coins = 0;
+      let hits = 0, streakHits = 0, coins = 0;
       for (const type of ["normal", "golden"]) {
         const count = stats[type]?.[pk.role];
         if (!Number.isSafeInteger(count) || count < 0) continue;
         const confirmed = Math.min(count, match.attempts[type]);
         const gained = confirmed - match.credited[type];
         if (gained <= 0) continue;
+        const streakBase = Math.max(match.credited[type], match.comboResetAt?.[type] || 0);
+        streakHits += Math.max(0, confirmed - streakBase);
         match.credited[type] = confirmed;
         hits += gained;
         coins += gained * config.getMarketItem(type === "normal" ? "normal_bird" : "golden_bird").sellPrice;
@@ -308,8 +314,10 @@
       if (!hits) return;
       game.runHits += hits;
       game.runMisses -= hits;
-      game.combo += hits;
-      game.bestCombo = Math.max(game.bestCombo, game.combo);
+      if (streakHits > 0) {
+        game.combo += streakHits;
+        game.bestCombo = Math.max(game.bestCombo, game.combo);
+      }
       match.earnings += storage.addCoins(coins);
       storage.recordCareer({ hits, kills: hits, bestCombo: game.bestCombo }, ui.unlockAchievement);
       ui.unlockAchievement("first-shot");
@@ -405,6 +413,8 @@
       }
 
       stopAllModes();
+      clearTimeout(finishRetryTimer);
+      finishRetryTimer = null;
       game.ghost = options.ghost || null;
       resolvePkRole();
       cancelPkCountdown();
@@ -413,6 +423,7 @@
       pk.ready = false;
       if (pk.opponent) pk.opponent.ready = false;
       pk.match.roundId = options.roundId || (isPkHost() ? pk.clientId + "-" + Date.now() : "");
+      if (pk.match.roundId) pk.lastRoundId = pk.match.roundId;
       pk.match.sequence = 0;
       pk.match.lastHostTime = 0;
       pk.match.hostSilence = 0;
@@ -535,13 +546,16 @@
       if (!hit) {
         stateApi.emit("ring",x,y);
         stateApi.breakCombo();
+        if (game.combo === 0) pk.match.comboResetAt = { ...pk.match.attempts };
         ui.updateHud();
         audio.playSound("miss");
         return;
       }
 
-      if (hit.type === "bomb") game.combo = 0;
-      else pk.match.attempts[hit.type]++;
+      if (hit.type === "bomb") {
+        game.combo = 0;
+        pk.match.comboResetAt = { ...pk.match.attempts };
+      } else pk.match.attempts[hit.type]++;
       if (isPkHost()) {
         applyPkHit(hit.id, "player1");
         sendPkSync(true);
@@ -641,11 +655,13 @@
           }
         }
       } else if (pk.match.phase === "ending") {
+        pk.match.endingElapsed += dt;
         if (isPkHost()) {
-          pk.match.endingElapsed += dt;
           if (pk.match.endingElapsed >= pkConfig.resultDelayMs / 1000) {
             finishPkMatch();
           }
+        } else if (pk.match.endingElapsed >= pkConfig.resultDelayMs / 1000 + 2.5) {
+          showRemotePkFinish(null);
         }
       }
 
@@ -674,7 +690,20 @@
       if (!game.ghost && (overrideWinner || pk.match.winner === (pk.role === "player1" ? "Player 1 Wins" : "Player 2 Wins"))) {
         storage.recordCareer({ pkWins: 1 }, ui.unlockAchievement);
       }
-      sendPkEvent("pk-finish", { match: serializePkMatch() });
+      if (pk.match.roundId) pk.lastRoundId = pk.match.roundId;
+      const finishSnapshot = serializePkMatch();
+      sendPkEvent("pk-finish", { match: finishSnapshot });
+      clearTimeout(finishRetryTimer);
+      finishRetryTimer = null;
+      if (pk.connected && isPkHost() && !overrideWinner && finishSnapshot.roundId) {
+        const roundId = finishSnapshot.roundId;
+        finishRetryTimer = setTimeout(() => {
+          finishRetryTimer = null;
+          if (pk.connected && pk.match.phase === "ended" && pk.match.roundId === roundId) {
+            sendPkEvent("pk-finish", { match: finishSnapshot });
+          }
+        }, 350);
+      }
       ui.showPkResults();
       ui.updateHud();
       ui.renderOpponent();
@@ -683,6 +712,7 @@
     function showRemotePkFinish(matchState) {
       if (!pk.match.active) return;
       if (matchState && !applyPkSync(matchState)) return;
+      if (pk.match.roundId) pk.lastRoundId = pk.match.roundId;
       pk.match.phase = "ended";
       pk.match.active = false;
       game.running = false;
@@ -732,6 +762,7 @@
       ui.setMode("pk");
       pk.botDifficulty = difficulty;
       pk.ready = true;
+      ui.setReadyButtonLabel(true);
       maybeStartHostCountdown();
       ui.renderOpponent();
     }
@@ -744,7 +775,8 @@
       let count = 3;
       pk.countdownActive = true;
       pk.countdownRemaining = count;
-      ui.setPkStatus(`Both ready. Starting in ${count}...`);
+      ui.setReadyButtonLabel(pk.ready);
+      ui.setPkStatus(pk.botDifficulty ? `Starting vs Bot (${pk.botDifficulty}) in ${count}...` : `Both ready. Starting in ${count}...`);
       sendPkEvent("pk-countdown", { count });
 
       pk.countdownTimerId = setInterval(() => {
@@ -755,7 +787,8 @@
         }
         if (count > 0) {
           pk.countdownRemaining = count;
-          ui.setPkStatus(`Both ready. Starting in ${count}...`);
+          ui.setReadyButtonLabel(pk.ready);
+          ui.setPkStatus(pk.botDifficulty ? `Starting vs Bot (${pk.botDifficulty}) in ${count}...` : `Both ready. Starting in ${count}...`);
           sendPkEvent("pk-countdown", { count });
           return;
         }
@@ -767,17 +800,31 @@
     function syncPresenceMembers(confirmDeparture = false) {
       if (!pk.channel || !pk.connected) return;
       const presenceState = pk.channel.presenceState();
-      const members = [];
+      const byClient = new Map();
       Object.values(presenceState).forEach((entries) => {
         entries.forEach((entry) => {
-          if (entry && entry.clientId) members.push(entry);
+          if (!entry || !entry.clientId) return;
+          const prev = byClient.get(entry.clientId);
+          const joined = Number.isFinite(entry.joinedAt) ? entry.joinedAt : Number.MAX_SAFE_INTEGER;
+          if (!prev || joined < prev.joined) {
+            byClient.set(entry.clientId, { entry, joined });
+          }
         });
       });
 
-      const uniqueIds = [...new Set(members.map((m) => m.clientId))];
+      const members = [...byClient.values()].map((item) => item.entry);
+      const uniqueIds = [...byClient.keys()];
       if (uniqueIds.length > 2) {
-        // Keep the two lexicographically smallest IDs, politely evict the 3rd+
-        const allowed = [...uniqueIds].sort().slice(0, 2);
+        let allowed;
+        if (pk.match.active && pk.opponent?.clientId && byClient.has(pk.clientId) && byClient.has(pk.opponent.clientId)) {
+          allowed = [pk.clientId, pk.opponent.clientId];
+        } else {
+          // Keep the first two players who joined (tie-broken by clientId for determinism).
+          allowed = [...byClient.entries()]
+            .sort((a, b) => a[1].joined - b[1].joined || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+            .slice(0, 2)
+            .map(([id]) => id);
+        }
         if (!allowed.includes(pk.clientId)) {
           ui.showToast("Room is full (2/2 players)", "");
           leavePkRoom("Room is full (2/2 players). Try another code.");
@@ -832,6 +879,8 @@
       const request = ++roomRequest;
       clearTimeout(missingPeerTimer);
       missingPeerTimer = null;
+      clearTimeout(finishRetryTimer);
+      finishRetryTimer = null;
       clearConnectTimer();
       cancelLibraryLoad?.();
       const previousClient = supabaseClient;
@@ -848,6 +897,8 @@
       pk.roomCode = "";
       pk.ready = false;
       pk.role = null;
+      pk.joinedAt = 0;
+      pk.lastRoundId = "";
       cancelPkCountdown();
       stateApi.resetPkMatch();
       if (game.activeMode === "pk" || wasResult) {
@@ -917,7 +968,7 @@
         channel.on(type, filter, message => {
           if (channel !== pk.channel) return;
           if (["pk-hit", "pk-shot", "pk-aim", "pk-forfeit"].includes(filter.event) &&
-              message.payload?.roundId && message.payload.roundId !== pk.match.roundId) return;
+              pk.match.roundId && message.payload?.roundId !== pk.match.roundId) return;
           callback(message);
         });
       }
@@ -940,20 +991,23 @@
 
       on("broadcast", { event: "pk-countdown" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
-        if (isPkHost()) return;
+        if (isPkHost() || payload.clientId !== pk.opponent?.clientId || game.running) return;
         pk.countdownActive = true;
         pk.countdownRemaining = payload.count;
+        ui.setReadyButtonLabel(pk.ready);
         ui.setPkStatus(`Both ready. Starting in ${payload.count}...`);
       });
 
       on("broadcast", { event: "pk-countdown-cancel" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (payload.clientId !== pk.opponent?.clientId) return;
         cancelPkCountdown(payload.message || "Countdown canceled.");
       });
 
       on("broadcast", { event: "pk-start" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
-        if (isPkHost() || pk.match.active || (payload.roundId && pk.match.roundId === payload.roundId)) return;
+        if (isPkHost() || payload.clientId !== pk.opponent?.clientId || game.running || pk.match.active) return;
+        if (payload.roundId && (pk.match.roundId === payload.roundId || pk.lastRoundId === payload.roundId)) return;
         startPkMatch({
           roundId: payload.roundId,
           duration: payload.duration,
@@ -966,8 +1020,8 @@
         if (pk.role !== "player2" || payload.clientId !== pk.opponent?.clientId) return;
         const match = payload.match;
         // A ready guest can recover a missed start from the next authoritative snapshot.
-        if (!pk.match.active && pk.ready && match?.phase === "playing" && match.roundId &&
-            match.roundId !== pk.match.roundId && match.roundId === payload.roundId) {
+        if (!pk.match.active && !game.running && pk.ready && match?.phase === "playing" && match.roundId &&
+            match.roundId !== pk.match.roundId && match.roundId !== pk.lastRoundId && match.roundId === payload.roundId) {
           startPkMatch({ roundId: match.roundId, duration: match.duration, players: match.players });
         }
         if (pk.match.active) applyPkSync(match);
@@ -996,11 +1050,13 @@
 
       on("broadcast", { event: "pk-finish" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (pk.role !== "player2" || payload.clientId !== pk.opponent?.clientId) return;
         showRemotePkFinish(payload.match);
       });
 
       on("broadcast", { event: "pk-forfeit" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (payload.clientId !== pk.opponent?.clientId) return;
         if (pk.match.active) {
           finishPkMatch(`${ui.getPlayerName()} Wins (Opponent Left)`);
           ui.showToast("Opponent left the PK match", "");
@@ -1010,9 +1066,16 @@
       channel.subscribe(async (status) => {
         if (channel !== pk.channel) return;
         if (status === "SUBSCRIBED") {
+          const reconnecting = pk.connected;
+          if (!pk.joinedAt) pk.joinedAt = Date.now();
           renewDeadline();
           try {
-            const result = await channel.track({ clientId: pk.clientId, name: ui.getPlayerName(), ready: false });
+            const result = await channel.track({
+              clientId: pk.clientId,
+              name: ui.getPlayerName(),
+              ready: reconnecting ? pk.ready : false,
+              joinedAt: pk.joinedAt,
+            });
             if (result && result !== "ok") throw new Error("Presence not acknowledged");
           } catch {
             fail("Could not join. Retry or check server settings.");
@@ -1021,9 +1084,11 @@
           if (channel !== pk.channel) return;
           clearConnectTimer();
           pk.connected = true;
-          pk.ready = false;
-          ui.setReadyButtonLabel(false);
-          ui.setPkStatus(`Connected to room ${roomCode}. Share this code with your opponent.`);
+          if (!reconnecting) {
+            pk.ready = false;
+            ui.setReadyButtonLabel(false);
+            ui.setPkStatus(`Connected to room ${roomCode}. Share this code with your opponent.`);
+          }
           syncPresenceMembers();
           sendLobbyState(true);
           ui.renderOpponent();

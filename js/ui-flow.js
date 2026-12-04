@@ -6,10 +6,14 @@
     // ---------- Overlay / mode flow ----------
     function updateStartButtonLabel() {
       const mode = game.selectedMode;
-      ui.setText(
-        els.startButton,
-        mode === "pk" ? (pk.ready ? "Cancel Ready" : "Ready for PK") : mode === "farm" ? "Start Farm" : "Start",
-      );
+      const label = mode === "pk"
+        ? pk.botDifficulty && pk.countdownActive
+          ? `Cancel Bot (${pk.countdownRemaining || 3}s)`
+          : pk.countdownActive
+            ? `Cancel Ready (${pk.countdownRemaining || 3}s)`
+            : pk.ready ? "Cancel Ready" : "Ready for PK"
+        : mode === "farm" ? "Start Farm" : "Start";
+      ui.setText(els.startButton, label);
     }
 
     function setReadyButtonLabel(ready) {
@@ -21,15 +25,21 @@
       els.overlay.dataset.result = mode;
       ui.refreshWallet();
       const income = els.overlay.querySelector("[data-round-income]");
-      income.hidden = mode === "farm";
+      income.hidden = false;
       if (mode === "hunting") {
         const coins = game.flockCoins + game.comboCoins + game.taskRewardCoins;
         income.textContent = "+" + coins + " coins (" + game.flockCoins + " flock · " +
           game.comboCoins + " combo · " + game.taskRewardCoins + " daily) · Loot worth " +
           storage.bagTotalValue(game.lootEarnedThisRun) + " coins at Market";
+      } else if (mode === "farm") {
+        const marketValue = storage.bagTotalValue(farm.harvest);
+        income.textContent = "+" + farm.earnings + (farm.earnings === 1 ? " harvest coin" : " harvest coins") +
+          " · Harvest worth " + marketValue + " coins at Market";
       } else if (mode === "pk") {
         const paid = pk.match.earnings;
         income.textContent = "+" + paid + (paid === 1 ? " coin" : " coins") + " from confirmed kills · Loot paid directly";
+      } else {
+        income.hidden = true;
       }
       const summary = els.overlay.querySelector("[data-result-summary]");
       summary.replaceChildren(...cards.map(([label, value]) =>
@@ -51,9 +61,9 @@
     }
 
     function defaultStatusFor(mode) {
-      if (pk.connected) return null;
+      if (pk.connected || pk.botDifficulty) return null;
       if (mode === "pk") return "Connect to a room, then both players press Ready.";
-      if (mode === "farm") return "Farm Defense: plant carrots, protect crops, then sell harvest in Market.";
+      if (mode === "farm") return null;
       return "Enter the same room code on two devices.";
     }
 
@@ -61,10 +71,11 @@
       if (game.running) return;
       if (!["hunting", "pk", "farm"].includes(mode)) return;
       if (mode !== "pk" && (pk.connectTimer !== null || pk.connectionFailed)) modes.pk.leavePkRoom();
-      if (mode !== "pk" && (pk.botDifficulty || pk.countdownActive)) {
+      if (mode !== "pk" && (pk.ready || pk.botDifficulty || pk.countdownActive)) {
         modes.pk.cancelPkCountdown("Countdown canceled.", true);
         pk.botDifficulty = null;
         pk.ready = false;
+        setReadyButtonLabel(false);
         modes.pk.sendLobbyState(true);
       }
       game.selectedMode = mode;
@@ -81,6 +92,7 @@
       updateStartButtonLabel();
       const status = defaultStatusFor(mode);
       if (status) ui.setPkStatus(status);
+      ui.updateLoadoutDisplay();
       ui.renderPanelsForView();
       ui.updateHud();
       ui.draw();
@@ -186,7 +198,6 @@
       );
       els.overlay.classList.remove("hidden");
       els.overlay.scrollTop = 0;
-      ui.setPkStatus("Farm harvest was added to Bag. Open Market to sell crops.");
     }
 
     function showPkResults() {
@@ -199,7 +210,7 @@
       const p1 = pk.match.scores.player1 || 0;
       const p2 = pk.match.scores.player2 || 0;
       const localFirst = pk.role !== "player2";
-      const rivalName = game.ghost?.name || pk.match.players[localFirst ? "player2" : "player1"];
+      const rivalName = game.ghost?.name || ui.safeName(pk.match.players[localFirst ? "player2" : "player1"], "Opponent");
       const shots = game.runHits + game.runMisses;
       showSettlement("pk", [["You", localFirst ? p1 : p2], [rivalName, game.ghost?.score ?? (localFirst ? p2 : p1)],
         ["Accuracy", shots ? Math.round(game.runHits * 100 / shots) + "%" : "—"],
