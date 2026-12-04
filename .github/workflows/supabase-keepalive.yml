@@ -1,4 +1,6 @@
 name: Supabase keepalive
+# Note: GitHub disables scheduled workflows after 60 days without repo commits;
+# re-enable or trigger manually via workflow_dispatch if the repo stays idle.
 on:
   schedule:
     - cron: '0 3 */5 * *'

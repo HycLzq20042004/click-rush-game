@@ -161,7 +161,14 @@
         game.selectedBuff = els.buffSelect.value;
         ui.updateLoadoutDisplay();
       });
-      on(els.cropSelect, "change", () => { game.selectedCrop = els.cropSelect.value || "carrot"; });
+      on(els.cropSelect, "change", () => {
+        game.selectedCrop = els.cropSelect.value || "carrot";
+        if (els.farmActiveCrop) els.farmActiveCrop.value = els.cropSelect.value;
+      });
+      on(els.farmActiveCrop, "change", () => {
+        game.selectedCrop = els.farmActiveCrop.value || "carrot";
+        if (els.cropSelect) els.cropSelect.value = els.farmActiveCrop.value;
+      });
       on(els.touchReload, "click", () => modes.hunting.manualReload());
       on(els.touchPause, "click", togglePause);
       document.querySelectorAll("[data-bot]").forEach(button =>

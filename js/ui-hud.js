@@ -22,8 +22,11 @@
       const crops = Object.entries(config.specialCrops);
       game.selectedBuff = options(els.buffSelect, "No buff", crops.map(([id, crop]) =>
         [id, id, crop.name + " · " + crop.effect]), game.selectedBuff);
-      game.selectedCrop = options(els.cropSelect, "Carrot · free", crops.map(([id, crop]) =>
-        [id, crop.seed, crop.name]), game.selectedCrop) || "carrot";
+      const cropEntries = crops.map(([id, crop]) => [id, crop.seed, crop.name]);
+      game.selectedCrop = options(els.cropSelect, "Carrot · free", cropEntries, game.selectedCrop) || "carrot";
+      if (els.farmActiveCrop) {
+        options(els.farmActiveCrop, "Carrot · free", cropEntries, game.selectedCrop);
+      }
       if (els.buffNotice) {
         const armed = config.specialCrops[game.selectedBuff];
         els.buffNotice.hidden = !armed || game.selectedMode !== "hunting";
@@ -65,6 +68,8 @@
     function updateHud(opts = {}) {
       els.opponentPanel.hidden = !(game.running && (game.activeMode === "pk" || game.ghost));
       const mode = currentViewMode();
+      if (els.scoreLabel) ui.setText(els.scoreLabel, mode === "farm" ? "Birds" : "Score");
+      if (els.farmActiveCrop) els.farmActiveCrop.hidden = !(game.running && game.activeMode === "farm");
       if (mode === "farm") {
         const inFarm = farm.active || farm.phase === "ended";
         ui.setText(els.score, inFarm ? farm.birdsDefeated : 0);
@@ -360,6 +365,7 @@
     }
 
     return {
+      refreshFarmOptions,
       refreshWallet,
       updateLoadoutDisplay,
       updateHud,

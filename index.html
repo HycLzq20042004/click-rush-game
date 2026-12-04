@@ -13,13 +13,13 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-pk7">
+  <link rel="stylesheet" href="style.css?v=2.4.0-pk8">
 </head>
 <body>
   <main class="game-shell">
     <section class="hud" aria-label="game stats">
       <div>
-        <span class="label">Score</span>
+        <span id="scoreLabel" class="label">Score</span>
         <strong id="score">0</strong>
       </div>
       <div>
@@ -96,18 +96,20 @@
               <p id="pkLobbyNotice" class="helper-text" role="status" aria-live="polite" hidden></p>
             </div>
           </div>
-          <div id="resultPanel" class="result-panel hidden" aria-label="round result">
-            <div><span class="label">Player</span><strong id="resultPlayer">Player</strong></div>
-            <div><span class="label">Score</span><strong id="resultScore">0</strong></div>
-            <div><span class="label">Flocks</span><strong id="resultBosses">0 / 3</strong></div>
-            <div><span class="label">Best Combo</span><strong id="resultCombo">x0</strong></div>
-            <div><span class="label">Clear Time</span><strong id="resultTime">-</strong></div>
-            <div><span class="label">Difficulty</span><strong id="resultDifficulty">Normal</strong></div>
-            <div><span class="label">Coins earned</span><strong id="resultCoins">+0</strong></div>
-            <div><span class="label">Accuracy</span><strong id="resultAccuracy">0%</strong></div>
-            <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
-          </div>
-          <button id="startButton" type="button">Start</button>
+          <details id="resultDetails" class="result-details" hidden>
+            <summary>Run details</summary>
+            <div id="resultPanel" class="result-panel" aria-label="round result">
+              <div><span class="label">Player</span><strong id="resultPlayer">Player</strong></div>
+              <div><span class="label">Score</span><strong id="resultScore">0</strong></div>
+              <div><span class="label">Flocks</span><strong id="resultBosses">0 / 6</strong></div>
+              <div><span class="label">Best Combo</span><strong id="resultCombo">x0</strong></div>
+              <div><span class="label">Clear Time</span><strong id="resultTime">-</strong></div>
+              <div><span class="label">Difficulty</span><strong id="resultDifficulty">Normal</strong></div>
+              <div><span class="label">Coins earned</span><strong id="resultCoins">+0</strong></div>
+              <div><span class="label">Accuracy</span><strong id="resultAccuracy">0%</strong></div>
+              <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
+            </div>
+          </details>
           <div data-result-wallet>
             <p data-round-income hidden></p>
             <p data-upgrade-hint hidden></p>
@@ -115,7 +117,10 @@
             <button type="button" data-result-store="market">Sell loot</button>
             <button type="button" data-result-store="shop">Gun Shop</button>
           </div>
-          <button type="button" data-result-menu class="ghost-button">Back to Menu</button>
+          <div class="result-actions">
+            <button id="startButton" type="button">Start</button>
+            <button type="button" data-result-menu class="ghost-button">Back to Menu</button>
+          </div>
           <div id="pkResultActions" class="pk-result-actions hidden">
             <button id="restartPkButton" type="button">Restart PK</button>
             <button id="backToMenuButton" class="ghost-button" type="button">Back to Menu</button>
@@ -155,6 +160,7 @@
       </section>
 
       <div class="controls-buttons">
+        <select id="farmActiveCrop" class="farm-seed-select" aria-label="Active farm seed" hidden></select>
         <button id="restartButton" type="button">Restart</button>
         <button id="pauseButton" class="ghost-button" type="button" disabled>Pause</button>
         <button id="quitButton" class="ghost-button" type="button" disabled>Quit</button>
@@ -388,25 +394,25 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-pk7"></script>
-  <script src="js/challenge.js?v=2.4.0-pk7"></script>
-  <script src="js/storage.js?v=2.4.0-pk7"></script>
-  <script src="js/audio.js?v=2.4.0-pk7"></script>
-  <script src="js/state.js?v=2.4.0-pk7"></script>
-  <script src="js/art-sprites.js?v=2.4.0-pk7"></script>
-  <script src="js/art-scene.js?v=2.4.0-pk7"></script>
-  <script src="js/art-catalog.js?v=2.4.0-pk7"></script>
-  <script src="js/renderer.js?v=2.4.0-pk7"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-pk7"></script>
-  <script src="js/modes/farm.js?v=2.4.0-pk7"></script>
-  <script src="js/modes/pk.js?v=2.4.0-pk7"></script>
-  <script src="js/ui-hud.js?v=2.4.0-pk7"></script>
-  <script src="js/ui-flow.js?v=2.4.0-pk7"></script>
-  <script src="js/ui-progress.js?v=2.4.0-pk7"></script>
-  <script src="js/ui-menus.js?v=2.4.0-pk7"></script>
-  <script src="js/ui-input.js?v=2.4.0-pk7"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-pk7"></script>
-  <script src="js/ui.js?v=2.4.0-pk7"></script>
-  <script src="js/main.js?v=2.4.0-pk7"></script>
+  <script src="js/config.js?v=2.4.0-pk8"></script>
+  <script src="js/challenge.js?v=2.4.0-pk8"></script>
+  <script src="js/storage.js?v=2.4.0-pk8"></script>
+  <script src="js/audio.js?v=2.4.0-pk8"></script>
+  <script src="js/state.js?v=2.4.0-pk8"></script>
+  <script src="js/art-sprites.js?v=2.4.0-pk8"></script>
+  <script src="js/art-scene.js?v=2.4.0-pk8"></script>
+  <script src="js/art-catalog.js?v=2.4.0-pk8"></script>
+  <script src="js/renderer.js?v=2.4.0-pk8"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-pk8"></script>
+  <script src="js/modes/farm.js?v=2.4.0-pk8"></script>
+  <script src="js/modes/pk.js?v=2.4.0-pk8"></script>
+  <script src="js/ui-hud.js?v=2.4.0-pk8"></script>
+  <script src="js/ui-flow.js?v=2.4.0-pk8"></script>
+  <script src="js/ui-progress.js?v=2.4.0-pk8"></script>
+  <script src="js/ui-menus.js?v=2.4.0-pk8"></script>
+  <script src="js/ui-input.js?v=2.4.0-pk8"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-pk8"></script>
+  <script src="js/ui.js?v=2.4.0-pk8"></script>
+  <script src="js/main.js?v=2.4.0-pk8"></script>
 </body>
 </html>

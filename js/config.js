@@ -304,7 +304,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-pk7",
+    clientVersion: "2.4.0-pk8",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,

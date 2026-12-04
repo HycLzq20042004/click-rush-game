@@ -7,6 +7,7 @@
     let mode = "";
     let elapsed = 0;
     let completed = null;
+    let lastGhostScore = 0;
 
     function readChallenge(search) {
       try {
@@ -52,6 +53,7 @@
       mode = game.activeMode;
       elapsed = 0;
       completed = null;
+      lastGhostScore = 0;
       recording = mode === "hunting" || mode === "pk"
         ? protocol.recorder(mode, mode === "pk" ? "standard" : game.difficulty) : null;
       els.challengeInvite.hidden = true;
@@ -96,7 +98,22 @@
       const limit = game.ghost?.seconds || (mode === "pk" ? pk.match.duration : 90);
       elapsed = recording.tick(Math.min(dt, Math.max(0, limit - elapsed)), localScore());
       if (!game.ghost) return;
-      if (mode === "pk") pk.match.scores.player2 = protocol.scoreAt(game.ghost, elapsed);
+      if (mode === "pk") {
+        const nextScore = protocol.scoreAt(game.ghost, elapsed);
+        pk.match.scores.player2 = nextScore;
+        const target = pk.match.birds.find((b) => b.alive && b.type !== "bomb" && b.x > 40 && b.x < 680);
+        if (nextScore > lastGhostScore) {
+          lastGhostScore = nextScore;
+          Object.assign(pk.match.rivalAim, {
+            x: target ? 720 - target.x : 360 + Math.sin(elapsed * 2.1) * 140,
+            y: target ? target.y : 165 + Math.cos(elapsed * 1.7) * 55,
+            flash: 0.14,
+          });
+        } else if (target) {
+          pk.match.rivalAim.x = 720 - target.x;
+          pk.match.rivalAim.y = target.y;
+        }
+      }
       renderGhostScores();
       if (mode === "hunting" && elapsed >= limit) modes.hunting.endHunting("challenge");
     }

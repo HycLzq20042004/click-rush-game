@@ -57,6 +57,8 @@
       ui.clearChallengeView();
       ui.setText(els.overlayTitle, DEFAULT_TITLE);
       ui.setText(els.overlayText, "");
+      els.resultDetails.hidden = true;
+      els.resultDetails.open = false;
       els.resultPanel.classList.add("hidden");
       els.pkResultActions.classList.add("hidden");
       els.startButton.classList.remove("hidden");
@@ -106,6 +108,8 @@
       ui.closeMenu();
       ui.beginChallengeRun();
       els.overlay.classList.add("hidden");
+      els.resultDetails.hidden = true;
+      els.resultDetails.open = false;
       els.resultPanel.classList.add("hidden");
       els.pkResultActions.classList.add("hidden");
       els.startButton.classList.remove("hidden");
@@ -137,8 +141,8 @@
       const totalShots = game.runHits + game.runMisses;
       const accuracy = totalShots > 0 ? Math.round((game.runHits / totalShots) * 100) : 0;
       const cards = game.ghost
-        ? [["You", game.score], [game.ghost.name, game.ghost.score]]
-        : [["Final score", game.score], ["Flocks cleared", game.flocksDefeated + " / " + flocks.length]];
+        ? [["You", game.score], [game.ghost.name, game.ghost.score], ["Accuracy", `${accuracy}%`], ["Best combo", `×${game.bestCombo}`]]
+        : [["Final score", game.score], ["Flocks", `${game.flocksDefeated} / ${flocks.length}`], ["Accuracy", `${accuracy}%`], ["Best combo", `×${game.bestCombo}`]];
       showSettlement("hunting", cards);
       const lootText = storage.formatLootList(game.lootEarnedThisRun, "No birds collected");
       ui.setText(els.resultPlayer, game.playerName);
@@ -165,13 +169,15 @@
             ? "New Top Score"
             : "Time Up";
       const lead = game.clearTime
-        ? `${game.playerName}, you cleared every flock in ${ui.formatTime(game.clearTime)}.`
+        ? `${game.playerName} cleared every flock in ${ui.formatTime(game.clearTime)} (${stateApi.getDifficulty().label}).`
         : reason === "quit"
-          ? `${game.playerName}, you quit with ${game.score} points.`
-          : `${game.playerName}, final score ${game.score}.`;
+          ? `${game.playerName} ended early on ${stateApi.getDifficulty().label}.`
+          : `${game.playerName} finished ${stateApi.getDifficulty().label}.`;
 
       ui.setText(els.overlayTitle, title);
-      ui.setText(els.overlayText, `${lead} Loot added to Hunting Bag. ${rankText}`);
+      ui.setText(els.overlayText, `${lead} ${rankText}`);
+      els.resultDetails.hidden = false;
+      els.resultDetails.open = false;
       els.resultPanel.classList.remove("hidden");
       els.pkResultActions.classList.add("hidden");
       els.startButton.classList.remove("hidden");
@@ -190,6 +196,8 @@
         ["Birds defeated", farm.birdsDefeated], ["Coins earned", "+" + farm.earnings]
       ]);
       const harvest = storage.formatLootList(farm.harvest, "No crops");
+      els.resultDetails.hidden = true;
+      els.resultDetails.open = false;
       els.resultPanel.classList.add("hidden");
       els.pkResultActions.classList.remove("hidden");
       els.startButton.classList.add("hidden");
@@ -219,6 +227,8 @@
       showSettlement("pk", [["You", localFirst ? p1 : p2], [rivalName, game.ghost?.score ?? (localFirst ? p2 : p1)],
         ["Accuracy", shots ? Math.round(game.runHits * 100 / shots) + "%" : "—"],
         ["Best combo", "×" + game.bestCombo], ["Coins earned", "+" + pk.match.earnings]]);
+      els.resultDetails.hidden = true;
+      els.resultDetails.open = false;
       els.resultPanel.classList.add("hidden");
       els.startButton.classList.add("hidden");
       els.pkResultActions.classList.remove("hidden");

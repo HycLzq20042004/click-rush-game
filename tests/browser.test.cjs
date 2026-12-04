@@ -933,3 +933,34 @@ browserTest("mid-run Settings auto-pauses and blocks save import, while Bot rema
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownActive), false);
 });
+
+browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round and shows Birds HUD label", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.click("#startButton");
+  await page.click("#quitButton");
+  assert.equal(await page.locator("[data-result-summary] > div").count(), 4);
+  assert.equal(await page.locator("#resultDetails").evaluate((el) => !el.hidden && !el.open), true);
+  await page.click("#resultDetails summary");
+  assert.equal(await page.isVisible("#resultPanel"), true);
+  await page.click("[data-result-menu]");
+
+  // Supply one Golden Seed and one Shield Berry Seed; switch mid-round and verify depletion fallback notice.
+  await page.evaluate(() => BirdRush.debug.storage.addLootToBag({ gold_seed: 1, berry_seed: 1 }));
+  await page.click('[data-mode="farm"]');
+  assert.equal(await page.textContent("#scoreLabel"), "Birds");
+  await page.click("#startButton");
+  assert.equal(await page.isVisible("#farmActiveCrop"), true);
+  await page.selectOption("#farmActiveCrop", "golden_carrot");
+  await stageClick(page, 115, 425);
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[0].crop.cropType), "golden_carrot");
+  assert.match(await page.textContent("#achievementToast"), /last seed/i);
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.selectedCrop), "carrot");
+  await page.selectOption("#farmActiveCrop", "shield_berry");
+  await stageClick(page, 235, 425);
+  assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[1].crop.cropType), "shield_berry");
+  await page.click("#quitButton");
+  await page.click("#backToMenuButton");
+  await page.click('[data-mode="hunting"]');
+  assert.equal(await page.textContent("#scoreLabel"), "Score");
+});

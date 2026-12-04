@@ -61,8 +61,11 @@
       if (plot.crop && plot.crop.status !== "dead") return false;
 
       const special = config.specialCrops[game.selectedCrop];
-      const cropType = special && storage.consumeItem(special.seed) ? game.selectedCrop : "carrot";
+      const consumed = Boolean(special && storage.consumeItem(special.seed));
+      const cropType = consumed ? game.selectedCrop : "carrot";
       const cropName = config.getMarketItem(cropType).name;
+      const exhaustedSelected = Boolean(special && (!consumed || !(storage.getHuntingBag()[special.seed] > 0)));
+      if (exhaustedSelected) game.selectedCrop = "carrot";
       plot.crop = {
         id: `carrot-${farm.nextCropId++}`,
         cropType,
@@ -77,7 +80,13 @@
       stateApi.addFloatingText(replanted ? "Replanted!" : "Planted!", center.x, center.y - 26, replanted ? "#ffe066" : "#86efac");
       stateApi.emit("soil",center.x,center.y,7);
       audio.playSound("plant");
-      ui.showToast(`${cropName} planted`, "");
+      const toastMsg = special && !consumed
+        ? `Out of ${special.name} seeds — planted Carrot`
+        : exhaustedSelected
+          ? `${cropName} planted (last seed — switched to Carrot)`
+          : `${cropName} planted`;
+      ui.showToast(toastMsg, "");
+      ui.refreshFarmOptions?.();
       return true;
     }
 
