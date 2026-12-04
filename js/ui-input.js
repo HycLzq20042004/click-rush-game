@@ -8,6 +8,7 @@
         if (!pk.connected) {
           ui.setPkStatus("Connect to a room before starting Two Player PK.");
           ui.showToast("Enter a room code and press Connect first", "");
+          ui.openMenu("online", els.startButton);
           els.pkRoomInput.focus();
           return;
         }
@@ -103,7 +104,8 @@
       const mute = document.querySelector("[data-mute]");
       game.muted = storage.getItem("audio-muted") === "true";
       const syncMute = () => {
-        mute.textContent = game.muted ? "🔇" : "♪";
+        mute.textContent = game.muted ? "♩" : "♪";
+        mute.setAttribute("aria-label", game.muted ? "Unmute audio" : "Mute audio");
         mute.setAttribute("aria-pressed", String(game.muted));
       };
       syncMute();
@@ -129,10 +131,6 @@
           game.muted || !game.hitSoundEnabled || !game.sfxVolume;
         audio.sync();
       });
-      document.querySelectorAll("[data-journal]").forEach(tab => on(tab,"click",() => {
-        document.querySelectorAll("[data-journal]").forEach(button => button.setAttribute("aria-pressed", String(button === tab)));
-        document.querySelectorAll("[data-sheet]").forEach(panel => { panel.hidden = panel.dataset.sheet !== tab.dataset.journal; });
-      }));
       on(els.acceptChallenge, "click", ui.startGhost);
       on(els.replayChallenge, "click", ui.startGhost);
       on(els.shareChallenge, "click", () => {
@@ -203,7 +201,15 @@
       modeButtons.forEach((button) => on(button, "click", () => ui.setMode(button.dataset.mode)));
       difficultyButtons.forEach((button) => on(button, "click", () => ui.setDifficulty(button.dataset.difficulty)));
 
-      on(els.connectPkButton, "click", () => modes.pk.connectPkRoom());
+      function joinRoom() {
+        if (!els.pkRoomInput.value.trim()) {
+          const bytes = crypto.getRandomValues(new Uint8Array(4));
+          els.pkRoomInput.value = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+        }
+        ui.openMenu("online", els.connectPkButton);
+        modes.pk.connectPkRoom();
+      }
+      on(els.connectPkButton, "click", joinRoom);
       on(els.pkRecovery.querySelector("[data-retry-pk]"), "click", () => modes.pk.connectPkRoom());
       on(els.pkRecovery.querySelector("[data-practice-pk]"), "click", () => modes.pk.challengeBot("easy"));
       const configurePk = els.pkRecovery.querySelector("[data-configure-pk]");
@@ -215,7 +221,7 @@
       on(els.leavePkButton, "click", () => modes.pk.leavePkRoom());
       on(els.readyPkButton, "click", () => modes.pk.togglePkReady());
       on(els.pkRoomInput, "keydown", (event) => {
-        if (event.key === "Enter") modes.pk.connectPkRoom();
+        if (event.key === "Enter") joinRoom();
       });
       on(els.pkRoomInput, "input", () => {
         els.pkRoomInput.value = els.pkRoomInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12);
@@ -225,16 +231,12 @@
         if (modes.pk) modes.pk.sendLobbyState(true);
       });
 
-      const menuButtons = [
-        [els.openAppearanceButton, "appearance"],
-        [els.openShopButton, "shop"],
-        [els.openBagButton, "bag"],
-        [els.openHuntingBagButton, "hunting-bag"],
-        [els.openMarketButton, "market"],
-        [els.openAchievementsButton, "achievements"],
-        [els.openSettingsButton, "settings"],
-      ];
-      menuButtons.forEach(([button, name]) => on(button, "click", () => ui.openMenu(name, button)));
+      const menuButtons = [els.openShopButton, els.openBagButton, els.openHuntingBagButton,
+        els.openMarketButton, els.openAchievementsButton, els.openSettingsButton, els.openAppearanceButton,
+        ...document.querySelectorAll("[data-open]:not([id])")];
+      menuButtons.forEach(button => {
+        on(button, "click", () => ui.openMenu(button.dataset.open, button));
+      });
       on(els.menuCloseButton, "click", ui.closeMenu);
       on(els.menuOverlay, "click", (event) => {
         if (event.target === els.menuOverlay) ui.closeMenu();
@@ -312,6 +314,18 @@
         if (event.target === els.tutorialOverlay) ui.closeTutorial();
       });
       on(document, "keydown", (event) => {
+        if (event.key === "Tab") {
+          const dialog = [els.menuOverlay, els.tutorialOverlay].find(el => !el.classList.contains("hidden"));
+          if (dialog) {
+            const controls = Array.from(dialog.querySelectorAll("button:not(:disabled), input:not(:disabled), select, textarea, summary"))
+              .filter(el => el.getClientRects().length);
+            const first = controls[0], last = controls.at(-1);
+            if (event.shiftKey && document.activeElement === first || !event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              (event.shiftKey ? last : first).focus();
+            }
+          }
+        }
         if (event.key === "Escape") {
           if (!els.menuOverlay.classList.contains("hidden")) ui.closeMenu();
           else if (!els.tutorialOverlay.classList.contains("hidden")) ui.closeTutorial();

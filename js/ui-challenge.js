@@ -15,7 +15,8 @@
         if (location.href.length > 2048) throw new Error("Link too long");
         ui.setText(els.challengeBrief, `${invite.name} challenges you to ${invite.mode} (${invite.difficulty}). Beat ${invite.score} in ${invite.seconds}s. Farm buffs disabled.`);
         els.challengeInvite.hidden = false;
-        els.overlay.scrollTop = 0;
+        document.querySelector('.dock [data-open="online"]').setAttribute("data-notice", "");
+        if (els.tutorialOverlay.classList.contains("hidden")) ui.openMenu("online");
       } catch {
         invite = null;
         els.challengeInvite.hidden = true;
@@ -35,6 +36,7 @@
 
     function startGhost() {
       if (!invite || game.running) return;
+      document.querySelector('.dock [data-open="online"]').removeAttribute("data-notice");
       modes.pk.leavePkRoom();
       ui.setMode(invite.mode);
       if (invite.mode === "hunting") {

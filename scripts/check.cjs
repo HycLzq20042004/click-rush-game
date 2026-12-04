@@ -65,6 +65,23 @@ const classes = new Set([...css.matchAll(/\.([a-zA-Z_-][\w-]*)/g)].map(match => 
 for (const cls of classes) {
   assert.match(html + runtime, new RegExp("(?<![\\w-])" + cls + "(?![\\w-])"), "Unused CSS class " + cls);
 }
+const dock = html.match(/<nav class="dock"[^>]*>([\s\S]*?)<\/nav>/)[1];
+const dockItems = [...dock.matchAll(/data-open="([^"]+)"[^>]*><img src="(assets\/icons\/[^"]+\.svg)"/g)];
+assert.equal(dockItems.length, 9);
+assert.equal(new Set(dockItems.map(item => item[1])).size, 9);
+for (const [, , file] of dockItems) {
+  const svg = fs.readFileSync(file, "utf8");
+  assert.match(svg, /viewBox="0 0 32 32"/);
+  assert.match(svg, /stroke="#262320"/);
+}
+const uiSource = fs.readFileSync("js/ui.js", "utf8");
+const registered = [...uiSource.match(/const ids = \[([\s\S]*?)\];/)[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
+for (const id of registered) assert.ok(ids.includes(id), "Missing registered ID " + id);
+for (const match of css.matchAll(/(?:^|[,\s:(])#([a-zA-Z][\w-]*)(?=[\s.{:[,)])/gm)) {
+  if (!/^(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(match[1]))
+    assert.ok(ids.includes(match[1]), "Missing CSS target " + match[1]);
+}
+console.log("Nine SVG Dock actions and targets verified");
 const readme = fs.readFileSync("README.md", "utf8");
 const links = [...readme.matchAll(/(?:\]\(|(?:src|href)=")([^\s")]+)/g)].map(match => match[1]);
 for (const link of links.filter(link => !/^(?:https?:|#)/.test(link))) {

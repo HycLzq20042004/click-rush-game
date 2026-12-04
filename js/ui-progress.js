@@ -46,7 +46,9 @@
     }
 
     function renderAchievements() {
-      els.achievementList.replaceChildren(...achievementCards());
+      const seen = new Set((storage.getItem("bird-rush-seen-badges") || "").split(","));
+      const hasNew = storage.getUnlockedAchievements().some(id => !seen.has(id));
+      els.openAchievementsButton.toggleAttribute("data-notice", hasNew);
     }
 
     function unlockAchievement(id) {
@@ -112,6 +114,7 @@
     function renderDailyReward() {
       const state = storage.getDailyState();
       els.claimDailyButton.disabled = state.rewardClaimed;
+      document.querySelector('[data-open="tasks"]').toggleAttribute("data-notice", !state.rewardClaimed);
       ui.setText(els.claimDailyButton, state.rewardClaimed ? "Claimed" : `Claim +${config.dailyRewardCoins}`);
       ui.setText(
         els.dailyRewardText,

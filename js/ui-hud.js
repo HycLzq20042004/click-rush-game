@@ -47,7 +47,7 @@
     }
 
     function updateHud(opts = {}) {
-      els.opponentPanel.hidden = !(game.selectedMode === 'pk' || pk.connected || pk.botDifficulty || game.ghost);
+      els.opponentPanel.hidden = !(game.running && (game.activeMode === "pk" || game.ghost));
       const mode = currentViewMode();
       if (mode === "farm" && (farm.active || farm.phase === "ended")) {
         ui.setText(els.score, farm.birdsDefeated);
@@ -184,7 +184,7 @@
     }
 
     function renderOpponent() {
-      els.opponentPanel.hidden = !(game.selectedMode === 'pk' || pk.connected || pk.botDifficulty || game.ghost);
+      els.opponentPanel.hidden = !(game.running && (game.activeMode === "pk" || game.ghost));
       els.pkRecovery.hidden = !pk.connectionFailed;
       if (ui.renderGhostScores()) {
         els.opponentPanel.setAttribute("aria-label", "Ghost opponent");

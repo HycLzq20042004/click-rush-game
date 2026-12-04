@@ -48,6 +48,8 @@ Settings → Transfer save copies a versioned code for progress, settings, daily
 
 ## Economy & Progression
 
+The main screen keeps the HUD, 3:2 playfield and tool dock in one viewport. Open a dock tool for its paper dialog. Escape, the close button, or the backdrop returns to the field. During a round the dock becomes the restart, pause and quit controls.
+
 - **Hunting Bag & Market:** Defeated birds (Normal, Tough, Golden) and harvested Carrots are stored in your Hunting Bag and sold in the Market for coins.
 - **Gun Shop & Weapon Backpack:** Spend coins on guns with larger magazines, higher damage (up to 5 damage to counter 4–5 HP Hard flocks), and faster reload speeds.
 - **Daily Bonus & Tasks:** Claim a daily coin bonus and complete per-run Hunting tasks for extra coins.
@@ -74,7 +76,7 @@ Golden kills have a 50% seed-drop chance. Every tenth combo hit also has a 35% c
 | Golden Carrot | 18 s | Double reload speed for the first 15 s |
 | Shield Berry | 14 s | Keep your combo through one missed shot |
 
-Select a harvested crop before starting a run to consume it. Human PK always uses its standard loadout. Open **Career & Achievements** to inspect lifetime totals and badges. Older saves retain their leaderboard combo records. Other lifetime counters begin with the first tracked event.
+Select a harvested crop in **Backpack** before starting a run to consume it. Human PK always uses its standard loadout. Open **Career & Achievements** to inspect lifetime totals and badges. Older saves retain their leaderboard combo records. Other lifetime counters begin with the first tracked event.
 
 ## Project Structure
 

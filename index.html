@@ -8,37 +8,50 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-field2">
+  <link rel="stylesheet" href="style.css?v=2.4.0-screen1">
 </head>
 <body>
   <main class="game-shell">
     <section class="hud" aria-label="game stats">
       <div>
-        <span class="label" data-art="target">Score</span>
+        <span class="label">Score</span>
         <strong id="score">0</strong>
       </div>
       <div>
-        <span class="label" data-art="sun">Time</span>
+        <span class="label">Time</span>
         <strong><span id="time">65</span>s</strong>
       </div>
       <div>
-        <span class="label" data-art="summit">Best</span>
+        <span class="label">Best</span>
         <strong id="best">0</strong>
       </div>
       <div>
-        <span class="label" data-art="comet">Combo</span>
+        <span class="label">Combo</span>
         <strong id="combo">x0</strong>
       </div>
       <div>
-        <span class="label" data-art="reticle">Ammo</span>
+        <span class="label">Ammo</span>
         <strong id="powerStatus">Ready</strong>
       </div>
-      <div><span class="label">Coins</span><strong id="coinBalance">0 coins</strong></div>
+      <div><span class="label">Wallet</span><strong id="coinBalance">0 coins</strong></div>
       <button type="button" data-mute aria-label="Mute audio">♪</button>
+      <button type="button" data-open="settings" aria-label="Settings"><img src="assets/icons/settings.svg" alt=""></button>
     </section>
 
     <section class="stage-wrap">
       <canvas id="game" width="720" height="480" aria-label="Bird Rush game area"></canvas>
+      <section id="opponentPanel" class="opponent-panel" aria-label="Match score" hidden>
+        <div class="opponent-grid">
+          <div>
+            <span class="label">You</span>
+            <strong><span id="pkPlayerOneName">Waiting</span> <span id="pkPlayerOneScore">0</span></strong>
+          </div>
+          <div>
+            <span class="label">Opponent</span>
+            <strong><span id="pkPlayerTwoName">Waiting</span> <span id="pkPlayerTwoScore">0</span></strong>
+          </div>
+        </div>
+      </section>
       <span id="ghostStatus" hidden></span>
       <div class="touch-tools" id="touchTools" hidden>
         <button id="touchReload" type="button" aria-label="Reload">↻</button>
@@ -46,200 +59,97 @@
       </div>
       <div id="overlay" class="overlay">
         <div class="overlay-inner">
-        <div data-result-art aria-hidden="true"></div>
-        <h1 id="overlayTitle">Bird Rush</h1>
-        <p id="overlayText">Pick a mode, tune your hunter, and clear every flying flock.</p>
-        <section data-result-summary aria-label="Round results"></section>
-        <div id="challengeInvite" hidden>
-          <p id="challengeBrief"></p>
-          <button id="acceptChallenge" data-art="ghost" type="button">Play Ghost challenge</button>
-        </div>
-        <div id="challengeResult" hidden>
-          <label>Challenge nickname <input id="challengeName" maxlength="32" autocomplete="off"></label>
-          <button id="shareChallenge" type="button">Copy challenge link</button>
-          <button id="replayChallenge" type="button" hidden>Race again</button>
-          <input id="challengeFallback" aria-label="Challenge link to copy" readonly hidden>
-        </div>
-        <div class="setup-panel" aria-label="game setup">
-          <label class="field">
-            <span class="label">Player</span>
-            <input id="playerNameInput" maxlength="14" placeholder="Player" autocomplete="off">
-          </label>
-          <div class="field">
-            <span class="label">Mode</span>
-            <div class="mode-picker" aria-label="mode selector">
-              <button class="mode-button active" type="button" data-mode="hunting" data-art="hunting">Hunting</button>
-              <button class="mode-button" type="button" data-mode="pk" data-art="pk">Two Player PK</button>
-              <button class="mode-button" type="button" data-mode="farm" data-art="farm">Farm Defense</button>
+          <div data-result-art aria-hidden="true"></div>
+          <h1 id="overlayTitle">Bird Rush</h1>
+          <p id="overlayText"></p>
+          <section data-result-summary aria-label="Round results"></section>
+          <div id="challengeResult" hidden>
+            <label>Challenge nickname <input id="challengeName" maxlength="32" autocomplete="off"></label>
+            <button id="shareChallenge" type="button">Copy challenge link</button>
+            <button id="replayChallenge" type="button" hidden>Race again</button>
+            <input id="challengeFallback" aria-label="Challenge link to copy" readonly hidden>
+          </div>
+          <div class="setup-panel" aria-label="Game setup">
+            <div class="mode-picker" aria-label="Game mode">
+              <button type="button" data-mode="hunting" class="mode-button active">Hunting</button>
+              <button type="button" data-mode="pk" class="mode-button">Two Player PK</button>
+              <button type="button" data-mode="farm" class="mode-button">Farm Defense</button>
+            </div>
+            <div data-for="hunting" class="difficulty-picker" aria-label="Difficulty">
+              <button type="button" class="difficulty-button" data-difficulty="easy">Easy</button>
+              <button type="button" class="difficulty-button active" data-difficulty="normal">Normal</button>
+              <button type="button" class="difficulty-button" data-difficulty="hard">Hard</button>
+            </div>
+            <label data-for="farm" hidden>Seeds <select id="cropSelect"></select></label>
+            <div data-for="pk" hidden data-room-home>
+              <div class="pk-connect" data-room-row>
+                <input id="pkRoomInput" maxlength="12" aria-label="Room code" placeholder="Room code" autocomplete="off">
+                <button id="connectPkButton" type="button">Join / Create</button>
+                <button type="button" data-open="online" data-bot-entry>Bot</button>
+              </div>
             </div>
           </div>
-          <div class="field" data-for="hunting">
-            <span class="label">Difficulty (Hunting)</span>
-            <div class="difficulty-picker" aria-label="difficulty selector">
-              <button class="difficulty-button" type="button" data-difficulty="easy">Easy</button>
-              <button class="difficulty-button active" type="button" data-difficulty="normal">Normal</button>
-              <button class="difficulty-button" type="button" data-difficulty="hard">Hard</button>
-            </div>
+          <div id="resultPanel" class="result-panel hidden" aria-label="round result">
+            <div><span class="label">Player</span><strong id="resultPlayer">Player</strong></div>
+            <div><span class="label">Score</span><strong id="resultScore">0</strong></div>
+            <div><span class="label">Flocks</span><strong id="resultBosses">0 / 3</strong></div>
+            <div><span class="label">Best Combo</span><strong id="resultCombo">x0</strong></div>
+            <div><span class="label">Clear Time</span><strong id="resultTime">-</strong></div>
+            <div><span class="label">Difficulty</span><strong id="resultDifficulty">Normal</strong></div>
+            <div><span class="label">Coins earned</span><strong id="resultCoins">+0</strong></div>
+            <div><span class="label">Accuracy</span><strong id="resultAccuracy">0%</strong></div>
+            <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
           </div>
-          <div class="field" data-for="hunting">
-            <span class="label">Appearance</span>
-            <div class="loadout-row">
-              <strong id="appearanceSummary">Male | Classic | Coral</strong>
-            </div>
-            <button id="openAppearanceButton" data-art="classic" class="ghost-button" type="button">Appearance</button>
+          <button id="startButton" type="button">Start</button>
+          <div data-result-wallet>
+            <span>Wallet · <strong data-result-balance></strong></span>
+            <button type="button" data-result-store="market">Sell loot</button>
+            <button type="button" data-result-store="shop">Gun Shop</button>
           </div>
-          <div class="field">
-            <span class="label" data-for="hunting">Weapon</span>
-            <div class="loadout-row" data-for="hunting">
-              <strong id="selectedWeaponName">Starter 2</strong>
-            </div>
-            <div class="menu-buttons">
-              <button id="openShopButton" data-art="starter-2" type="button">Gun Shop</button>
-              <button id="openBagButton" data-art="bag" class="ghost-button" type="button">Weapon Backpack</button>
-              <button id="openHuntingBagButton" data-art="wing" class="ghost-button" type="button">Hunting Bag</button>
-              <button id="openMarketButton" data-art="market" class="ghost-button" type="button">Market</button>
-              <button id="openAchievementsButton" data-art="normal-clear" class="ghost-button" type="button">Career &amp; Achievements</button>
-              <button id="openSettingsButton" data-art="settings" class="ghost-button" type="button">Settings</button>
-            </div>
+          <button type="button" data-result-menu class="ghost-button">Back to Menu</button>
+          <div id="pkResultActions" class="pk-result-actions hidden">
+            <button id="restartPkButton" type="button">Restart PK</button>
+            <button id="backToMenuButton" class="ghost-button" type="button">Back to Menu</button>
           </div>
-          <div class="field">
-            <label data-for="hunting" data-art="shield_berry">Hunting / Bot buff <select id="buffSelect"></select></label>
-            <label data-for="farm" data-art="gold_seed">Farm seeds <select id="cropSelect"></select></label>
-            <small data-for="pk">Fair play: farm buffs are disabled in Online PK.</small>
-          </div>
-          <div class="field" data-for="pk">
-            <span class="label">Online PK</span>
-            <div class="pk-connect">
-              <input id="pkRoomInput" maxlength="12" placeholder="Room code" autocomplete="off">
-              <button id="connectPkButton" type="button">Connect</button>
-              <button id="leavePkButton" class="ghost-button" type="button">Leave</button>
-              <button id="readyPkButton" class="ghost-button" type="button">Ready</button>
-            </div>
-            <div class="pk-connect">
-              <button id="inviteButton" class="ghost-button" type="button" disabled>Copy invite link</button>
-              <button data-art="practice" data-bot="easy" type="button">Easy Bot</button>
-              <button data-art="practice" data-bot="hard" type="button">Hard Bot</button>
-            </div>
-            <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
-            <span id="pkStatus" class="helper-text" role="status" aria-live="polite">Enter the same room code on two devices.</span>
-            <div id="pkRecovery" hidden>
-              <button type="button" data-retry-pk>Retry connection</button>
-              <button type="button" data-practice-pk>Practice with Bot</button>
-              <button type="button" data-configure-pk>Server settings</button>
-            </div>
-          </div>
-        </div>
-        <div id="resultPanel" class="result-panel hidden" aria-label="round result">
-          <div><span class="label">Player</span><strong id="resultPlayer">Player</strong></div>
-          <div><span class="label">Score</span><strong id="resultScore">0</strong></div>
-          <div><span class="label">Flocks</span><strong id="resultBosses">0 / 3</strong></div>
-          <div><span class="label">Best Combo</span><strong id="resultCombo">x0</strong></div>
-          <div><span class="label">Clear Time</span><strong id="resultTime">-</strong></div>
-          <div><span class="label">Difficulty</span><strong id="resultDifficulty">Normal</strong></div>
-          <div><span class="label">Coins earned</span><strong id="resultCoins">+0</strong></div>
-          <div><span class="label">Accuracy</span><strong id="resultAccuracy">0%</strong></div>
-          <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
-        </div>
-        <button id="startButton" type="button">Start</button>
-        <div data-result-wallet>
-          <span>Wallet · <strong data-result-balance></strong></span>
-          <button type="button" data-result-store="market">Sell loot</button>
-          <button type="button" data-result-store="shop">Gun Shop</button>
-        </div>
-        <button type="button" data-result-menu class="ghost-button">Back to Menu</button>
-        <div id="pkResultActions" class="pk-result-actions hidden">
-          <button id="restartPkButton" type="button">Restart PK</button>
-          <button id="backToMenuButton" class="ghost-button" type="button">Back to Menu</button>
-        </div>
         </div>
       </div>
     </section>
 
+    <nav class="dock" aria-label="Field tools">
+      <button type="button" id="openShopButton" data-open="shop" aria-haspopup="dialog" title="Gun Shop"><img src="assets/icons/gun-shop.svg" alt=""><span>Gun Shop</span></button>
+      <button type="button" id="openBagButton" data-open="bag" aria-haspopup="dialog" title="Backpack"><img src="assets/icons/backpack.svg" alt=""><span>Backpack</span></button>
+      <button type="button" id="openHuntingBagButton" data-open="hunting-bag" aria-haspopup="dialog" title="Hunting Bag"><img src="assets/icons/hunting-bag.svg" alt=""><span>Hunting Bag</span></button>
+      <button type="button" id="openMarketButton" data-open="market" aria-haspopup="dialog" title="Market"><img src="assets/icons/market.svg" alt=""><span>Market</span></button>
+      <button type="button" data-open="leaderboard" aria-haspopup="dialog" title="Leaderboard"><img src="assets/icons/leaderboard.svg" alt=""><span>Leaderboard</span></button>
+      <button type="button" id="openAchievementsButton" data-open="achievements" aria-haspopup="dialog" title="Achievements"><img src="assets/icons/achievements.svg" alt=""><span>Achievements</span></button>
+      <button type="button" data-open="tasks" aria-haspopup="dialog" title="Daily Tasks"><img src="assets/icons/daily-tasks.svg" alt=""><span>Daily Tasks</span></button>
+      <button type="button" data-open="online" aria-haspopup="dialog" title="Online / Ghost"><img src="assets/icons/online-ghost.svg" alt=""><span>Online / Ghost</span></button>
+      <button type="button" id="openSettingsButton" data-open="settings" aria-haspopup="dialog" title="Settings"><img src="assets/icons/settings.svg" alt=""><span>Settings</span></button>
+    </nav>
     <section class="controls" aria-label="game controls">
+      <section class="boss-panel" aria-label="current wave">
+        <div id="bossIcon" class="boss-icon" aria-hidden="true"></div>
+        <div class="boss-info">
+          <div class="boss-heading">
+            <div>
+              <span id="bossStage" class="label">Flock 1 / 6</span>
+              <h2 id="bossName">Garden Sparrow</h2>
+              <p id="bossSkillText" class="boss-skill">Pattern: steady flight</p>
+            </div>
+            <strong id="bossHealthText">0 / 0 birds</strong>
+          </div>
+          <div class="boss-health" aria-label="wave progress">
+            <div id="bossHealthFill" class="boss-health-fill"></div>
+          </div>
+          <div id="bossDamageText" class="boss-damage" aria-live="polite"></div>
+        </div>
+      </section>
+
       <div class="controls-buttons">
         <button id="restartButton" type="button">Restart</button>
         <button id="pauseButton" class="ghost-button" type="button" disabled>Pause</button>
         <button id="quitButton" class="ghost-button" type="button" disabled>Quit</button>
       </div>
-      <p>Tip: click/tap to fire, R or right-click to reload, P to pause solo runs, Esc to close menus.</p>
-    </section>
-
-    <section id="opponentPanel" class="opponent-panel" aria-label="online opponent">
-      <div class="opponent-heading">
-        <div>
-          <span class="label">Online PK</span>
-          <h2 id="opponentTitle">No opponent connected</h2>
-        </div>
-        <strong id="pkOutcome">Solo mode</strong>
-      </div>
-      <div class="opponent-grid">
-        <div><span class="label">Opponent</span><strong id="opponentName">Waiting</strong></div>
-        <div><span class="label">Score</span><strong id="opponentScore">0</strong></div>
-        <div><span class="label">Flocks</span><strong id="opponentBosses">0 / 0</strong></div>
-        <div><span class="label">Status</span><strong id="opponentTime">-</strong></div>
-        <div>
-          <span class="label">You</span>
-          <strong><span id="pkPlayerOneName">Waiting</span> <span id="pkPlayerOneScore">0</span></strong>
-        </div>
-        <div>
-          <span class="label">Opponent</span>
-          <strong><span id="pkPlayerTwoName">Waiting</span> <span id="pkPlayerTwoScore">0</span></strong>
-        </div>
-        <div><span class="label">You Are</span><strong id="pkRoleLabel">Not joined</strong></div>
-        <div><span class="label">Frenzy</span><strong id="pkFrenzyLabel">Off</strong></div>
-      </div>
-    </section>
-
-    <section class="boss-panel" aria-label="current wave">
-      <div id="bossIcon" class="boss-icon" aria-hidden="true"></div>
-      <div class="boss-info">
-        <div class="boss-heading">
-          <div>
-            <span id="bossStage" class="label">Flock 1 / 6</span>
-            <h2 id="bossName">Garden Sparrow</h2>
-            <p id="bossSkillText" class="boss-skill">Pattern: steady flight</p>
-          </div>
-          <strong id="bossHealthText">0 / 0 birds</strong>
-        </div>
-        <div class="boss-health" aria-label="wave progress">
-          <div id="bossHealthFill" class="boss-health-fill"></div>
-        </div>
-        <div id="bossDamageText" class="boss-damage" aria-live="polite"></div>
-      </div>
-    </section>
-
-    <nav aria-label="Field journal"><button type="button" data-journal="0" aria-pressed="true">Leaderboard</button> <button type="button" data-journal="1" aria-pressed="false">Achievements</button> <button type="button" data-journal="2" aria-pressed="false">Daily Tasks</button></nav>
-    <section data-sheet="0" class="leaderboard" aria-label="local leaderboard">
-      <div class="leaderboard-heading">
-        <div>
-          <span class="label">Local</span>
-          <h2 id="leaderboardTitle">Normal Leaderboard</h2>
-        </div>
-        <button id="clearLeaderboardButton" class="ghost-button" type="button">Clear</button>
-      </div>
-      <ol id="leaderboardList" class="leaderboard-list"></ol>
-    </section>
-
-    <section data-sheet="1" hidden class="achievements" aria-label="achievements">
-      <div class="leaderboard-heading">
-        <div>
-          <span class="label">Progress</span>
-          <h2>Achievements</h2>
-        </div>
-      </div>
-      <div id="achievementList" class="achievement-list"></div>
-    </section>
-
-    <section data-sheet="2" hidden class="tasks" aria-label="daily tasks">
-      <div class="leaderboard-heading">
-        <div>
-          <span class="label" data-art="coins">Daily (Hunting runs)</span>
-          <h2>Tasks</h2>
-        </div>
-        <button id="claimDailyButton" class="ghost-button" type="button">Claim +20</button>
-      </div>
-      <p id="dailyRewardText" class="helper-dark">Come back each day for a coin bonus.</p>
-      <div id="taskList" class="task-list"></div>
     </section>
 
     <div id="achievementToast" class="achievement-toast hidden" role="status" aria-live="polite"></div>
@@ -266,10 +176,87 @@
             <span id="menuEyebrow" class="label">Loadout</span>
             <h2 id="menuTitle">Shop</h2>
           </div>
-          <button id="menuCloseButton" class="ghost-button" type="button">Close</button>
+          <button id="menuCloseButton" class="ghost-button" type="button" aria-label="Close">×</button>
         </div>
         <div id="menuCoinBalance" class="menu-coins">0 coins</div>
-        <div id="menuContent" class="menu-content"></div>
+        <div class="menu-scroll">
+          <section data-pane="settings" hidden>
+            <label class="field">Player name <input id="playerNameInput" maxlength="14" placeholder="Player" autocomplete="off"></label>
+          </section>
+          <section data-pane="bag" class="loadout" hidden>
+            <strong id="selectedWeaponName"></strong>
+            <span id="appearanceSummary"></span>
+            <button type="button" data-open="appearance" id="openAppearanceButton">Appearance</button>
+            <label>Hunting / Bot buff <select id="buffSelect"></select></label>
+          </section>
+          <section data-pane="online" hidden>
+            <div data-room-lobby></div>
+            <div class="pk-connect">
+              <button id="leavePkButton" class="ghost-button" type="button">Leave</button>
+              <button id="readyPkButton" class="ghost-button" type="button">Ready</button>
+            </div>
+            <div class="pk-connect">
+              <button id="inviteButton" class="ghost-button" type="button" disabled>Copy invite link</button>
+              <button data-art="practice" data-bot="easy" type="button">Easy Bot</button>
+              <button data-art="practice" data-bot="hard" type="button">Hard Bot</button>
+            </div>
+            <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
+            <span id="pkStatus" class="helper-text" role="status" aria-live="polite">Enter the same room code on two devices.</span>
+            <div id="pkRecovery" hidden>
+              <button type="button" data-retry-pk>Retry connection</button>
+              <button type="button" data-practice-pk>Practice with Bot</button>
+              <button type="button" data-configure-pk>Server settings</button>
+            </div>
+            <details class="lobby-details">
+              <summary>Room and opponent</summary>
+              <div class="opponent-heading">
+                <div>
+                  <span class="label">Online PK</span>
+                  <h2 id="opponentTitle">No opponent connected</h2>
+                </div>
+                <strong id="pkOutcome">Solo mode</strong>
+              </div>
+              <div class="opponent-grid">
+                <div><span class="label">Opponent</span><strong id="opponentName">Waiting</strong></div>
+                <div><span class="label">Score</span><strong id="opponentScore">0</strong></div>
+                <div><span class="label">Flocks</span><strong id="opponentBosses">0 / 0</strong></div>
+                <div><span class="label">Status</span><strong id="opponentTime">-</strong></div>
+                <div><span class="label">You Are</span><strong id="pkRoleLabel">Not joined</strong></div>
+                <div><span class="label">Frenzy</span><strong id="pkFrenzyLabel">Off</strong></div>
+              </div>
+            </details>
+            <p>Fair play: farm buffs are disabled in Online PK.</p>
+            <div id="challengeInvite" hidden>
+              <p id="challengeBrief"></p>
+              <button id="acceptChallenge" data-art="ghost" type="button">Play Ghost challenge</button>
+            </div>
+            <p>Open a challenge link to race a Ghost. Share your own from a finished hunt or PK match.</p>
+          </section>
+          <section data-pane="leaderboard" hidden class="leaderboard" aria-label="local leaderboard">
+            <div class="leaderboard-heading">
+              <div>
+                <span class="label">Local</span>
+                <h2 id="leaderboardTitle">Normal Leaderboard</h2>
+              </div>
+              <button id="clearLeaderboardButton" class="ghost-button" type="button">Clear</button>
+            </div>
+            <ol id="leaderboardList" class="leaderboard-list"></ol>
+          </section>
+
+          <section data-pane="tasks" hidden class="tasks" aria-label="daily tasks">
+            <div class="leaderboard-heading">
+              <div>
+                <span class="label" data-art="coins">Daily (Hunting runs)</span>
+                <h3>Daily bonus</h3>
+              </div>
+              <button id="claimDailyButton" class="ghost-button" type="button">Claim +20</button>
+            </div>
+            <p id="dailyRewardText" class="helper-dark">Come back each day for a coin bonus.</p>
+            <div id="taskList" class="task-list"></div>
+          </section>
+
+          <div id="menuContent" class="menu-content"></div>
+        </div>
       </div>
     </div>
   </main>
@@ -330,25 +317,25 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-field2"></script>
-  <script src="js/challenge.js?v=2.4.0-field2"></script>
-  <script src="js/storage.js?v=2.4.0-field2"></script>
-  <script src="js/audio.js?v=2.4.0-field2"></script>
-  <script src="js/state.js?v=2.4.0-field2"></script>
-  <script src="js/art-sprites.js?v=2.4.0-field2"></script>
-  <script src="js/art-scene.js?v=2.4.0-field2"></script>
-  <script src="js/art-catalog.js?v=2.4.0-field2"></script>
-  <script src="js/renderer.js?v=2.4.0-field2"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-field2"></script>
-  <script src="js/modes/farm.js?v=2.4.0-field2"></script>
-  <script src="js/modes/pk.js?v=2.4.0-field2"></script>
-  <script src="js/ui-hud.js?v=2.4.0-field2"></script>
-  <script src="js/ui-flow.js?v=2.4.0-field2"></script>
-  <script src="js/ui-progress.js?v=2.4.0-field2"></script>
-  <script src="js/ui-menus.js?v=2.4.0-field2"></script>
-  <script src="js/ui-input.js?v=2.4.0-field2"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-field2"></script>
-  <script src="js/ui.js?v=2.4.0-field2"></script>
-  <script src="js/main.js?v=2.4.0-field2"></script>
+  <script src="js/config.js?v=2.4.0-screen1"></script>
+  <script src="js/challenge.js?v=2.4.0-screen1"></script>
+  <script src="js/storage.js?v=2.4.0-screen1"></script>
+  <script src="js/audio.js?v=2.4.0-screen1"></script>
+  <script src="js/state.js?v=2.4.0-screen1"></script>
+  <script src="js/art-sprites.js?v=2.4.0-screen1"></script>
+  <script src="js/art-scene.js?v=2.4.0-screen1"></script>
+  <script src="js/art-catalog.js?v=2.4.0-screen1"></script>
+  <script src="js/renderer.js?v=2.4.0-screen1"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-screen1"></script>
+  <script src="js/modes/farm.js?v=2.4.0-screen1"></script>
+  <script src="js/modes/pk.js?v=2.4.0-screen1"></script>
+  <script src="js/ui-hud.js?v=2.4.0-screen1"></script>
+  <script src="js/ui-flow.js?v=2.4.0-screen1"></script>
+  <script src="js/ui-progress.js?v=2.4.0-screen1"></script>
+  <script src="js/ui-menus.js?v=2.4.0-screen1"></script>
+  <script src="js/ui-input.js?v=2.4.0-screen1"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-screen1"></script>
+  <script src="js/ui.js?v=2.4.0-screen1"></script>
+  <script src="js/main.js?v=2.4.0-screen1"></script>
 </body>
 </html>

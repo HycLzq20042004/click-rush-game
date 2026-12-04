@@ -288,7 +288,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-field2",
+    clientVersion: "2.4.0-screen1",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,

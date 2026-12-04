@@ -18,7 +18,7 @@
       "resultPanel", "resultPlayer", "resultScore", "resultBosses", "resultCombo", "resultTime",
       "resultDifficulty", "resultCoins", "resultAccuracy", "resultLoot", "bossIcon", "bossStage",
       "bossName", "bossSkillText", "bossHealthText", "bossHealthFill", "bossDamageText",
-      "achievementList", "achievementToast", "claimDailyButton", "dailyRewardText", "taskList",
+      "achievementToast", "claimDailyButton", "dailyRewardText", "taskList",
       "tutorialOverlay", "tutorialCloseButton", "appearanceSummary", "openAppearanceButton",
       "selectedWeaponName", "coinBalance", "openShopButton", "openBagButton", "openHuntingBagButton",
       "openMarketButton", "openAchievementsButton", "openSettingsButton", "menuOverlay", "menuEyebrow",

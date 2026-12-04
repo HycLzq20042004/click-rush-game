@@ -7,7 +7,7 @@ const { pathToFileURL } = require("node:url");
 const root = path.resolve(__dirname, "..");
 const fileUrl = pathToFileURL(path.join(root, "index.html")).href;
 const chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".ico": "image/x-icon", ".mp3": "audio/mpeg" };
+const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".mp3": "audio/mpeg" };
 
 async function withBrowser(run) {
   const browser = await chromium.launch({
@@ -16,7 +16,7 @@ async function withBrowser(run) {
   const server = http.createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url, "http://localhost").pathname;
-      if (!/^\/(?:index\.html|style\.css|js\/[\w/-]+\.js|assets\/[\w/-]+\.(?:ico|png|mp3))?$/.test(pathname)) {
+      if (!/^\/(?:index\.html|style\.css|js\/[\w/-]+\.js|assets\/[\w/-]+\.(?:ico|png|mp3|svg))?$/.test(pathname)) {
         res.writeHead(404).end();
         return;
       }

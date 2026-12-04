@@ -2,8 +2,6 @@
   function createFlow(context, ui) {
     const { config, stateApi, storage, modes, els, modeButtons, game, pk, farm } = context;
     const DEFAULT_TITLE = "Bird Rush";
-    const DEFAULT_TEXT = "Pick a mode, tune your hunter, and clear every flying flock.";
-
 
     // ---------- Overlay / mode flow ----------
     function updateStartButtonLabel() {
@@ -34,7 +32,7 @@
       delete els.overlay.dataset.result;
       ui.clearChallengeView();
       ui.setText(els.overlayTitle, DEFAULT_TITLE);
-      ui.setText(els.overlayText, DEFAULT_TEXT);
+      ui.setText(els.overlayText, "");
       els.resultPanel.classList.add("hidden");
       els.pkResultActions.classList.add("hidden");
       els.startButton.classList.remove("hidden");
@@ -60,7 +58,11 @@
       }
       game.selectedMode = mode;
       document.querySelectorAll("[data-for]").forEach(el => { el.hidden = el.dataset.for !== mode; });
-      modeButtons.forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
+      modeButtons.forEach(button => {
+        const selected = button.dataset.mode === mode;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-pressed", String(selected));
+      });
       if (farm.phase === "ended") stateApi.resetFarm();
       if (!pk.match.active && pk.match.phase !== "idle") stateApi.resetPkMatch(pk.match.players);
       game.viewMode = mode;

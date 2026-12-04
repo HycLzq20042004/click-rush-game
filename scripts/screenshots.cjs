@@ -66,6 +66,7 @@ withBrowser(async (browser) => {
   await capture("hunting");
 
   await page.click("#quitButton");
+  await page.click("[data-result-menu]");
   await page.click('[data-mode="farm"]');
   // Seed inventory belongs only to this throwaway browser profile.
   await page.evaluate(() => BirdRush.debug.storage.addLootToBag({ gold_seed: 2 }));

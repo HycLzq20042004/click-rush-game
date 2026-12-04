@@ -3,6 +3,20 @@
     const { config, stateApi, storage, audio, modes, els, difficultyButtons, game, pk } = context;
 
     let lastMenuOpener = null;
+    const roomRow = document.querySelector("[data-room-row]");
+    const roomHome = document.querySelector("[data-room-home]");
+    const roomLobby = document.querySelector("[data-room-lobby]");
+    const panes = Array.from(els.menuOverlay.querySelectorAll("[data-pane]"));
+    function backgroundInert(active) {
+      for (const child of els.menuOverlay.parentElement.children) {
+        if (child !== els.menuOverlay && child !== els.tutorialOverlay && child !== els.achievementToast) child.inert = active;
+      }
+    }
+    function journal(title, eyebrow) {
+      ui.setText(els.menuTitle, title);
+      ui.setText(els.menuEyebrow, eyebrow);
+      els.menuContent.replaceChildren();
+    }
 
     // ---------- Loadout / appearance / settings ----------
     function equipWeapon(id) {
@@ -59,7 +73,11 @@
       if (!config.difficulties[difficulty] || game.running) return;
       game.difficulty = difficulty;
       storage.setItem(config.storageKeys.difficulty, difficulty);
-      difficultyButtons.forEach((button) => button.classList.toggle("active", button.dataset.difficulty === difficulty));
+      difficultyButtons.forEach(button => {
+        const selected = button.dataset.difficulty === difficulty;
+        button.classList.toggle("active", selected);
+        button.setAttribute("aria-pressed", String(selected));
+      });
       game.timeLeft = stateApi.getDifficulty().duration;
       game.score = 0;
       game.combo = 0;
@@ -187,6 +205,9 @@
     }
 
     const menuRenderers = {
+      leaderboard() { journal("Leaderboard", "Field records"); },
+      tasks() { journal("Daily Tasks", "Field journal"); ui.renderDailyReward(); ui.renderTasks(); },
+      online() { journal("Online PK / Ghost", "Multiplayer"); },
       shop() {
         ui.setText(els.menuEyebrow, "Coins");
         ui.setText(els.menuTitle, "Gun Shop");
@@ -202,6 +223,8 @@
       "hunting-bag": () => inventoryView(false),
       market: () => inventoryView(true),
       achievements() {
+        storage.setItem("bird-rush-seen-badges", storage.getUnlockedAchievements().join(","));
+        ui.renderAchievements();
         ui.setText(els.menuEyebrow, "Lifetime");
         ui.setText(els.menuTitle, "Career & Achievements");
         const stats = storage.getCareer();
@@ -255,7 +278,12 @@
     function renderMenu(name) {
       const renderFn = menuRenderers[name];
       if (!renderFn) return;
+      const changed = els.menuOverlay.dataset.menu !== name;
+      const target = name === "online" ? roomLobby : roomHome;
+      if (roomRow.parentElement !== target) target.append(roomRow);
+      for (const pane of panes) pane.hidden = pane.dataset.pane !== name;
       renderFn();
+      if (changed) els.menuContent.parentElement.scrollTop = 0;
       els.menuOverlay.dataset.menu = name;
       ui.updateLoadoutDisplay();
     }
@@ -266,7 +294,11 @@
     }
 
     function openMenu(name, opener) {
-      lastMenuOpener = opener || document.activeElement;
+      if (els.menuOverlay.classList.contains("hidden")) {
+        lastMenuOpener = opener || document.querySelector('.dock [data-open="online"]');
+      }
+      if (name === "online" && game.selectedMode !== "pk") ui.setMode("pk");
+      backgroundInert(true);
       els.menuOverlay.classList.remove("hidden");
       renderMenu(name);
       els.menuCloseButton.focus();
@@ -275,12 +307,15 @@
     function closeMenu() {
       if (els.menuOverlay.classList.contains("hidden")) return;
       els.menuOverlay.classList.add("hidden");
+      roomHome.append(roomRow);
+      backgroundInert(false);
       if (lastMenuOpener && typeof lastMenuOpener.focus === "function") lastMenuOpener.focus();
       lastMenuOpener = null;
     }
 
     function showTutorialIfNeeded() {
       if (storage.getItem(config.storageKeys.tutorialSeen) === "true") return;
+      backgroundInert(true);
       els.tutorialOverlay.classList.remove("hidden");
       els.tutorialCloseButton.focus();
     }
@@ -288,6 +323,9 @@
     function closeTutorial() {
       storage.setItem(config.storageKeys.tutorialSeen, "true");
       els.tutorialOverlay.classList.add("hidden");
+      backgroundInert(false);
+      if (!els.challengeInvite.hidden) openMenu("online");
+      else els.startButton.focus();
     }
 
     function restoreSettings() {

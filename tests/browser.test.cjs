@@ -122,6 +122,7 @@ browserTest("invite prefill, offline Bot countdown, full match and rematch", asy
   assert.equal(await page.inputValue("#pkRoomInput"), "SKY-7");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.selectedMode), "pk");
   await page.clock.install();
+  await page.click('[data-bot-entry]');
   await page.click('[data-bot="easy"]');
   await page.clock.runFor(3500);
   assert.equal(await page.textContent("#pkPlayerTwoName"), "Bot (easy)");
@@ -142,14 +143,16 @@ browserTest("invite prefill, offline Bot countdown, full match and rematch", asy
 browserTest("save transfer UI rejects corruption and restores an exported player", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
-  await page.fill("#playerNameInput", "燕子");
   await page.click("#openSettingsButton");
+  await page.fill("#playerNameInput", "燕子");
+  await page.locator("#playerNameInput").blur();
   await page.click("[data-export-save]");
   const code = await page.inputValue("[data-save-code]");
   assert.ok(code.length > 50);
   await page.click("#menuCloseButton");
-  await page.fill("#playerNameInput", "Changed");
   await page.click("#openSettingsButton");
+  await page.fill("#playerNameInput", "Changed");
+  await page.locator("#playerNameInput").blur();
   page.on("dialog", dialog => dialog.accept());
   await page.fill("[data-save-code]", "bad");
   await page.click("[data-import-save]");
@@ -165,9 +168,9 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
   await page.click("#tutorialCloseButton");
   // Supply a harvested crop and a stationary target; drive the run through real pointer events.
   await page.evaluate(() => BirdRush.debug.storage.addLootToBag({ golden_carrot: 1 }));
-  await page.click("#openHuntingBagButton");
-  await page.click("#menuCloseButton");
+  await page.click("#openBagButton");
   await page.selectOption("#buffSelect", "golden_carrot");
+  await page.click("#menuCloseButton");
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.fastReloadLeft > 0), true);
   await page.evaluate(() => {
@@ -181,7 +184,9 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
   assert.match(await page.textContent("#powerStatus"), /Rush/);
   await page.click("#quitButton");
   await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
+  assert.ok(await page.locator("#openAchievementsButton").evaluate(el => el.hasAttribute("data-notice")));
   await page.click("#openAchievementsButton");
+  assert.equal(await page.locator("#openAchievementsButton").evaluate(el => el.hasAttribute("data-notice")), false);
   assert.match(await page.textContent(".career-grid"), /Accuracy100%/);
   assert.equal(await page.locator("#menuContent .achievement-item").count(), 16);
   assert.ok(await page.locator("#menuContent .unlocked").filter({ hasText: "Gold Fever" }).isVisible());
@@ -201,6 +206,7 @@ browserTest("PK timeout offers server settings, retry and offline Bot after disc
   assert.ok(await page.locator("[data-pk-url]").isVisible());
   assert.ok(await page.locator("[data-pk-key]").isVisible());
   await page.click("#menuCloseButton");
+  await page.click('.dock [data-open="online"]');
   await page.click("[data-retry-pk]");
   await page.waitForFunction(() => window.pkTransport.attempts.length === 2);
   await page.evaluate(() => window.pkTransport.attempts[1].notify("SUBSCRIBED"));
@@ -448,9 +454,9 @@ browserTest("a successful WebSocket upgrade and channel join each start a fresh 
 
 browserTest("journal and device audio preferences", async (page,url) => {
   await page.goto(url); await page.click("#tutorialCloseButton");
-  await page.click('[data-journal="1"]');
-  assert.ok(await page.isVisible('[data-sheet="1"]'));
-  assert.equal(await page.isVisible('[data-sheet="0"]'),false);
+  await page.click("#openAchievementsButton");
+  assert.equal(await page.locator("#menuContent .achievement-item").count(), 16);
+  await page.keyboard.press("Escape");
   await page.click("[data-mute]"); await page.click("#openSettingsButton");
   for(const key of ["bgm","sfx"]) await page.locator('[data-volume="'+key+'"]').fill("32");
   await page.reload(); await page.click("#openSettingsButton");
@@ -485,19 +491,92 @@ browserTest("all six supplied music files decode and settlement phrases play ove
   }
 });
 
-browserTest("mode controls follow the selected mode without scrolling the desktop overlay", async (page, url) => {
+for (const [width, height] of [[1280,720], [1440,900], [320,568], [390,844], [844,390], [568,320]]) {
+  browserTest(`HUD, stage and Dock fit ${width} × ${height} in all three modes`, async (page, url) => {
+    await page.goto(url);
+    await page.click("#tutorialCloseButton");
+    for (const mode of ["hunting", "farm", "pk"]) {
+      await page.click('[data-mode="' + mode + '"]');
+      const metrics = await page.evaluate(() => {
+        const root = document.scrollingElement;
+        const stage = document.querySelector("canvas").getBoundingClientRect();
+        const card = document.querySelector(".overlay-inner").getBoundingClientRect();
+        const overlay = document.querySelector("#overlay");
+        const visible = selector => Array.from(document.querySelectorAll(selector)).every(el => {
+          const r = el.getBoundingClientRect();
+          return r.width && r.height && r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+        });
+        return {
+          fits: root.scrollHeight <= root.clientHeight && root.scrollWidth <= root.clientWidth,
+          menuFits: overlay.scrollHeight <= overlay.clientHeight + 1 && card.top >= stage.top - 1 && card.bottom <= stage.bottom + 1,
+          centerError: Math.max(Math.abs(stage.x + stage.width / 2 - innerWidth / 2), Math.abs(stage.y + stage.height / 2 - innerHeight / 2)),
+          aspectError: Math.abs(stage.width / stage.height - 1.5),
+          controlsVisible: visible(".hud, .dock button, #startButton"),
+        };
+      });
+      assert.ok(metrics.fits && metrics.menuFits && metrics.controlsVisible, JSON.stringify({mode, ...metrics}));
+      assert.ok(metrics.centerError <= 1 && metrics.aspectError < .001);
+      assert.equal(await page.isVisible("#pkRoomInput"), mode === "pk");
+      assert.equal(await page.isVisible("#cropSelect"), mode === "farm");
+      assert.equal(await page.isVisible(".difficulty-picker"), mode === "hunting");
+      assert.equal(await page.isVisible("#buffSelect"), false);
+      assert.equal(await page.isVisible("#opponentPanel"), false);
+    }
+  }, { viewport: { width, height } });
+}
+
+browserTest("Dock dialogs, reward notices, scroll ownership and focus return", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
-  for (const mode of ["pk", "farm", "hunting"]) {
-    await page.click('[data-mode="' + mode + '"]');
-    assert.equal(await page.isVisible("#pkRoomInput"), mode === "pk");
-    assert.equal(await page.isVisible("#cropSelect"), mode === "farm");
-    assert.equal(await page.isVisible("#buffSelect"), mode === "hunting");
-    assert.equal(await page.isVisible("#opponentPanel"), mode === "pk");
-    assert.ok(await page.locator("#overlay").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
-    assert.ok(await page.locator("#startButton").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  const dock = page.locator(".dock button");
+  assert.equal(await dock.count(), 9);
+  for (const opener of await dock.all()) {
+    const name = await opener.getAttribute("data-open");
+    await opener.click();
+    assert.equal(await page.locator("#menuOverlay").getAttribute("data-menu"), name);
+    assert.ok(await page.locator("#menuCloseButton").evaluate(el => el === document.activeElement));
+    if (name === "shop" || name === "achievements") {
+      await page.locator(".menu-panel").evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+      const before = await page.locator(".menu-heading").boundingBox();
+      const scrolled = await page.locator(".menu-scroll").evaluate(el => {
+        el.scrollTop = el.scrollHeight; return el.scrollTop > 0;
+      });
+      assert.ok(scrolled);
+      assert.deepEqual(await page.locator(".menu-heading").boundingBox(), before);
+      assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), 0);
+    }
+    if (name === "tasks") {
+      assert.ok(await opener.evaluate(el => el.hasAttribute("data-notice")));
+      await page.click("#claimDailyButton");
+      assert.equal(await opener.evaluate(el => el.hasAttribute("data-notice")), false);
+    }
+    if (name === "bag") {
+      await page.click("#openAppearanceButton");
+      await page.click('[data-gender="female"]');
+      assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.gender), "female");
+    }
+    if (name === "market") await page.mouse.click(4, 4);
+    else if (name === "tasks") await page.click("#menuCloseButton");
+    else await page.keyboard.press("Escape");
+    assert.equal(await page.isVisible("#menuOverlay"), false);
+    assert.ok(await opener.evaluate(el => el === document.activeElement));
   }
-}, {viewport: {width: 1440, height: 960}});
+  await page.click('[data-mode="hunting"]');
+  await page.click("#startButton");
+  assert.equal(await page.isVisible(".dock"), false);
+  assert.ok(await page.isVisible(".controls"));
+  assert.equal(await page.isVisible("#opponentPanel"), false);
+}, { viewport: { width: 1280, height: 720 } });
+
+browserTest("narrow phone dialogs keep controls within the paper sheet", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  for (const opener of await page.locator(".dock button").all()) {
+    await opener.click();
+    assert.ok(await page.locator(".menu-scroll").evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Escape");
+  }
+}, { viewport: {width: 320, height: 568} });
 
 browserTest("music crossfades and a vacant Rush slot keeps the hunting loop", async (page, url) => {
   const rate = 8000, samples = rate * 3, wav = Buffer.alloc(44 + samples * 2);
