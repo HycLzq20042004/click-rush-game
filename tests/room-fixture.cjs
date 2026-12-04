@@ -13,6 +13,7 @@ module.exports = function installRoomFixture() {
         if (isNew && localId) bus.postMessage({ type: "presence", member: members[localId][0] });
         handlers.get("presence:sync")?.();
       } else {
+        if (window.dropPkStart && data.event === "pk-start") return;
         handlers.get("broadcast:" + data.event)?.(data);
       }
     };

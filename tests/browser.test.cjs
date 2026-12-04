@@ -296,6 +296,7 @@ browserTest("offline file PK Ghost finishes, copies a Pages counter-challenge an
 browserTest("two browser players invite, ready, settle and rematch in one local test room", async (host, url) => {
   const context = host.context();
   await context.addInitScript(require("./room-fixture.cjs"));
+  await context.addInitScript(() => { window.dropPkStart = true; });
   const guest = await context.newPage();
   const guestErrors = [];
   guest.on("pageerror", error => guestErrors.push(error.message));

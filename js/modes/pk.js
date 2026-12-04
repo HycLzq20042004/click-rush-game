@@ -83,6 +83,7 @@
     let supabaseClient = null;
     let cancelLibraryLoad;
     let roomRequest = 0;
+    let missingPeerTimer = null;
 
     async function loadLibrary() {
       if (typeof document === "undefined" || window.supabase) return;
@@ -190,11 +191,7 @@
         event: "state",
         payload: buildLobbyState(),
       });
-      pk.channel.track({
-        clientId: pk.clientId,
-        name: ui.getPlayerName(),
-        ready: pk.ready,
-      }).catch(() => {});
+      // Membership is tracked once on subscribe. Ready changes travel in this state broadcast.
       ui.renderOpponent();
     }
 
@@ -767,7 +764,7 @@
       }, 1000);
     }
 
-    function syncPresenceMembers() {
+    function syncPresenceMembers(confirmDeparture = false) {
       if (!pk.channel || !pk.connected) return;
       const presenceState = pk.channel.presenceState();
       const members = [];
@@ -789,8 +786,19 @@
       }
 
       const other = members.find((m) => m.clientId !== pk.clientId);
+      if (other) {
+        clearTimeout(missingPeerTimer);
+        missingPeerTimer = null;
+      }
       if (!other && pk.opponent) {
-        // Opponent disconnected
+        if (!confirmDeparture) {
+          if (missingPeerTimer === null) missingPeerTimer = setTimeout(() => {
+            missingPeerTimer = null;
+            syncPresenceMembers(true);
+          }, 2000);
+          return;
+        }
+        // Membership is still absent after the grace period.
         const wasPlaying = pk.match.active;
         pk.opponent = null;
         if (!wasPlaying) resolvePkRole();
@@ -822,6 +830,8 @@
 
     function leavePkRoom(customMessage = null, failed = false) {
       const request = ++roomRequest;
+      clearTimeout(missingPeerTimer);
+      missingPeerTimer = null;
       clearConnectTimer();
       cancelLibraryLoad?.();
       const previousClient = supabaseClient;
@@ -953,7 +963,14 @@
 
       on("broadcast", { event: "pk-sync" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
-        if (pk.match.active && pk.role === "player2" && payload.clientId === pk.opponent?.clientId) applyPkSync(payload.match);
+        if (pk.role !== "player2" || payload.clientId !== pk.opponent?.clientId) return;
+        const match = payload.match;
+        // A ready guest can recover a missed start from the next authoritative snapshot.
+        if (!pk.match.active && pk.ready && match?.phase === "playing" && match.roundId &&
+            match.roundId !== pk.match.roundId && match.roundId === payload.roundId) {
+          startPkMatch({ roundId: match.roundId, duration: match.duration, players: match.players });
+        }
+        if (pk.match.active) applyPkSync(match);
       });
 
       function receiveAim(payload, shot) {
