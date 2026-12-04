@@ -9,15 +9,18 @@
       const label = mode === "pk"
         ? pk.botDifficulty && pk.countdownActive
           ? `Cancel Bot (${pk.countdownRemaining || 3}s)`
-          : pk.countdownActive
-            ? `Cancel Ready (${pk.countdownRemaining || 3}s)`
-            : pk.ready ? "Cancel Ready" : "Ready for PK"
+          : pk.connected
+            ? pk.countdownActive
+              ? `Starting in ${pk.countdownRemaining || 3}s`
+              : pk.ready ? "Waiting Lobby (Ready)" : "Open Waiting Lobby"
+            : "Ready for PK"
         : mode === "farm" ? "Start Farm" : "Start";
       ui.setText(els.startButton, label);
     }
 
     function setReadyButtonLabel(ready) {
-      ui.setText(els.readyPkButton, ready ? "Cancel" : "Ready");
+      ui.setText(els.readyPkButton, ready ? "Cancel Ready" : "Ready");
+      els.readyPkButton.classList.toggle("is-ready", Boolean(ready));
       updateStartButtonLabel();
     }
 
@@ -125,7 +128,8 @@
 
     function showPkLobbyWaiting() {
       backToMenu();
-      ui.setPkStatus("Ready for a rematch. Waiting for opponent...");
+      ui.openMenu("online");
+      ui.setPkStatus("Back in Waiting Lobby. Swap gear or press Ready for a rematch.");
     }
 
     function showHuntingResults(rank, reason) {

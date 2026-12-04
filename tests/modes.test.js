@@ -598,3 +598,141 @@ test("PK room eviction keeps earlier joiners over a lower-UUID newcomer and prev
     else global.window = oldWindow;
   }
 });
+
+test("PK Waiting Lobby state machine: join, weapon sync & whitelist, ready lock/reset, countdown start, leave reset, rematch to lobby", async () => {
+  const { sanitizeOpponentState } = require("../js/modes/pk.js");
+  // Illegal weapon/avatar/skin injection is sanitized to whitelisted defaults.
+  const cleaned = sanitizeOpponentState({
+    clientId: "peer-1",
+    name: "  <script>alert(1)</script>  ",
+    weapon: "bfg-9999",
+    avatar: "__proto__",
+    gender: "robot",
+    skin: "neon",
+    ready: 1,
+  });
+  assert.equal(cleaned.weapon, "starter-2");
+  assert.equal(cleaned.avatar, "classic");
+  assert.equal(cleaned.gender, "male");
+  assert.equal(cleaned.skin, "coral");
+  assert.equal(cleaned.name.length, 14);
+  assert.equal(cleaned.ready, true);
+
+  const oldWindow = global.window;
+  const handlers = new Map();
+  const sent = [];
+  const tracked = [];
+  let presenceState = {};
+  let openedLobby = 0;
+  let showedWaiting = 0;
+
+  global.window = {
+    supabase: {
+      createClient: () => ({
+        channel: () => ({
+          on(type, { event }, cb) { handlers.set(`${type}:${event}`, cb); return this; },
+          subscribe(cb) { queueMicrotask(() => cb("SUBSCRIBED")); },
+          async track(entry) { tracked.push(entry); presenceState[entry.clientId] = [entry]; return "ok"; },
+          presenceState: () => presenceState,
+          send(msg) { sent.push(msg); },
+        }),
+        async removeAllChannels() {},
+      }),
+    },
+  };
+  try {
+    const env = createStubEnv();
+    const { stateApi, storage } = env;
+    const { pk, game } = stateApi;
+    const pkApi = createPkMode({
+      stateApi,
+      storage,
+      audio: { playSound() {}, startMusic() {}, stopMusic() {} },
+      ui: {
+        getPlayerName: () => "HostPlayer",
+        safeName: (v, fb) => String(v || "").trim().slice(0, 14) || fb,
+        getRoomInputValue: () => "LOBBY1",
+        setRoomInputValue: () => {},
+        setMode: (mode) => { game.selectedMode = mode; },
+        enterPlayView: () => {},
+        updateHud: () => {},
+        renderOpponent: () => {},
+        showToast: () => {},
+        setPkStatus: () => {},
+        setReadyButtonLabel: () => {},
+        unlockAchievement: () => {},
+        showPkResults: () => {},
+        showPkLobbyWaiting: () => { showedWaiting += 1; },
+        openLobby: () => { openedLobby += 1; },
+        backToMenu: () => {},
+      },
+      huntingApi: env.hunting,
+      stopAllModes: () => { game.running = false; game.activeMode = "idle"; },
+      startLoop: () => {},
+    });
+
+    pk.clientId = "aaa-host";
+    await pkApi.connectPkRoom();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(pk.connected, true);
+    assert.equal(openedLobby, 1, "connecting opens the Waiting Lobby");
+
+    // Opponent joins and broadcasts a valid weapon followed by an invalid weapon ID.
+    handlers.get("broadcast:state")({
+      payload: { clientId: "bbb-guest", roomCode: "LOBBY1", name: "Rival", weapon: "mag-5", avatar: "ranger", ready: false },
+    });
+    assert.equal(pk.opponent.weapon, "mag-5");
+    assert.equal(pk.opponent.avatar, "ranger");
+    handlers.get("broadcast:state")({
+      payload: { clientId: "bbb-guest", roomCode: "LOBBY1", name: "Rival", weapon: "illegal-gun", ready: false },
+    });
+    assert.equal(pk.opponent.weapon, "mag-5", "illegal weapon ID never overwrites previous valid weapon");
+
+    // Local player swaps weapon and syncs gear to opponent.
+    game.weaponId = "dmg-2";
+    pkApi.syncLobbyGear();
+    assert.equal(sent.at(-1).event, "state");
+    assert.equal(sent.at(-1).payload.weapon, "dmg-2");
+    assert.equal(tracked.at(-1).weapon, "dmg-2");
+
+    // Ready + gear change resets Ready and cancels active countdown.
+    pkApi.togglePkReady();
+    assert.equal(pk.ready, true);
+    handlers.get("broadcast:state")({
+      payload: { clientId: "bbb-guest", roomCode: "LOBBY1", name: "Rival", weapon: "mag-5", ready: true },
+    });
+    assert.equal(pk.countdownActive, true, "both Ready starts synchronized countdown");
+    assert.equal(pkApi.cancelReadyForGearChange(), true);
+    assert.equal(pk.ready, false);
+    assert.equal(pk.countdownActive, false, "changing gear resets Ready and cancels countdown");
+
+    // Opponent leaving resets opponent card state and cancels countdown.
+    pkApi.togglePkReady();
+    assert.equal(pk.countdownActive, true);
+    handlers.get("broadcast:pk-leave")({
+      payload: { clientId: "bbb-guest", roomCode: "LOBBY1", name: "Rival" },
+    });
+    assert.equal(pk.opponent, null);
+    assert.equal(pk.countdownActive, false);
+
+    // Opponent rejoins, both ready, match runs and finishes, then Rematch returns to Waiting Lobby with Ready cleared.
+    handlers.get("broadcast:state")({
+      payload: { clientId: "bbb-guest", roomCode: "LOBBY1", name: "Rival", weapon: "mag-6", ready: true },
+    });
+    assert.equal(pk.countdownActive, true);
+    pkApi.startPkMatch();
+    assert.equal(pk.match.active, true);
+    pkApi.quitPkMatch();
+    assert.equal(pk.match.phase, "ended");
+    pkApi.readyForRematch();
+    assert.equal(pk.connected, true);
+    assert.equal(pk.roomCode, "LOBBY1");
+    assert.equal(pk.ready, false, "Rematch returns to Waiting Lobby with Ready cleared for gear swaps");
+    assert.equal(showedWaiting, 1);
+
+    pkApi.leavePkRoom();
+  } finally {
+    if (oldWindow === undefined) delete global.window;
+    else global.window = oldWindow;
+  }
+});

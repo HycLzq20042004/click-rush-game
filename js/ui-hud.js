@@ -204,7 +204,98 @@
       else renderFlockPanel();
     }
 
+    function setArtSlot(container, id) {
+      if (!container || container.dataset.art === id) return;
+      container.replaceChildren(root.BirdRush.art.picture(id));
+      container.dataset.art = id;
+    }
+
+    function renderLobbyWeaponDrawer() {
+      const drawer = els.pkLobbyWeaponDrawer;
+      if (!drawer) return;
+      const owned = storage.getOwnedWeaponIds();
+      drawer.replaceChildren(...owned.map((id) => {
+        const weapon = config.getWeapon(id);
+        const equipped = game.weaponId === weapon.id;
+        const btn = ui.element("button", "pk-gear-option" + (equipped ? " equipped" : ""),
+          root.BirdRush.art.picture(weapon.id),
+          ui.element("div", "",
+            ui.element("strong", "", weapon.name),
+            ui.element("small", "", `${weapon.magazine} shells · ${weapon.damage} dmg`)));
+        btn.type = "button";
+        btn.dataset.lobbyEquip = weapon.id;
+        btn.setAttribute("aria-pressed", String(equipped));
+        return btn;
+      }));
+    }
+
+    function renderWaitingLobby() {
+      if (!els.pkWaitingLobby) return;
+      const inRoom = Boolean(pk.connected);
+      els.pkEntryPanel.hidden = inRoom;
+      els.pkWaitingLobby.hidden = !inRoom;
+      els.pkGhostSection.hidden = inRoom;
+      if (els.menuOverlay && !els.menuOverlay.classList.contains("hidden") && els.menuOverlay.dataset.menu === "online") {
+        ui.setText(els.menuEyebrow, inRoom ? `Room ${pk.roomCode}` : "Multiplayer");
+        ui.setText(els.menuTitle, inRoom ? "PK Waiting Lobby" : "Online PK / Ghost");
+      }
+      if (!inRoom) {
+        els.pkLobbyWeaponDrawer.hidden = true;
+        els.lobbyGearButton.setAttribute("aria-expanded", "false");
+        return;
+      }
+
+      ui.setText(els.pkLobbyRoomCode, `Room ${pk.roomCode}`);
+      const isHost = pk.role !== "player2";
+      const selfWeapon = stateApi.getEquippedWeapon();
+      const gearLocked = Boolean(pk.ready || pk.countdownActive);
+
+      els.pkSelfCard.classList.toggle("ready", Boolean(pk.ready));
+      ui.setText(els.pkSelfRole, isHost ? "Player 1 · Host (You)" : "Player 2 (You)");
+      ui.setText(els.pkSelfBadge, pk.ready ? "Ready" : "Not Ready");
+      els.pkSelfBadge.classList.toggle("is-ready", Boolean(pk.ready));
+      ui.setText(els.pkSelfName, ui.getPlayerName());
+      setArtSlot(els.pkSelfAvatar, game.avatar);
+      setArtSlot(els.pkSelfWeaponArt, selfWeapon.id);
+      ui.setText(els.pkSelfWeaponName, selfWeapon.name);
+      els.lobbyGearButton.disabled = gearLocked;
+      els.lobbyAppearanceButton.disabled = gearLocked;
+      els.lobbyGearHint.hidden = !gearLocked;
+      if (gearLocked) {
+        els.pkLobbyWeaponDrawer.hidden = true;
+        els.lobbyGearButton.setAttribute("aria-expanded", "false");
+      } else if (!els.pkLobbyWeaponDrawer.hidden) {
+        renderLobbyWeaponDrawer();
+      }
+
+      ui.setText(els.pkRivalRole, isHost ? "Player 2" : "Player 1 · Host");
+      if (!pk.opponent) {
+        els.pkRivalCard.classList.add("waiting");
+        els.pkRivalCard.classList.remove("ready");
+        ui.setText(els.pkRivalBadge, "Waiting");
+        els.pkRivalBadge.classList.remove("is-ready");
+        ui.setText(els.pkRivalName, "Waiting for opponent...");
+        setArtSlot(els.pkRivalAvatar, "pk");
+        setArtSlot(els.pkRivalWeaponArt, "reticle");
+        ui.setText(els.pkRivalWeaponName, "—");
+      } else {
+        const rivalReady = Boolean(pk.opponent.ready);
+        const rivalAvatar = Object.hasOwn(config.avatarOptions, pk.opponent.avatar) ? pk.opponent.avatar : "classic";
+        const rivalWeapon = config.weaponCatalog.find((w) => w.id === pk.opponent.weapon) || config.weaponCatalog[0];
+        els.pkRivalCard.classList.remove("waiting");
+        els.pkRivalCard.classList.toggle("ready", rivalReady);
+        ui.setText(els.pkRivalBadge, rivalReady ? "Ready" : "Not Ready");
+        els.pkRivalBadge.classList.toggle("is-ready", rivalReady);
+        ui.setText(els.pkRivalName, ui.safeName(pk.opponent.name, "Opponent"));
+        setArtSlot(els.pkRivalAvatar, rivalAvatar);
+        setArtSlot(els.pkRivalWeaponArt, rivalWeapon.id);
+        ui.setText(els.pkRivalWeaponName, rivalWeapon.name);
+      }
+      els.readyPkButton.classList.toggle("is-ready", Boolean(pk.ready));
+    }
+
     function renderOpponent() {
+      renderWaitingLobby();
       els.opponentPanel.hidden = !(game.running && (game.activeMode === "pk" || game.ghost));
       els.pkRecovery.hidden = !pk.connectionFailed;
       if (els.pkLobbyNotice) {
@@ -278,6 +369,8 @@
       renderFarmPanel,
       updatePkPanel,
       renderPanelsForView,
+      renderLobbyWeaponDrawer,
+      renderWaitingLobby,
       renderOpponent,
     };
   }

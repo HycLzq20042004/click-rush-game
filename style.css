@@ -134,6 +134,67 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 [data-room-lobby] [data-bot-entry] { display: none; }
 [data-pane="online"] .pk-connect { justify-content: flex-start; flex-wrap: wrap; }
 [data-pane="online"] p { margin: 0; }
+[data-menu="online"] #menuCoinBalance { display: none; }
+.pk-entry-panel, .pk-waiting-lobby { display: grid; gap: 8px; }
+.pk-lobby-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  border: 1px solid var(--line); border-radius: 10px; background: #f5efdf; padding: 8px 11px;
+}
+.pk-lobby-room { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pk-lobby-room strong { display: block; font: bold 17px/1.15 Georgia, serif; letter-spacing: .04em; }
+.pk-live-dot { width: 10px; height: 10px; border-radius: 50%; background: #4c8667; box-shadow: 0 0 0 3px #4c86672b; flex-shrink: 0; }
+.pk-lobby-bar-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.pk-lobby-bar-actions button { min-height: 32px; font-size: 13px; padding: 4px 10px; }
+.pk-lobby-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.pk-player-card {
+  display: grid; gap: 8px; align-content: start; min-width: 0;
+  border: 1px solid var(--line); border-radius: 10px; background: #f7f1e2; padding: 10px;
+}
+.pk-player-card.ready { border-color: rgba(57, 89, 78, .55); background: #edf3e8; }
+.pk-player-card.waiting { border-style: dashed; background: #f8f3e7; }
+.pk-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.pk-badge {
+  font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff9eb; color: var(--muted); white-space: nowrap;
+}
+.pk-badge.is-ready { border-color: var(--teal); background: var(--teal); color: #fff9eb; }
+.pk-card-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.pk-card-identity strong { font: bold 16px/1.2 Georgia, serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-card-avatar {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line);
+  background: #fff9eb; display: grid; place-items: center; flex-shrink: 0; overflow: hidden;
+}
+.pk-card-avatar .field-illustration { width: 32px; height: 32px; }
+.pk-card-weapon {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  border: 1px solid #d6cbb5; border-radius: 8px; background: #fffcf4; padding: 7px 9px;
+}
+.pk-weapon-art { width: 58px; height: 34px; display: grid; place-items: center; flex-shrink: 0; }
+.pk-weapon-art .field-illustration { width: 56px; height: 32px; }
+.pk-weapon-meta { min-width: 0; }
+.pk-weapon-meta strong { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.pk-card-actions button { flex: 1; min-height: 32px; padding: 4px 8px; font-size: 12px; }
+.pk-gear-hint { font-size: 12px; color: var(--accent-dark); font-weight: 600; }
+.pk-weapon-drawer {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 7px;
+  border: 1px solid var(--line); border-radius: 10px; background: #fbf6e8; padding: 10px;
+}
+.pk-gear-option {
+  display: flex; align-items: center; gap: 7px; text-align: left; padding: 6px 8px; min-height: 44px;
+  border: 1px solid var(--line); border-radius: 8px; background: #fffcf4; color: var(--ink);
+}
+.pk-gear-option.equipped { border-color: var(--teal); background: #e8f0e4; }
+.pk-gear-option .field-illustration { width: 46px; height: 28px; margin: 0; flex-shrink: 0; }
+.pk-gear-option small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.pk-lobby-footer { display: flex; }
+.pk-lobby-footer #readyPkButton { width: 100%; min-height: 42px; font-size: 16px; border-radius: 10px; }
+.pk-lobby-footer #readyPkButton.is-ready { background: var(--teal); }
+.pk-status-banner {
+  display: block; border-radius: 8px; background: #f5efdf; border: 1px solid #d6cbb5;
+  padding: 8px 10px; font-size: 13px; color: var(--ink); font-weight: 600;
+}
+.pk-fair-play { font-size: 13px; color: var(--muted); }
 .tutorial-overlay { backdrop-filter: blur(4px); }
 .menu-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b8aa90 transparent; padding: 3px; }
 .menu-panel { display: flex; flex-direction: column; }
@@ -660,6 +721,7 @@ button .field-illustration { width: 25px; height: 25px; margin-right: 4px; }
   .item-card { grid-template-columns: 1fr auto; }
   .item-actions { grid-column: 1/-1; }
   .achievement-list { grid-template-columns: 1fr; }
+  .pk-lobby-cards { grid-template-columns: 1fr; }
   .choice-grid { grid-template-columns: repeat(2,1fr); }
   .task-progress, .item-value { min-width: 0; }
   .weapon-card .field-illustration, .item-card .field-illustration { width: 46px; margin-right: 5px; }

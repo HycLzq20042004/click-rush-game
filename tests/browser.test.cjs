@@ -293,7 +293,7 @@ browserTest("offline file PK Ghost finishes, copies a Pages counter-challenge an
   assert.equal(await page.isVisible("#challengeInvite"), false);
 });
 
-browserTest("two browser players invite, ready, settle and rematch in one local test room", async (host, url) => {
+browserTest("two browser players invite, swap gear in Waiting Lobby, ready, settle and rematch back to lobby", async (host, url) => {
   const context = host.context();
   await context.addInitScript(require("./room-fixture.cjs"));
   await context.addInitScript(() => { window.dropPkStart = true; });
@@ -303,8 +303,13 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   guest.on("console", msg => { if (msg.type() === "error") guestErrors.push(msg.text()); });
   await host.goto(url + "/?room=birds-2");
   await host.click("#tutorialCloseButton");
+  await host.evaluate(() => {
+    BirdRush.debug.storage.saveOwnedWeaponIds(["starter-2", "mag-4", "dmg-2"]);
+  });
   await host.click("#connectPkButton");
   await host.waitForFunction(() => BirdRush.debug.stateApi.pk.connected);
+  assert.equal(await host.isVisible("#pkWaitingLobby"), true);
+  assert.equal(await host.textContent("#pkRivalName"), "Waiting for opponent...");
   await host.click("#inviteButton");
   const invite = await host.inputValue("#inviteFallback");
   assert.equal(new URL(invite).searchParams.get("room"), "BIRDS-2");
@@ -312,9 +317,38 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   await guest.click("#connectPkButton");
   for (const page of [host, guest]) {
     await page.waitForFunction(() => BirdRush.debug.stateApi.pk.opponent);
-    await page.click("#readyPkButton");
+    assert.equal(await page.isVisible("#pkWaitingLobby"), true);
   }
+
+  // Host switches weapon inside the Waiting Lobby and Guest sees the new weapon live.
+  await host.click("#lobbyGearButton");
+  assert.equal(await host.isVisible("#pkLobbyWeaponDrawer"), true);
+  await host.click('[data-lobby-equip="dmg-2"]');
+  assert.equal(await host.textContent("#pkSelfWeaponName"), "Power 2");
+  await guest.waitForFunction(() => document.querySelector("#pkRivalWeaponName")?.textContent === "Power 2");
+  assert.match(await guest.getAttribute("#pkRivalWeaponArt img", "src"), /dmg-2\.png$/);
+
+  // Opening Appearance from the lobby and closing returns directly to the Waiting Lobby.
+  await host.click("#lobbyAppearanceButton");
+  await host.click('[data-avatar="ranger"]');
+  await host.click("#menuCloseButton");
+  assert.equal(await host.isVisible("#pkWaitingLobby"), true);
+  await guest.waitForFunction(() => /ranger\.png$/.test(document.querySelector("#pkRivalAvatar img")?.getAttribute("src") || ""));
+
+  // Pressing Ready locks gear controls and notifies the opponent; canceling unlocks again.
+  await host.click("#readyPkButton");
+  assert.equal(await host.isDisabled("#lobbyGearButton"), true);
+  assert.equal(await host.isVisible("#lobbyGearHint"), true);
+  assert.equal(await host.textContent("#pkSelfBadge"), "Ready");
+  await guest.waitForFunction(() => document.querySelector("#pkRivalBadge")?.textContent === "Ready");
+  await host.click("#readyPkButton");
+  assert.equal(await host.isDisabled("#lobbyGearButton"), false);
+  await guest.waitForFunction(() => document.querySelector("#pkRivalBadge")?.textContent === "Not Ready");
+
+  // Both click Ready to trigger countdown and launch the live PK match.
+  for (const page of [host, guest]) await page.click("#readyPkButton");
   for (const page of [host, guest]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active);
+  assert.equal(await host.isVisible("#pkWaitingLobby"), false);
   const shooter = await host.evaluate(() => BirdRush.debug.stateApi.pk.role === "player1") ? host : guest;
   const target = await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.find(bird => bird.alive && bird.type === "normal"));
   // Keep the shared target under the pointer while Playwright scrolls the canvas into view.
@@ -372,8 +406,20 @@ browserTest("two browser players invite, ready, settle and rematch in one local 
   }
   assert.equal(await host.textContent("#overlayTitle"), "Defeat");
   assert.equal(await guest.textContent("#overlayTitle"), "Victory");
+
+  // Rematch returns both players to the same room's Waiting Lobby with Ready cleared so they can change weapons again.
   await guest.click("#restartPkButton");
   await host.click("#restartPkButton");
+  for (const page of [host, guest]) {
+    assert.equal(await page.isVisible("#pkWaitingLobby"), true);
+    assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.roomCode), "BIRDS-2");
+    assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.ready), false);
+    assert.equal(await page.textContent("#pkSelfBadge"), "Not Ready");
+  }
+  await host.click("#lobbyGearButton");
+  await host.click('[data-lobby-equip="mag-4"]');
+  await guest.waitForFunction(() => document.querySelector("#pkRivalWeaponName")?.textContent === "Field 4");
+  for (const page of [host, guest]) await page.click("#readyPkButton");
   for (const page of [host, guest]) {
     await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active, null, { timeout: 10000 });
     assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.roomCode), "BIRDS-2");

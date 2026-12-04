@@ -42,7 +42,7 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 | **PK lobby** | Enter a room code, press Enter or Join / Create, then Ready |
 | **Menus and setup** | Click, tap, or Tab to a control and press Enter / Space |
 
-Room invitations open the PK lobby with the code filled in. Connect and Ready to play, then choose Rematch to stay in the room. Easy Bot and Hard Bot use the same 60-second match offline.
+Room invitations prefill the room code in PK mode. Connecting opens the **PK Waiting Lobby**, where both players can swap owned weapons and appearance live before pressing Ready; choosing Rematch returns both players to the same Waiting Lobby. Easy Bot and Hard Bot use the same 60-second match offline.
 
 Settings → Transfer save copies a versioned code for progress, settings (including audio mixer and screen shake), daily rewards, and leaderboards. Paste it on another device and confirm Import. The custom PK server is configured separately on each device.
 
@@ -57,7 +57,7 @@ The main screen keeps the HUD, 3:2 playfield and tool dock in one viewport. Open
 
 ## Play against a friend or a Bot
 
-- **Live PK** uses Supabase Realtime Presence and Broadcast. Two players open the same room link and press Ready. The game uses a public project key and requires no user accounts or database tables. If the nine-second connection deadline expires, retry, switch to Bot practice or open the custom server settings.
+- **Live PK** uses Supabase Realtime Presence and Broadcast. Two players connect to the same room code to enter the **PK Waiting Lobby**, preview and swap weapons live, lock in with **Ready**, and launch after a synchronized countdown. The game uses a public project key and requires no user accounts or database tables. If the nine-second connection deadline expires, retry, switch to Bot practice or open the custom server settings.
 - **Ghost challenges** work without a server. Finish a hunt or a PK match, choose a nickname and select **Copy challenge link**. The recipient races the recorded score under the original mode and difficulty, sees the live gap and can replay or send a counter-challenge. Farm buffs are disabled during a Ghost race. Challenge points have a floor of zero. Scores are sampled every four seconds and at the finish. Links include a checksum for accidental damage; anyone can author a friendly challenge. From a local file, sharing generates a Pages link. To play an already received challenge offline, append its `?challenge=…` query to your local `index.html`.
 - **Bot practice** runs entirely on the device, with Easy and Hard opponents, a countdown, scoring and rematches.
 

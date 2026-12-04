@@ -4,6 +4,7 @@
 
     let lastMenuOpener = null;
     let pausedByMenu = false;
+    let returnToLobby = false;
     const roomRow = document.querySelector("[data-room-row]");
     const roomHome = document.querySelector("[data-room-home]");
     const roomLobby = document.querySelector("[data-room-lobby]");
@@ -22,6 +23,9 @@
     // ---------- Loadout / appearance / settings ----------
     function equipWeapon(id) {
       if (!storage.ownsWeapon(id)) return;
+      if (pk.connected && (pk.ready || pk.countdownActive)) {
+        modes.pk?.cancelReadyForGearChange?.();
+      }
       const weapon = config.getWeapon(id);
       game.weaponId = weapon.id;
       game.maxAmmo = weapon.magazine;
@@ -30,6 +34,10 @@
       if (!game.running) game.ammo = weapon.magazine;
       storage.setItem(config.storageKeys.equippedWeapon, weapon.id);
       ui.updateLoadoutDisplay();
+      if (pk.connected) {
+        modes.pk?.syncLobbyGear?.();
+        ui.renderOpponent();
+      }
       renderCurrentMenu();
     }
 
@@ -92,27 +100,42 @@
 
     function setGender(gender) {
       if (!config.genderOptions[gender]) return;
+      if (pk.connected && (pk.ready || pk.countdownActive)) modes.pk?.cancelReadyForGearChange?.();
       game.gender = gender;
       storage.setItem(config.storageKeys.gender, gender);
       ui.updateLoadoutDisplay();
+      if (pk.connected) {
+        modes.pk?.syncLobbyGear?.();
+        ui.renderOpponent();
+      }
       renderCurrentMenu();
       ui.draw();
     }
 
     function setAvatar(avatar) {
       if (!config.avatarOptions[avatar]) return;
+      if (pk.connected && (pk.ready || pk.countdownActive)) modes.pk?.cancelReadyForGearChange?.();
       game.avatar = avatar;
       storage.setItem(config.storageKeys.avatar, avatar);
       ui.updateLoadoutDisplay();
+      if (pk.connected) {
+        modes.pk?.syncLobbyGear?.();
+        ui.renderOpponent();
+      }
       renderCurrentMenu();
       ui.draw();
     }
 
     function setSkin(skin) {
       if (!config.skinOptions[skin]) return;
+      if (pk.connected && (pk.ready || pk.countdownActive)) modes.pk?.cancelReadyForGearChange?.();
       game.skin = skin;
       storage.setItem(config.storageKeys.skin, skin);
       ui.updateLoadoutDisplay();
+      if (pk.connected) {
+        modes.pk?.syncLobbyGear?.();
+        ui.renderOpponent();
+      }
       renderCurrentMenu();
       ui.draw();
     }
@@ -243,7 +266,10 @@
     const menuRenderers = {
       leaderboard() { journal("Leaderboard", "Field records"); },
       tasks() { journal("Daily Tasks", "Field journal"); ui.renderDailyReward(); ui.renderTasks(); },
-      online() { journal("Online PK / Ghost", "Multiplayer"); },
+      online() {
+        journal(pk.connected ? "PK Waiting Lobby" : "Online PK / Ghost", pk.connected ? `Room ${pk.roomCode}` : "Multiplayer");
+        ui.renderOpponent();
+      },
       shop() {
         ui.setText(els.menuEyebrow, "Coins");
         ui.setText(els.menuTitle, "Gun Shop");
@@ -285,10 +311,16 @@
         }
         ui.setText(els.menuEyebrow, "Style");
         ui.setText(els.menuTitle, "Appearance");
-        els.menuContent.replaceChildren(ui.element("div", "settings-list",
+        const items = [];
+        if (returnToLobby && pk.connected) {
+          items.push(action("← Back to Waiting Lobby", "backToLobby", "", false, "ghost-button"));
+        }
+        items.push(
           choices("Gender", config.genderOptions, "gender", "choice-grid two"),
           choices("Character Color", config.avatarOptions, "avatar", "choice-grid"),
-          choices("Weapon Color", config.skinOptions, "skin", "skin-picker menu-skin-picker")));
+          choices("Weapon Color", config.skinOptions, "skin", "skin-picker menu-skin-picker"),
+        );
+        els.menuContent.replaceChildren(ui.element("div", "settings-list", ...items));
       },
       settings() {
         const customPk = storage.getCustomPkServer();
@@ -340,6 +372,7 @@
     }
 
     function openMenu(name, opener) {
+      if (name !== "appearance") returnToLobby = false;
       const opening = els.menuOverlay.classList.contains("hidden");
       if (opening) {
         lastMenuOpener = opener || document.querySelector('.dock [data-open="online"]');
@@ -358,13 +391,38 @@
       els.menuCloseButton.focus();
     }
 
+    function openLobby() {
+      if (els.menuOverlay.classList.contains("hidden") || els.menuOverlay.dataset.menu !== "online") {
+        openMenu("online");
+      } else {
+        renderMenu("online");
+      }
+    }
+
+    function openLobbyAppearance() {
+      if (!pk.connected || pk.ready || pk.countdownActive) return;
+      returnToLobby = true;
+      renderMenu("appearance");
+      els.menuCloseButton.focus();
+    }
+
     function closeMenu() {
       if (els.menuOverlay.classList.contains("hidden")) return;
       if (document.activeElement === els.playerNameInput) {
         game.playerName = ui.getPlayerName();
         storage.setItem(config.storageKeys.playerName, game.playerName);
-        if (modes.pk) modes.pk.sendLobbyState(true);
+        if (modes.pk) {
+          if (pk.connected) modes.pk.syncLobbyGear();
+          else modes.pk.sendLobbyState(true);
+        }
       }
+      if (returnToLobby && pk.connected && els.menuOverlay.dataset.menu === "appearance") {
+        returnToLobby = false;
+        renderMenu("online");
+        els.menuCloseButton.focus();
+        return;
+      }
+      returnToLobby = false;
       els.menuOverlay.classList.add("hidden");
       roomHome.append(roomRow);
       backgroundInert(false);
@@ -437,6 +495,8 @@
       renderMenu,
       renderCurrentMenu,
       openMenu,
+      openLobby,
+      openLobbyAppearance,
       closeMenu,
       showTutorialIfNeeded,
       closeTutorial,

@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-pk6">
+  <link rel="stylesheet" href="style.css?v=2.4.0-pk7">
 </head>
 <body>
   <main class="game-shell">
@@ -199,25 +199,85 @@
             <label>Hunting / Bot buff <select id="buffSelect"></select></label>
           </section>
           <section data-pane="online" hidden>
-            <div data-room-lobby></div>
-            <div class="pk-connect">
-              <button id="leavePkButton" class="ghost-button" type="button">Leave</button>
-              <button id="readyPkButton" class="ghost-button" type="button">Ready</button>
+            <div id="pkEntryPanel" class="pk-entry-panel">
+              <div data-room-lobby></div>
+              <div class="pk-connect">
+                <button data-art="practice" data-bot="easy" type="button">Easy Bot</button>
+                <button data-art="practice" data-bot="hard" type="button">Hard Bot</button>
+              </div>
             </div>
-            <div class="pk-connect">
-              <button id="inviteButton" class="ghost-button" type="button" disabled>Copy invite link</button>
-              <button data-art="practice" data-bot="easy" type="button">Easy Bot</button>
-              <button data-art="practice" data-bot="hard" type="button">Hard Bot</button>
+
+            <div id="pkWaitingLobby" class="pk-waiting-lobby" hidden>
+              <div class="pk-lobby-bar">
+                <div class="pk-lobby-room">
+                  <span class="pk-live-dot" aria-hidden="true"></span>
+                  <strong id="pkLobbyRoomCode">Room —</strong>
+                </div>
+                <div class="pk-lobby-bar-actions">
+                  <button id="inviteButton" class="ghost-button" type="button" disabled>Copy Invite Link</button>
+                  <button id="leavePkButton" class="ghost-button" type="button">Leave Room</button>
+                </div>
+              </div>
+              <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
+
+              <div class="pk-lobby-cards">
+                <article id="pkSelfCard" class="pk-player-card">
+                  <div class="pk-card-head">
+                    <span id="pkSelfRole" class="label">Player 1 · Host</span>
+                    <span id="pkSelfBadge" class="pk-badge">Not Ready</span>
+                  </div>
+                  <div class="pk-card-identity">
+                    <div id="pkSelfAvatar" class="pk-card-avatar" aria-hidden="true"></div>
+                    <strong id="pkSelfName">Player</strong>
+                  </div>
+                  <div class="pk-card-weapon">
+                    <div id="pkSelfWeaponArt" class="pk-weapon-art" aria-hidden="true"></div>
+                    <div class="pk-weapon-meta">
+                      <span class="label">Equipped Weapon</span>
+                      <strong id="pkSelfWeaponName">Starter 2</strong>
+                    </div>
+                  </div>
+                  <div class="pk-card-actions">
+                    <button id="lobbyGearButton" class="ghost-button" type="button" aria-expanded="false">Change Weapon</button>
+                    <button id="lobbyAppearanceButton" class="ghost-button" type="button">Appearance</button>
+                  </div>
+                  <p id="lobbyGearHint" class="pk-gear-hint" hidden>Cancel Ready to change gear</p>
+                </article>
+
+                <article id="pkRivalCard" class="pk-player-card waiting">
+                  <div class="pk-card-head">
+                    <span id="pkRivalRole" class="label">Player 2</span>
+                    <span id="pkRivalBadge" class="pk-badge">Waiting</span>
+                  </div>
+                  <div class="pk-card-identity">
+                    <div id="pkRivalAvatar" class="pk-card-avatar" aria-hidden="true"></div>
+                    <strong id="pkRivalName">Waiting for opponent...</strong>
+                  </div>
+                  <div class="pk-card-weapon">
+                    <div id="pkRivalWeaponArt" class="pk-weapon-art" aria-hidden="true"></div>
+                    <div class="pk-weapon-meta">
+                      <span class="label">Equipped Weapon</span>
+                      <strong id="pkRivalWeaponName">—</strong>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <div id="pkLobbyWeaponDrawer" class="pk-weapon-drawer" hidden></div>
+
+              <div class="pk-lobby-footer">
+                <button id="readyPkButton" type="button">Ready</button>
+              </div>
             </div>
-            <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
-            <span id="pkStatus" class="helper-text" role="status" aria-live="polite">Enter the same room code on two devices.</span>
+
+            <span id="pkStatus" class="helper-text pk-status-banner" role="status" aria-live="polite">Enter the same room code on two devices.</span>
             <div id="pkRecovery" hidden>
               <button type="button" data-retry-pk>Retry connection</button>
               <button type="button" data-practice-pk>Practice with Bot</button>
               <button type="button" data-configure-pk>Server settings</button>
             </div>
             <details class="lobby-details">
-              <summary>Room and opponent</summary>
+              <summary>Room details</summary>
               <div class="opponent-heading">
                 <div>
                   <span class="label">Online PK</span>
@@ -234,12 +294,14 @@
                 <div><span class="label">Frenzy</span><strong id="pkFrenzyLabel">Off</strong></div>
               </div>
             </details>
-            <p>Fair play: farm buffs are disabled in Online PK.</p>
-            <div id="challengeInvite" hidden>
-              <p id="challengeBrief"></p>
-              <button id="acceptChallenge" data-art="ghost" type="button">Play Ghost challenge</button>
+            <p class="pk-fair-play">Fair play: farm buffs are disabled in Online PK.</p>
+            <div id="pkGhostSection">
+              <div id="challengeInvite" hidden>
+                <p id="challengeBrief"></p>
+                <button id="acceptChallenge" data-art="ghost" type="button">Play Ghost challenge</button>
+              </div>
+              <p class="helper-dark">Open a challenge link to race a Ghost. Share your own from a finished hunt or PK match.</p>
             </div>
-            <p>Open a challenge link to race a Ghost. Share your own from a finished hunt or PK match.</p>
           </section>
           <section data-pane="leaderboard" hidden class="leaderboard" aria-label="local leaderboard">
             <div class="leaderboard-heading">
@@ -326,25 +388,25 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-pk6"></script>
-  <script src="js/challenge.js?v=2.4.0-pk6"></script>
-  <script src="js/storage.js?v=2.4.0-pk6"></script>
-  <script src="js/audio.js?v=2.4.0-pk6"></script>
-  <script src="js/state.js?v=2.4.0-pk6"></script>
-  <script src="js/art-sprites.js?v=2.4.0-pk6"></script>
-  <script src="js/art-scene.js?v=2.4.0-pk6"></script>
-  <script src="js/art-catalog.js?v=2.4.0-pk6"></script>
-  <script src="js/renderer.js?v=2.4.0-pk6"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-pk6"></script>
-  <script src="js/modes/farm.js?v=2.4.0-pk6"></script>
-  <script src="js/modes/pk.js?v=2.4.0-pk6"></script>
-  <script src="js/ui-hud.js?v=2.4.0-pk6"></script>
-  <script src="js/ui-flow.js?v=2.4.0-pk6"></script>
-  <script src="js/ui-progress.js?v=2.4.0-pk6"></script>
-  <script src="js/ui-menus.js?v=2.4.0-pk6"></script>
-  <script src="js/ui-input.js?v=2.4.0-pk6"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-pk6"></script>
-  <script src="js/ui.js?v=2.4.0-pk6"></script>
-  <script src="js/main.js?v=2.4.0-pk6"></script>
+  <script src="js/config.js?v=2.4.0-pk7"></script>
+  <script src="js/challenge.js?v=2.4.0-pk7"></script>
+  <script src="js/storage.js?v=2.4.0-pk7"></script>
+  <script src="js/audio.js?v=2.4.0-pk7"></script>
+  <script src="js/state.js?v=2.4.0-pk7"></script>
+  <script src="js/art-sprites.js?v=2.4.0-pk7"></script>
+  <script src="js/art-scene.js?v=2.4.0-pk7"></script>
+  <script src="js/art-catalog.js?v=2.4.0-pk7"></script>
+  <script src="js/renderer.js?v=2.4.0-pk7"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-pk7"></script>
+  <script src="js/modes/farm.js?v=2.4.0-pk7"></script>
+  <script src="js/modes/pk.js?v=2.4.0-pk7"></script>
+  <script src="js/ui-hud.js?v=2.4.0-pk7"></script>
+  <script src="js/ui-flow.js?v=2.4.0-pk7"></script>
+  <script src="js/ui-progress.js?v=2.4.0-pk7"></script>
+  <script src="js/ui-menus.js?v=2.4.0-pk7"></script>
+  <script src="js/ui-input.js?v=2.4.0-pk7"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-pk7"></script>
+  <script src="js/ui.js?v=2.4.0-pk7"></script>
+  <script src="js/main.js?v=2.4.0-pk7"></script>
 </body>
 </html>

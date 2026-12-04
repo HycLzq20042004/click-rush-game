@@ -48,6 +48,43 @@
     return "Draw";
   }
 
+  const validWeaponIds = new Set(config.weaponCatalog.map((w) => w.id));
+  const validPhases = new Set(["idle", "ready", "playing", "ending", "ended"]);
+
+  function sanitizeOpponentState(payload, prev = {}) {
+    if (!payload || typeof payload.clientId !== "string" || !payload.clientId) return null;
+    const rawName = typeof payload.name === "string" ? payload.name.trim().slice(0, 14) : "";
+    const weapon = typeof payload.weapon === "string" && validWeaponIds.has(payload.weapon)
+      ? payload.weapon
+      : (typeof prev.weapon === "string" && validWeaponIds.has(prev.weapon) ? prev.weapon : "starter-2");
+    const avatar = typeof payload.avatar === "string" && Object.hasOwn(config.avatarOptions, payload.avatar)
+      ? payload.avatar
+      : (Object.hasOwn(config.avatarOptions, prev.avatar) ? prev.avatar : "classic");
+    const gender = typeof payload.gender === "string" && Object.hasOwn(config.genderOptions, payload.gender)
+      ? payload.gender
+      : (Object.hasOwn(config.genderOptions, prev.gender) ? prev.gender : "male");
+    const skin = typeof payload.skin === "string" && Object.hasOwn(config.skinOptions, payload.skin)
+      ? payload.skin
+      : (Object.hasOwn(config.skinOptions, prev.skin) ? prev.skin : "coral");
+    const safeInt = (val, fallback = 0) => (Number.isFinite(Number(val)) && Number(val) >= 0 ? Math.floor(Number(val)) : fallback);
+    return {
+      clientId: payload.clientId,
+      roomCode: typeof payload.roomCode === "string" ? payload.roomCode : prev.roomCode || "",
+      name: rawName || prev.name || "Opponent",
+      weapon,
+      avatar,
+      gender,
+      skin,
+      ready: payload.ready !== undefined ? Boolean(payload.ready) : Boolean(prev.ready),
+      score: payload.score !== undefined ? safeInt(payload.score) : (prev.score || 0),
+      bossesDefeated: payload.bossesDefeated !== undefined ? safeInt(payload.bossesDefeated) : (prev.bossesDefeated || 0),
+      totalBosses: payload.totalBosses !== undefined ? safeInt(payload.totalBosses) : (prev.totalBosses || 0),
+      phase: validPhases.has(payload.phase) ? payload.phase : (prev.phase || "ready"),
+      pkPhase: validPhases.has(payload.pkPhase) ? payload.pkPhase : (prev.pkPhase || "idle"),
+      updatedAt: Number.isFinite(payload.updatedAt) ? payload.updatedAt : Date.now(),
+    };
+  }
+
   function createPkMode(deps) {
     const { stateApi, storage, audio, ui, huntingApi, stopAllModes, startLoop } = deps;
     const { game, pk } = stateApi;
@@ -184,6 +221,22 @@
       };
     }
 
+    function updateLobbyPrompt() {
+      if (!pk.connected || pk.match.active || pk.countdownActive) return;
+      if (!pk.opponent) {
+        ui.setPkStatus(`Connected to room ${pk.roomCode}. Waiting for opponent...`);
+        return;
+      }
+      const rivalName = typeof ui.safeName === "function" ? ui.safeName(pk.opponent.name, "Opponent") : pk.opponent.name || "Opponent";
+      if (pk.ready && !pk.opponent.ready) {
+        ui.setPkStatus(`Ready! Waiting for ${rivalName}...`);
+      } else if (!pk.ready && pk.opponent.ready) {
+        ui.setPkStatus(`${rivalName} is Ready! Press Ready to start.`);
+      } else if (!pk.ready && !pk.opponent.ready) {
+        ui.setPkStatus(`Both players in room ${pk.roomCode}. Swap gear or press Ready.`);
+      }
+    }
+
     function sendLobbyState(force = false) {
       if (!pk.connected || !pk.channel) return;
       const now = Date.now();
@@ -194,8 +247,35 @@
         event: "state",
         payload: buildLobbyState(),
       });
-      // Membership is tracked once on subscribe. Ready changes travel in this state broadcast.
+      // Membership is tracked once on subscribe; gear and ready changes travel in this state broadcast.
       ui.renderOpponent();
+    }
+
+    function cancelReadyForGearChange() {
+      if (!pk.connected || (!pk.ready && !pk.countdownActive)) return false;
+      pk.ready = false;
+      cancelPkCountdown("Gear changed. Press Ready when set.", true);
+      ui.setReadyButtonLabel(false);
+      ui.setPkStatus("Gear changed. Press Ready when set.");
+      sendLobbyState(true);
+      return true;
+    }
+
+    function syncLobbyGear() {
+      if (!pk.connected || !pk.channel) return;
+      sendLobbyState(true);
+      if (typeof pk.channel.track === "function") {
+        Promise.resolve(pk.channel.track({
+          clientId: pk.clientId,
+          name: ui.getPlayerName(),
+          ready: pk.ready,
+          weapon: game.weaponId,
+          avatar: game.avatar,
+          gender: game.gender,
+          skin: game.skin,
+          joinedAt: pk.joinedAt,
+        })).catch(() => {});
+      }
     }
 
     function cancelPkCountdown(message, broadcast = false) {
@@ -854,19 +934,21 @@
           finishPkMatch("Opponent Disconnected");
           ui.showToast("Opponent disconnected from PK", "");
         } else {
-          ui.setPkStatus(`Room ${pk.roomCode}: Opponent disconnected. Waiting for a player...`);
+          ui.setPkStatus(`Room ${pk.roomCode}: Opponent disconnected. Waiting for opponent...`);
           ui.renderOpponent();
         }
       } else if (other && !pk.opponent) {
-        pk.opponent = {
-          clientId: other.clientId,
-          name: other.name || "Opponent",
-          ready: Boolean(other.ready),
-          phase: "ready",
-        };
+        pk.opponent = sanitizeOpponentState(other);
         resolvePkRole();
+        updateLobbyPrompt();
         sendLobbyState(true);
         ui.renderOpponent();
+      } else if (other && pk.opponent && other.clientId === pk.opponent.clientId) {
+        const nextWeapon = typeof other.weapon === "string" && validWeaponIds.has(other.weapon) ? other.weapon : null;
+        if (nextWeapon && nextWeapon !== pk.opponent.weapon) {
+          pk.opponent = sanitizeOpponentState({ ...pk.opponent, ...other, ready: pk.opponent.ready }, pk.opponent);
+          ui.renderOpponent();
+        }
       }
     }
 
@@ -888,6 +970,8 @@
       pk.connectionFailed = failed;
       if (pk.match.active && !failed) {
         sendPkEvent("pk-forfeit", { name: ui.getPlayerName() });
+      } else if (pk.connected && pk.channel && !failed) {
+        sendPkEvent("pk-leave", { name: ui.getPlayerName() });
       }
       pk.channel = null;
       supabaseClient = null;
@@ -980,13 +1064,27 @@
       on("broadcast", { event: "state" }, ({ payload }) => {
         if (!payload || payload.clientId === pk.clientId) return;
         if (pk.opponent && pk.opponent.clientId !== payload.clientId) return;
-        pk.opponent = payload;
+        const sanitized = sanitizeOpponentState(payload, pk.opponent || {});
+        if (!sanitized) return;
+        pk.opponent = sanitized;
         resolvePkRole();
         ui.renderOpponent();
         if (pk.countdownActive && (!pk.ready || !pk.opponent.ready)) {
           cancelPkCountdown("Countdown canceled. Waiting for both players.", true);
         }
         maybeStartHostCountdown();
+        updateLobbyPrompt();
+      });
+
+      on("broadcast", { event: "pk-leave" }, ({ payload }) => {
+        if (!payload || payload.clientId === pk.clientId || payload.roomCode !== pk.roomCode) return;
+        if (payload.clientId !== pk.opponent?.clientId || pk.match.active) return;
+        clearTimeout(missingPeerTimer);
+        missingPeerTimer = null;
+        pk.opponent = null;
+        resolvePkRole();
+        cancelPkCountdown(`Room ${pk.roomCode}: Opponent left. Waiting for opponent...`, false);
+        ui.renderOpponent();
       });
 
       on("broadcast", { event: "pk-countdown" }, ({ payload }) => {
@@ -1074,6 +1172,10 @@
               clientId: pk.clientId,
               name: ui.getPlayerName(),
               ready: reconnecting ? pk.ready : false,
+              weapon: game.weaponId,
+              avatar: game.avatar,
+              gender: game.gender,
+              skin: game.skin,
               joinedAt: pk.joinedAt,
             });
             if (result && result !== "ok") throw new Error("Presence not acknowledged");
@@ -1087,7 +1189,8 @@
           if (!reconnecting) {
             pk.ready = false;
             ui.setReadyButtonLabel(false);
-            ui.setPkStatus(`Connected to room ${roomCode}. Share this code with your opponent.`);
+            ui.setPkStatus(`Connected to room ${roomCode}. Waiting for opponent...`);
+            ui.openLobby?.();
           }
           syncPresenceMembers();
           sendLobbyState(true);
@@ -1110,7 +1213,11 @@
       ui.setMode("pk", { keepResultOverlay: false });
       pk.ready = !pk.ready;
       ui.setReadyButtonLabel(pk.ready);
-      ui.setPkStatus(pk.ready ? "Ready. Waiting for opponent..." : "Ready canceled.");
+      ui.setPkStatus(
+        pk.ready
+          ? pk.opponent ? "Ready! Waiting for opponent..." : "Ready! Waiting for opponent to join..."
+          : "Not ready. Swap gear or press Ready when set.",
+      );
       if (!pk.ready) cancelPkCountdown("Ready canceled.", true);
       sendLobbyState(true);
       maybeStartHostCountdown();
@@ -1123,11 +1230,12 @@
         return;
       }
       pk.match.phase = "idle";
-      pk.ready = true;
-      ui.setReadyButtonLabel(true);
+      pk.ready = false;
+      if (pk.opponent && pk.opponent.pkPhase === "ended") pk.opponent.ready = false;
+      ui.setReadyButtonLabel(false);
       ui.showPkLobbyWaiting();
       sendLobbyState(true);
-      maybeStartHostCountdown();
+      ui.renderOpponent();
     }
 
     return {
@@ -1135,6 +1243,8 @@
       isPkHost,
       pkPlayers,
       sendLobbyState,
+      syncLobbyGear,
+      cancelReadyForGearChange,
       connectPkRoom,
       leavePkRoom,
       togglePkReady,
@@ -1157,6 +1267,7 @@
     resolveRoleFromIds,
     resolveShooterRole,
     computePkWinner,
+    sanitizeOpponentState,
     createPkMode,
   };
 });

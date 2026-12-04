@@ -17,7 +17,7 @@
           els.pkRoomInput.focus();
           return;
         }
-        modes.pk.togglePkReady();
+        ui.openMenu("online", els.startButton);
         return;
       }
       if (game.selectedMode === "farm") {
@@ -244,6 +244,19 @@
       });
       on(els.leavePkButton, "click", () => modes.pk.leavePkRoom());
       on(els.readyPkButton, "click", () => modes.pk.togglePkReady());
+      on(els.lobbyGearButton, "click", () => {
+        if (!pk.connected || pk.ready || pk.countdownActive) return;
+        const willOpen = els.pkLobbyWeaponDrawer.hidden;
+        els.pkLobbyWeaponDrawer.hidden = !willOpen;
+        els.lobbyGearButton.setAttribute("aria-expanded", String(willOpen));
+        if (willOpen) ui.renderLobbyWeaponDrawer();
+      });
+      on(els.lobbyAppearanceButton, "click", () => ui.openLobbyAppearance());
+      on(els.pkLobbyWeaponDrawer, "click", (event) => {
+        const btn = event.target.closest("[data-lobby-equip]");
+        if (!btn || btn.disabled) return;
+        ui.equipWeapon(btn.dataset.lobbyEquip);
+      });
       on(els.pkRoomInput, "keydown", (event) => {
         if (event.key === "Enter") joinRoom();
       });
@@ -253,7 +266,10 @@
       on(els.playerNameInput, "change", () => {
         game.playerName = ui.getPlayerName();
         storage.setItem(config.storageKeys.playerName, game.playerName);
-        if (modes.pk) modes.pk.sendLobbyState(true);
+        if (modes.pk) {
+          if (pk.connected) modes.pk.syncLobbyGear();
+          else modes.pk.sendLobbyState(true);
+        }
       });
 
       const menuButtons = [els.openShopButton, els.openBagButton, els.openHuntingBagButton,
@@ -301,6 +317,7 @@
           ui.renderMenu("market");
         } else if (d.buy) ui.buyWeapon(d.buy);
         else if (d.equip) ui.equipWeapon(d.equip);
+        else if ("backToLobby" in d) ui.closeMenu();
         else if (d.gender) ui.setGender(d.gender);
         else if (d.avatar) ui.setAvatar(d.avatar);
         else if (d.skin) ui.setSkin(d.skin);
@@ -391,7 +408,7 @@
       on(window, "storage", (event) => {
         if (event.key !== null && !event.key.startsWith("bird-rush-") && !event.key.startsWith("click-rush-") &&
             event.key !== "audio-muted" && !event.key.startsWith("volume-")) return;
-        if (game.running) {
+        if (game.running || pk.connected) {
           ui.refreshWallet();
           ui.renderAchievements();
           ui.renderDailyReward();
