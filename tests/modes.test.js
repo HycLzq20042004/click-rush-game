@@ -246,6 +246,100 @@ test("pk score packet validation rejects NaN, negative kills, out-of-order seq, 
   }
 });
 
+test("pk shared flock: identical wave birdIds, bidirectional birdId sync, conflict resolution, and wave clear", () => {
+  const { createWaveBirds } = require("../js/modes/pk.js");
+  const w1a = createWaveBirds(777777, 1, false);
+  const w1b = createWaveBirds(777777, 1, false);
+  assert.deepEqual(
+    w1a.map((b) => [b.id, b.type, b.x, b.startY, b.hp, b.speed]),
+    w1b.map((b) => [b.id, b.type, b.x, b.startY, b.hp, b.speed]),
+    "shared wave generates identical birdIds and trajectories on both devices",
+  );
+
+  // Wire two in-memory environments (Host = player1, Guest = player2) with a mock channel
+  const hostEnv = createStubEnv();
+  const guestEnv = createStubEnv();
+  const hostSent = [];
+  const guestSent = [];
+  function setupPeer(env, clientId, oppId, role, outbox) {
+    env.stateApi.pk.connected = true;
+    env.stateApi.pk.roomCode = "SHARED1";
+    env.stateApi.pk.clientId = clientId;
+    env.stateApi.pk.opponent = { clientId: oppId, name: role === "player1" ? "Guest" : "Host" };
+    env.stateApi.pk.role = role;
+    env.stateApi.pk.channel = { send: (msg) => outbox.push(msg) };
+    env.pk.startPkMatch({ roundId: "r-1", matchSeed: 777777, duration: 60 });
+  }
+  setupPeer(hostEnv, "aaa-host", "bbb-guest", "player1", hostSent);
+  setupPeer(guestEnv, "bbb-guest", "aaa-host", "player2", guestSent);
+  hostSent.length = 0;
+  guestSent.length = 0;
+
+  assert.deepEqual(
+    hostEnv.stateApi.pk.match.birds.map((b) => b.id),
+    guestEnv.stateApi.pk.match.birds.map((b) => b.id),
+  );
+
+  // 1. Host kills w1-b0 -> Guest removes w1-b0 and updates Host live score
+  const b0 = hostEnv.stateApi.pk.match.birds[0];
+  hostEnv.pk.clickPkTarget(b0.x, b0.y);
+  const hostHit = hostSent.find((m) => m.event === "pk-hit");
+  assert.ok(hostHit, "Host broadcasts lightweight pk-hit immediately");
+  assert.equal(hostHit.payload.id, b0.id);
+  assert.equal(guestEnv.pk.applyRemotePkHit(hostHit.payload), true);
+  assert.equal(guestEnv.stateApi.pk.match.birds.find((b) => b.id === b0.id).alive, false);
+  assert.equal(guestEnv.stateApi.pk.match.scores.player1, hostEnv.stateApi.pk.match.scores.player1);
+
+  // 2. Simultaneous kill conflict on the exact same birdId: Host wins, Guest silently rolls back
+  const contested = hostEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+  hostSent.length = 0;
+  guestSent.length = 0;
+  hostEnv.pk.clickPkTarget(contested.x, contested.y);
+  const guestContested = guestEnv.stateApi.pk.match.birds.find((b) => b.id === contested.id);
+  guestEnv.pk.clickPkTarget(guestContested.x, guestContested.y);
+  const guestConflictHit = guestSent.find((m) => m.event === "pk-hit");
+  const hostConflictHit = hostSent.find((m) => m.event === "pk-hit");
+  const hostScoreAfter = hostEnv.stateApi.pk.match.scores.player1;
+  // Host rejects Guest's duplicate kill and sends pk-resolve
+  hostSent.length = 0;
+  assert.equal(hostEnv.pk.applyRemotePkHit(guestConflictHit.payload), true);
+  assert.equal(hostEnv.stateApi.pk.match.scores.player2, 0);
+  const resolveMsg = hostSent.find((m) => m.event === "pk-resolve");
+  assert.ok(resolveMsg && resolveMsg.payload.id === contested.id);
+  // Guest receives Host's pk-hit & pk-resolve -> silently rolls back duplicate local points
+  assert.equal(guestEnv.pk.applyRemotePkHit(hostConflictHit.payload), true);
+  guestEnv.pk.applyPkResolve(resolveMsg.payload);
+  assert.equal(guestEnv.stateApi.pk.match.scores.player2, 0);
+  assert.equal(guestEnv.stateApi.pk.match.scores.player1, hostScoreAfter);
+
+  // 3. Subsequent clean kill by Guest syncs cleanly to Host with yieldedIds ack
+  guestSent.length = 0;
+  const nextTarget = guestEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+  guestEnv.pk.clickPkTarget(nextTarget.x, nextTarget.y);
+  const guestCleanHit = guestSent.find((m) => m.event === "pk-hit");
+  assert.equal(hostEnv.pk.applyRemotePkHit(guestCleanHit.payload), true);
+  assert.equal(hostEnv.stateApi.pk.match.birds.find((b) => b.id === nextTarget.id).alive, false);
+  assert.equal(hostEnv.stateApi.pk.match.scores.player2, guestEnv.stateApi.pk.match.scores.player2);
+  assert.equal(hostEnv.stateApi.pk.match.pendingConflicts.length, 0);
+
+  // 4. Clearing remaining non-bomb birds advances both Host and Guest to Wave 2 with identical birdIds
+  while (true) {
+    const target = hostEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+    if (!target || hostEnv.stateApi.pk.match.wave > 1) break;
+    hostEnv.stateApi.game.ammo = 4;
+    hostSent.length = 0;
+    hostEnv.pk.clickPkTarget(target.x, target.y);
+    const hit = hostSent.find((m) => m.event === "pk-hit");
+    if (hit) guestEnv.pk.applyRemotePkHit(hit.payload);
+  }
+  assert.equal(hostEnv.stateApi.pk.match.wave, 2);
+  assert.equal(guestEnv.stateApi.pk.match.wave, 2);
+  assert.deepEqual(
+    hostEnv.stateApi.pk.match.birds.map((b) => b.id),
+    guestEnv.stateApi.pk.match.birds.map((b) => b.id),
+  );
+});
+
 test("DOM & CSS integrity: every ID referenced in ui.js exists in index.html and no unused CSS classes", () => {
   const rootDir = path.resolve(__dirname, "..");
   const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");

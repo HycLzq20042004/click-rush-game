@@ -42,6 +42,8 @@
     frenzySpawnMs: 520,
     normalMaxBirds: 8,
     frenzyMaxBirds: 12,
+    waveSize: 6,
+    frenzyWaveSize: 8,
     goldChance: 0.12,
     frenzyGoldChance: 0.3,
     bombChance: 0.14,
@@ -303,7 +305,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-pk9",
+    clientVersion: "2.4.0-pk10",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,

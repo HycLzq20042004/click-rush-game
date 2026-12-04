@@ -81,6 +81,11 @@
       ui.setText(els.pkPlayerTwoName, ghost.name);
       ui.setText(els.pkPlayerOneScore, own);
       ui.setText(els.pkPlayerTwoScore, other);
+      if (els.pkFrenzyPill) {
+        const activeRush = mode === "pk" ? Boolean(pk.match.active && pk.match.frenzy) : game.rushLeft > 0;
+        els.pkFrenzyPill.hidden = !activeRush;
+        if (activeRush) ui.setText(els.pkFrenzyPill, mode === "pk" ? "×2 FRENZY" : "RUSH ×2");
+      }
       ui.setText(els.ghostStatus, `Ghost ${other} · ${gap} · ${remaining}s`);
       return true;
     }

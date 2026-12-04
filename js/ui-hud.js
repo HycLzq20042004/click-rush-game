@@ -179,9 +179,14 @@
       ui.setText(els.pkPlayerTwoName, ui.safeName(players[other], "Opponent"));
       ui.setText(els.pkPlayerOneScore, pk.match.scores[own] || 0);
       ui.setText(els.pkPlayerTwoScore, pk.match.scores[other] || 0);
+      if (els.pkFrenzyPill) {
+        const showFrenzy = Boolean(pk.match.active && pk.match.frenzy);
+        els.pkFrenzyPill.hidden = !showFrenzy;
+        if (showFrenzy) ui.setText(els.pkFrenzyPill, "×2 FRENZY");
+      }
 
       if (currentViewMode() !== "pk") return;
-      const alive = pk.match.birds.filter((bird) => bird.alive).length;
+      const alive = pk.match.birds.filter((bird) => bird.alive && bird.type !== "bomb").length;
       const inMatch = pk.match.active || pk.match.phase === "ended";
       els.bossIcon.className = `boss-icon ${pk.match.frenzy ? "cardinal" : "jay"}`;
       panelIllustration(pk.match.frenzy ? "first-rush" : "pk");
@@ -189,9 +194,12 @@
       ui.setText(els.bossName, "Two Player PK");
       ui.setText(
         els.bossSkillText,
-        pk.match.frenzy ? "Last 10 seconds: score is doubled" : "Race to outscore your opponent",
+        pk.match.frenzy ? "Last 10 seconds: score is doubled" : "Shared flock · race to outscore your opponent",
       );
-      ui.setText(els.bossHealthText, inMatch ? `${alive} birds` : pk.connected ? "Waiting Lobby" : "Not joined");
+      ui.setText(
+        els.bossHealthText,
+        inMatch ? `Flock ${pk.match.wave || 1} · ${alive} left` : pk.connected ? "Waiting Lobby" : "Not joined",
+      );
       const pct = pk.match.phase === "ended"
         ? 100
         : inMatch

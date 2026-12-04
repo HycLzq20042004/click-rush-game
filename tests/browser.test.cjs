@@ -352,11 +352,25 @@ browserTest("two browser players invite, swap gear in Waiting Lobby, ready, sett
   const shooter = await host.evaluate(() => BirdRush.debug.stateApi.pk.role === "player1") ? host : guest;
   const second = shooter === host ? guest : host;
 
-  // Host scores locally in 0 ms and throttled pk-score syncs score to Guest.
-  const hostTarget = await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.find(bird => bird.alive && bird.type === "normal"));
-  await hostTarget.evaluate(bird => Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 }));
+  // Live VS scoreboard is visible on both screens and both share the exact same Wave 1 birdIds.
+  for (const page of [shooter, second]) assert.equal(await page.isVisible("#opponentPanel"), true);
+  const hostBirdIds = await shooter.evaluate(() => BirdRush.debug.stateApi.pk.match.birds.map((b) => [b.id, b.type]));
+  const guestBirdIds = await second.evaluate(() => BirdRush.debug.stateApi.pk.match.birds.map((b) => [b.id, b.type]));
+  assert.deepEqual(hostBirdIds, guestBirdIds, "both devices share identical deterministic Wave 1 birdIds and types");
+
+  // Player 1 shoots a shared birdId -> 0 ms local kill; Player 2 removes that exact birdId and sees Player 1's live score!
+  const hostTargetId = await shooter.evaluate(() => {
+    const bird = BirdRush.debug.stateApi.pk.match.birds.find(b => b.alive && b.type === "normal");
+    Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 });
+    return bird.id;
+  });
   await stageClick(shooter, 310, 210);
-  for (const page of [shooter, second]) await page.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player1 > 0);
+  assert.equal(await shooter.evaluate(() => BirdRush.debug.stateApi.pk.match.scores.player1), 1);
+  await second.waitForFunction((id) => {
+    const { pk } = BirdRush.debug.stateApi;
+    const b = pk.match.birds.find((item) => item.id === id);
+    return b && !b.alive && pk.match.scores.player1 === 1 && document.querySelector("#pkPlayerTwoScore")?.textContent === "1";
+  }, hostTargetId);
 
   // Tampered or stale pk-score packet must never rewind or inflate scores.
   await second.evaluate(() => {
@@ -371,13 +385,21 @@ browserTest("two browser players invite, swap gear in Waiting Lobby, ready, sett
   await second.waitForTimeout(40);
   assert.equal(await second.evaluate(() => BirdRush.debug.stateApi.pk.match.scores.player1), 1);
 
-  // Guest also adjudicates locally in 0 ms and syncs score back to Host.
-  const guestTarget = await second.waitForFunction(() => BirdRush.debug.stateApi.pk.match.birds.find(bird => bird.alive && bird.type === "normal"));
-  await guestTarget.evaluate(bird => Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 }));
+  // Player 2 shoots another shared birdId -> 0 ms local kill; Player 1 removes that exact birdId and sees Player 2's live score!
+  const guestTargetId = await second.evaluate(() => {
+    const bird = BirdRush.debug.stateApi.pk.match.birds.find(b => b.alive && b.type === "normal");
+    Object.assign(bird, { x: 310, startY: 210, y: 210, speed: 0 });
+    return bird.id;
+  });
+  assert.notEqual(guestTargetId, hostTargetId);
   await stageClick(second, 310, 210);
   assert.equal(await second.evaluate(() => BirdRush.debug.stateApi.pk.match.scores.player2), 1);
-  await shooter.waitForFunction(() => BirdRush.debug.stateApi.pk.match.scores.player2 > 0);
-  await second.waitForFunction(() => Number(document.querySelector("#pkPlayerOneScore").textContent) > 0);
+  await shooter.waitForFunction((id) => {
+    const { pk } = BirdRush.debug.stateApi;
+    const b = pk.match.birds.find((item) => item.id === id);
+    return b && !b.alive && pk.match.scores.player2 === 1 && document.querySelector("#pkPlayerTwoScore")?.textContent === "1";
+  }, guestTargetId);
+  await second.waitForFunction(() => Number(document.querySelector("#pkPlayerOneScore").textContent) === 1);
   for (const p of [shooter, second]) {
     const outcome = await p.evaluate(() => {
       const { game, pk } = BirdRush.debug.stateApi;
@@ -991,6 +1013,16 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
   for (const p of [host, guest]) await p.waitForFunction(() => BirdRush.debug.stateApi.pk.match.active);
 
   const hostPage = (await host.evaluate(() => BirdRush.debug.stateApi.pk.role === "player1")) ? host : guest;
+  const guestPage = hostPage === host ? guest : host;
+
+  // Verify both players start with the exact same shared flock birdIds and consistent positions.
+  const [hostWave, guestWave] = await Promise.all([hostPage, guestPage].map((p) =>
+    p.evaluate(() => BirdRush.debug.stateApi.pk.match.birds.map((b) => ({ id: b.id, type: b.type, x: b.x, startY: b.startY })))));
+  assert.deepEqual(hostWave.map((b) => [b.id, b.type, b.startY]), guestWave.map((b) => [b.id, b.type, b.startY]));
+  for (let i = 0; i < hostWave.length; i += 1) {
+    assert.ok(Math.abs(hostWave[i].x - guestWave[i].x) < 40, `expected consistent horizontal position for ${hostWave[i].id}`);
+  }
+
   await hostPage.evaluate(() => {
     window.__pkPackets.length = 0;
     window.__frameTimes = [];
@@ -1010,7 +1042,7 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
       game.ammo = 4;
       game.reloading = false;
       pk.match.birds.push({
-        id: "bench-" + idx, x: 340, y: 200, startY: 200, type: "normal",
+        id: "bench-" + idx, wave: pk.match.wave, slot: 99, x: 340, y: 200, startY: 200, type: "normal",
         hp: 1, maxHp: 1, scoreValue: 1, alive: true, claimedBy: null, removedAge: 0,
         radius: 26, direction: 1, speed: 0, phase: 0, flap: 0, color: "#3282d8", hitFlash: 0,
       });
@@ -1037,7 +1069,7 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
       clickMaxMs: Math.max(...window.__clickLatencies),
       packetCount: pkts.length,
       avgBytes: pkts.length ? totalBytes / pkts.length : 0,
-      events: [...new Set(pkts.map((p) => p.event))],
+      events: [...new Set(pkts.map((p) => p.event))].sort(),
     };
   });
 
@@ -1046,7 +1078,7 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
   assert.ok(metrics.clickMaxMs < 20, `expected <20ms local click feedback, got ${metrics.clickMaxMs}`);
   assert.equal(metrics.framesOver50Ms, 0, `expected 0 frames >50ms, got ${metrics.framesOver50Ms}`);
   assert.ok(metrics.frameP95Ms < 25, `expected low frame P95, got ${metrics.frameP95Ms}`);
-  assert.ok(metrics.packetCount <= 25, `expected throttled broadcasts, got ${metrics.packetCount}`);
-  assert.ok(metrics.avgBytes < 300, `expected lightweight packets (<300B), got ${metrics.avgBytes}`);
-  assert.deepEqual(metrics.events, ["pk-score"]);
+  assert.ok(metrics.packetCount <= 26, `expected event-only broadcasts without per-frame snapshots, got ${metrics.packetCount}`);
+  assert.ok(metrics.avgBytes < 360, `expected lightweight event packets (<360B), got ${metrics.avgBytes}`);
+  assert.ok(metrics.events.every((e) => e === "pk-hit" || e === "pk-score"), `unexpected broadcast events: ${metrics.events.join(",")}`);
 });

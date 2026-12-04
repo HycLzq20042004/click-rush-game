@@ -19,7 +19,7 @@
       "pkLobbyWeaponDrawer", "pkGhostSection",
       "connectPkButton", "leavePkButton", "readyPkButton", "pkStatus", "opponentPanel",
       "pkRecovery", "pkPlayerOneName",
-      "pkPlayerOneScore", "pkPlayerTwoName", "pkPlayerTwoScore",
+      "pkPlayerOneScore", "pkPlayerTwoName", "pkPlayerTwoScore", "pkFrenzyPill",
       "resultDetails", "resultPanel", "resultPlayer", "resultScore", "resultBosses", "resultCombo", "resultTime",
       "resultDifficulty", "resultCoins", "resultAccuracy", "resultLoot", "bossIcon", "bossStage",
       "bossName", "bossSkillText", "bossHealthText", "bossHealthFill", "bossDamageText",
@@ -58,8 +58,9 @@
           return;
         }
       }
-      if (el === els.combo && el.textContent !== String(value) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        el.animate([{transform:"scale(1.12)"},{transform:"scale(1)"}],{duration:140});
+      if ((el === els.combo || el === els.pkPlayerOneScore || el === els.pkPlayerTwoScore) &&
+          el.textContent !== String(value) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.animate([{transform:"scale(1.16)"},{transform:"scale(1)"}],{duration:150});
       }
       const next = String(value);
       if (el && el.textContent !== next) el.textContent = next;

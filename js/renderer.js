@@ -384,16 +384,6 @@
       drawBackground("pk");
       ctx.restore();
       actors(pk.match.birds);
-      ctx.save();
-      // The accessible score panel and top HUD already display both scores and the clock.
-      if (pk.match.frenzy) {
-        plate(310, 46, 100, 23);
-        ctx.fillStyle = ink;
-        ctx.textAlign = "center";
-        ctx.font = "bold 12px Georgia, serif";
-        ctx.fillText("FRENZY ×2", 360, 62);
-      }
-      ctx.restore();
       drawCrosshair();
     }
 

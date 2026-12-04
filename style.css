@@ -79,7 +79,7 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 .dock button:hover { background: #eae2d1; }
 .dock img { width: 32px; height: 32px; }
 [data-notice]::after { content: ""; position: absolute; top: 6px; left: calc(50% + 10px); width: 7px; height: 7px; border: 2px solid var(--panel); border-radius: 100%; background: #b84a38; }
-.controls { display: none; align-items: center; justify-content: space-between; padding: 8px 14px; gap: 8px; }
+.controls { display: none; align-items: center; justify-content: space-between; padding: 5px 14px; gap: 8px; }
 .game-shell:has(.overlay.hidden) .dock { display: none; }
 .game-shell:has(.overlay.hidden) .controls { display: flex; }
 .controls-buttons { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
@@ -88,8 +88,8 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 .boss-icon img { width: 36px; height: 36px; object-fit: contain; }
 .boss-info { position: relative; min-width: 0; }
 .boss-heading { display: flex; align-items: center; gap: 8px; }
-.boss-heading h2, .boss-skill { margin: 0; font-size: 13px; }
-.boss-skill, .boss-heading strong { font-size: 11px; color: var(--muted); }
+.boss-heading h2, .boss-skill { margin: 0; font-size: 13px; line-height: 1.15; }
+.boss-skill, .boss-heading strong { font-size: 11px; color: var(--muted); line-height: 1.2; }
 .boss-health { height: 3px; background: #ded6bf; margin-top: 2px; }
 .boss-health-fill { height: 100%; background: var(--teal); }
 .boss-icon.hit { transform: scale(.94) rotate(-3deg); }
@@ -98,12 +98,30 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 @keyframes damage-pop { 18% { opacity: 1; } to { transform: translateY(-10px); opacity: 0; } }
 .boss-damage { opacity: 0; position: absolute; left: 0; bottom: 100%; background: var(--panel); font-size: 12px; }
 .opponent-panel, #ghostStatus {
-  position: absolute; z-index: 1; top: 8px; left: 50%; transform: translateX(-50%);
-  pointer-events: none; border-radius: 20px; background: #fff9ebeb; padding: 4px 14px; font-size: 12px;
+  position: absolute; z-index: 2; top: 8px; left: 50%; transform: translateX(-50%);
+  pointer-events: none; border-radius: 22px; background: #fff9ebf5;
+  border: 1.5px solid #baa98b; box-shadow: 0 3px 12px #40352626;
+  padding: 5px 14px; font-size: 13px; max-width: calc(100% - 16px);
 }
-#ghostStatus { top: auto; bottom: 10px; }
-.opponent-grid { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
-.opponent-grid .label { margin-right: 4px; }
+#ghostStatus { top: auto; bottom: 10px; font-size: 12px; padding: 4px 12px; }
+.opponent-grid { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.vs-side { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.vs-name { font-weight: 700; color: var(--ink); max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
+.vs-score {
+  font: bold 20px/1 Georgia, serif; font-variant-numeric: tabular-nums;
+  padding: 2px 7px; border-radius: 9px;
+}
+.vs-self .vs-score { background: #39594e1c; color: var(--teal); }
+.vs-rival .vs-score { background: #a451391c; color: var(--accent-dark); }
+.vs-mid { display: flex; align-items: center; gap: 6px; }
+.vs-tag {
+  font: bold 10px/1 Arial, sans-serif; letter-spacing: .08em;
+  padding: 4px 7px; border-radius: 999px; background: var(--ink); color: #fff9ef;
+}
+.vs-frenzy {
+  font: bold 10px/1 Arial, sans-serif; letter-spacing: .06em;
+  padding: 4px 7px; border-radius: 999px; background: var(--accent); color: #fff9ef;
+}
 .touch-tools { position: absolute; right: 8px; bottom: 8px; display: none; gap: 5px; }
 .touch-tools.above-plots { bottom: 21%; }
 .touch-tools button { min-width: 44px; min-height: 44px; padding: 4px; }
@@ -692,6 +710,10 @@ button .field-illustration { width: 25px; height: 25px; margin-right: 4px; }
   .choice-grid { grid-template-columns: repeat(2,1fr); }
   .task-progress, .item-value { min-width: 0; }
   .weapon-card .field-illustration, .item-card .field-illustration { width: 46px; margin-right: 5px; }
+  .opponent-panel { padding: 3px 9px; font-size: 11px; }
+  .opponent-grid { gap: 7px; }
+  .vs-name { max-width: 66px; }
+  .vs-score { font-size: 15px; padding: 1px 5px; }
 }
 @media (orientation: landscape) and (max-height: 550px) {
   .game-shell { --rail: 50px; row-gap: 3px; width: min(calc(100% - 12px),calc((100dvh - 100px)*1.5)); }
