@@ -2,7 +2,7 @@
   <img src="assets/icon-512.png" alt="Bird Rush Icon" width="112" height="112">
 </p>
 
-<h1 align="center">Bird Rush (<code>click-rush-game</code>)</h1>
+<h1 align="center">Bird Rush v3.0.0 (<code>click-rush-game</code>)</h1>
 
 <p align="center">
   <a href="https://hyclzq20042004.github.io/click-rush-game/"><img src="https://img.shields.io/badge/Play-GitHub%20Pages-0f9f9a?style=flat-square" alt="Play on GitHub Pages"></a>
@@ -14,6 +14,10 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 
 - **Play online (GitHub Pages):** https://hyclzq20042004.github.io/click-rush-game/
 - **Run locally:** double-click `index.html` directly in any modern browser, or run `npm start` for a local HTTP server.
+
+## New in v3.0.0
+
+Sign in with a username and password to carry your progress across devices. Decorate My Cottage with 14 pieces of furniture, then choose a destination on the Outings map. Add friends by name or code, visit their cottages and farms, and use the Farm Log to see who picked a crop while you were away.
 
 ## Farm visits and harvests
 
