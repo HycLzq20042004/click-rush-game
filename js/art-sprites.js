@@ -39,7 +39,7 @@
     eagle: ["#a78963", "#88704f", "#574d43", "#e5c294"],
     kite: ["#bb8967", "#957353", "#66524a", "#e9c7a3"],
     golden: ["#ebc466", "#ce9441", "#a77841", "#f6df9a"],
-    bomb: ["#68656b", "#504e57", "#403f46", "#85808a"],
+    protected: ["#f3e9da", "#e7d2c5", "#a79e96", "#f8efdf"],
   };
   function bird(c, kind, flap = 0, flash = 0) {
     const [back, mantle, flight, breast] = plumage[kind] || plumage.sparrow;
@@ -49,6 +49,18 @@
     c.save();
     c.lineJoin = c.lineCap = "round";
     c.rotate(-0.07 + 0.045 * pulse);
+    if (kind === "protected") {
+      oval(c,0,0,29,23,"#cbe9cb63","#b8a45c",1);
+      paint(c,"M-24 1Q-16 -4 -7 -5Q1 -6 12 -14Q17 -18 21 -14Q21 -12 17 -11Q10 -10 4 1Q-5 12 -20 5Z","#f3e9da");
+      paint(c,"M18 -14Q29 -15 30 -5Q26 -11 19 -11Z","#634948");
+      oval(c,17,-14,2,1.6,"#ac5d50");
+      c.save(); c.rotate(pulse*.28);
+      paint(c,"M0 2Q-10 0 -26 -22L-20 -19L-24 -26Q-10 -22 2 -9Q8 0 0 2Z","#eed7c6");
+      paint(c,"M-19 -19L-3 -3M-13 -18L0 -5",null,"#a8998e",.85); c.restore();
+      paint(c,"M-12 5l-15 9m16 -10l-10 12",null,"#985a4b",1);
+      paint(c,"M8 14Q7 6 20 5Q21 16 8 14Z","#609c74","#305b49",1.1);
+      paint(c,"M8 15L17 8",null,cream,.85); c.restore(); return;
+    }
     if (kind === "golden") {
       sparkle(c, -33, -1 + 2 * pulse, 3.8);
       sparkle(c, -41, 5, 2);
@@ -80,10 +92,10 @@
       oval(c, 11, -7, 6, 6, cream);
       paint(c, "M5 -10 Q10 -15 17 -9", null, flight, 1.4);
     } else {
-      paint(c, "M5 -6 Q9 -12 17 -10 L18 -8 Q12 -9 8 -4Z", kind === "bomb" ? "#e2d0a4" : cream, null);
+      paint(c, "M5 -6 Q9 -12 17 -10 L18 -8 Q12 -9 8 -4Z", cream, null);
       paint(c, "M7 -5 Q11 -9 16 -8", null, flight, 1.15);
     }
-    if (kind === "cardinal" || kind === "jay" || kind === "bomb") paint(c, "M6 -10 L3 -18 Q9 -16 13 -12", mantle);
+    if (kind === "cardinal" || kind === "jay") paint(c, "M6 -10 L3 -18 Q9 -16 13 -12", mantle);
     paint(c, raptor ? "M17 -8 Q25 -9 22 -3 L20 -5 L17 -4Z" : "M17 -8 L24 -6 L17 -4Z", "#c79b60");
     oval(c, 14, -8, 2, 2.2, ink);
     oval(c, 14.5, -8.8, 0.68, 0.68, "#fff9e4");
@@ -103,10 +115,7 @@
     paint(c, "M-6 -6 q3 0 4 3 m-7 -1 q2 0 3 2", null, cream, 0.8);
     c.restore();
     if (kind === "golden") sparkle(c, 6, -9, 2.1);
-    if (kind === "bomb") {
-      paint(c, "M1 -6 L7 5 L-5 5Z", "#edca80", ink, 1);
-      paint(c, "M1 -2 v3 M1 3 v.2", null, ink, 1.5);
-    }
+
     if (flash > 0) {
       c.globalAlpha *= Math.min(0.86, flash / 6);
       paint(c, body, "#fffae9", null);

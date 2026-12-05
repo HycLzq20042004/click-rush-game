@@ -2,7 +2,7 @@
   <img src="assets/icon-512.png" alt="Bird Rush Icon" width="112" height="112">
 </p>
 
-<h1 align="center">Bird Rush v3.0.0 (<code>click-rush-game</code>)</h1>
+<h1 align="center">Bird Rush v3.2.0-preview.1 (<code>click-rush-game</code>)</h1>
 
 <p align="center">
   <a href="https://hyclzq20042004.github.io/click-rush-game/"><img src="https://img.shields.io/badge/Play-GitHub%20Pages-0f9f9a?style=flat-square" alt="Play on GitHub Pages"></a>
@@ -31,9 +31,9 @@ Start at home and open the door or choose **Go Out** to visit the woods, arena, 
 
 | Mode | Goal | Core Mechanics |
 | :--- | :--- | :--- |
-| **Hunting** | Clear every flying bird flock before time runs out | 3 difficulties (`Easy` / `Normal` / `Hard`) with separate top-5 leaderboards (ranked by clear time, then score). Tougher flocks have up to 5 HP, plus rare Golden Birds worth extra loot. |
+| **Hunting** | Clear every flying bird flock before time runs out | Five successive stages share a Woodland leaderboard. Finish every wave before time expires to unlock the next stage. Tougher flocks have up to 5 HP, plus rare Golden Birds worth extra loot. |
 | **Farm Defense** | Tend nine permanent beds and guard each harvest | Buy seeds at the Market. The farm dog scares off strays. Shoot the large flock before it lands. One landing destroys a crop. |
-| **Two Player PK** | Outscore your opponent in a 60s shared-sky match | Enter the same room code on two devices, connect, and ready up. Standardized 4-shell PK loadout for fairness. Normal `+1`, Golden `+5`, Bomb `-3`; final 10 seconds trigger **Frenzy Time (`2x`)**. |
+| **Two Player PK** | Outscore your opponent in a 60s shared-sky match | Enter the same room code on two devices, connect, and ready up. Standardized 4-shell PK loadout for fairness. Normal `+1`, Golden `+5`, Protected `-3`; final 10 seconds trigger **Frenzy Time (`2x`)**. |
 
 ## Screenshots
 
@@ -60,17 +60,17 @@ Settings → Transfer save copies a code for progress, settings (including audio
 
 ## Economy & Progression
 
-The main screen keeps the HUD, 3:2 playfield and tool dock in one viewport. Open a dock tool for its paper dialog. Escape, the close button, or the backdrop returns to the field. During a round the dock becomes the restart, pause and quit controls.
+The main screen keeps the floating HUD and tool dock over a full-viewport landscape. Open a dock tool for its paper dialog. Escape, the close button, or the backdrop returns to the field. During a round the dock becomes the restart, pause and quit controls.
 
 - **Hunting Bag & Market:** Defeated birds (Normal, Tough, Golden) and harvested Carrots are stored in your Hunting Bag and sold in the Market for coins.
-- **Gun Shop & Weapon Backpack:** Spend coins on guns with larger magazines, higher damage (up to 5 damage to counter 4–5 HP Hard flocks), and faster reload speeds.
+- **Gun Shop & Weapon Backpack:** Spend coins on guns with larger magazines, higher damage (up to 5 damage to counter 4–5 HP late-stage flocks), and faster reload speeds.
 - **Daily Bonus & Tasks:** Claim a daily coin bonus and complete per-run Hunting tasks for extra coins.
 - **Achievements, Appearance & Settings:** Track 16 achievements and lifetime accuracy, combo, harvests, and PK wins, customize hunter gender / outfit / weapon accent color, and adjust audio volume, screen shake, or save transfers.
 
 ## Play against a friend or a Bot
 
 - **Live PK** uses Supabase Realtime Presence and Broadcast. Two players connect to the same room code to enter the **PK Waiting Lobby**, preview and swap weapons live, lock in with **Ready**, and launch after a synchronized countdown. The game uses a public project key and requires no user accounts or database tables. If the nine-second connection deadline expires, retry, switch to Bot practice or open the custom server settings.
-- **Ghost challenges** work without a server. Finish a hunt or a PK match, choose a nickname and select **Copy challenge link**. The recipient races the recorded score under the original mode and difficulty, sees the live gap and can replay or send a counter-challenge. Farm buffs are disabled during a Ghost race. Challenge points have a floor of zero. Scores are sampled every four seconds and at the finish. Links include a checksum for accidental damage; anyone can author a friendly challenge. From a local file, sharing generates a Pages link. To play an already received challenge offline, append its `?challenge=…` query to your local `index.html`.
+- **Ghost challenges** work without a server. Finish a hunt or a PK match, choose a nickname and select **Copy challenge link**. The recipient races the recorded score under the original mode and route, sees the live gap and can replay or send a counter-challenge. Farm buffs are disabled during a Ghost race. Challenge points have a floor of zero. Scores are sampled every four seconds and at the finish. Links include a checksum for accidental damage; anyone can author a friendly challenge. From a local file, sharing generates a Pages link. To play an already received challenge offline, append its `?challenge=…` query to your local `index.html`.
 - **Bot practice** runs entirely on the device, with Easy and Hard opponents, a countdown, scoring and rematches.
 
 Online PK downloads its SHA-384-pinned SDK on first use (up to 30 seconds). Opening the WebSocket, joining the channel and confirming presence each have a nine-second deadline.
@@ -102,7 +102,7 @@ Classic script modules under `js/` keep the codebase modular while preserving ze
 ├── config.example.js        # Optional template for self-hosting Supabase Online PK
 ├── assets/                  # Illustrated plates, screenshots and multi-size app icons
 ├── js/
-│   ├── config.js            # Logical stage (720x480), difficulties, rosters, weapons, market
+│   ├── config.js            # Logical stage (720x480), stage route, rosters, weapons, market
 │   ├── challenge.js         # Portable Ghost challenge protocol and score sampling
 │   ├── storage.js           # Safe localStorage adapter (in-memory fallback) & economy/leaderboard
 │   ├── audio.js             # Web Audio synthesizer & pause/visibility-aware background music
@@ -154,7 +154,7 @@ Offline play (**Hunting** and **Farm Defense**) works completely without Supabas
 
 All gameplay constants live in [`js/config.js`](js/config.js):
 
-- **Hunting timers, bird sizes, speed & golden chance:** `difficulties`
+- **Hunting timers, bird sizes, speed & golden chance:** `stages`
 - **Shot shake, Rush energy and duration, and rare seed drop chances:** `huntingConfig`
 - **Flock counts, HP & movement patterns:** `flockRosters`
 - **Weapons (magazine, damage, reload time, price):** `weaponCatalog`
@@ -167,4 +167,16 @@ MIT License — see [LICENSE](LICENSE).
 
 ### Coins and equipment
 
-Clear a hunting flock for 3 coins. Finishing a run pays 2 more coins per 8 best combo, up to 10. Sell collected birds individually or together at the Market. Each farm harvest deposits 1 coin and stores the crop. Special seeds cost 5 coins each at the Market; grow the crop to sell it or equip it as a single-run buff. In PK, each confirmed normal bird pays 1 coin and each golden bird pays 8. Bombs and the opponent’s kills pay nothing. The result screen links directly to the Market and Gun Shop. Purchased weapons apply to Hunting and Farm Defense; human PK uses the same magazine, damage and reload rules for both players.
+Clear a hunting flock for 3 coins. Finishing a run pays 2 more coins per 8 best combo, up to 10. Sell collected birds individually or together at the Market. Each farm harvest deposits 1 coin and stores the crop. Special seeds cost 5 coins each at the Market; grow the crop to sell it or equip it as a single-run buff. In PK, each confirmed normal bird pays 1 coin and each golden bird pays 8. Protected birds and the opponent’s kills pay nothing. The result screen links directly to the Market and Gun Shop. Purchased weapons apply to Hunting and Farm Defense; human PK uses the same magazine, damage and reload rules for both players.
+
+### Woodland stages
+
+| Stage | Waves | Protected bird fine | First clear | Conservation Bonus |
+|---|---:|---:|---:|---:|
+| Morning Meadow | 3 | 20 | 12 | 6 |
+| Whispering Woods | 4 | 30 | 20 | 9 |
+| Misty Marsh | 5 | 40 | 30 | 12 |
+| Sunset Ridge | 6 | 50 | 45 | 15 |
+| Sky Sanctuary | 7 | 60 | 70 | 20 |
+
+Watch for the ivory ibis with a green leaf and gold halo. Disturbing it breaks your combo and costs coins up to your wallet balance. Earn one star for finishing, another for leaving every ibis unharmed and another for at least 75% accuracy. Your best stars are kept on replays. A clean clear earns the conservation reward on every visit.

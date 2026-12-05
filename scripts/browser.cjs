@@ -52,7 +52,8 @@ async function withBrowser(run) {
 async function stageClick(page, x, y) {
   const canvas = page.locator("#game");
   const rect = await canvas.boundingBox();
-  await canvas.click({ position: { x: x * rect.width / 720, y: y * rect.height / 480 } });
+  const scale = Math.min(rect.width/720, rect.height/480);
+  await canvas.click({ position: { x: (rect.width-720*scale)/2+x*scale, y: (rect.height-480*scale)/2+y*scale } });
 }
 
 module.exports = { withBrowser, fileUrl, stageClick };

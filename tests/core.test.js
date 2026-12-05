@@ -87,7 +87,7 @@ test("selling loot moves items into coins and ignores unknown items", () => {
   assert.equal(r1.coins, 8);
   const r2 = storage.sellBagItem("normal_bird", "all");
   assert.equal(r2.sold, 3);
-  assert.equal(storage.sellBagItem("bomb_bird", 1).sold, 0);
+  assert.equal(storage.sellBagItem("protected_bird", 1).sold, 0);
   assert.equal(storage.getCoins(), 11);
   assert.deepEqual(storage.getHuntingBag(), { golden_bird: 1, carrot: 1 });
 });
@@ -264,6 +264,9 @@ test("v1, v2 and v3 transfers and pre-career browser saves preserve progress and
     return Buffer.from(JSON.stringify(envelope)).toString("base64");
   };
   const v2Envelope = JSON.parse(Buffer.from(src.exportSave(), "base64"));
+  delete v2Envelope.data.boards.woodland;
+  v2Envelope.data.settings.difficulty="normal";
+  delete v2Envelope.data.stages;
   delete v2Envelope.data.cottage;
   delete v2Envelope.data.field;
   v2Envelope.data.bag = { carrot: 4, berry_seed: 2 };
@@ -397,4 +400,43 @@ test("pre-balance wallets, equipment and records survive repricing; bulk sale ke
   assert.deepEqual(storage.getHuntingBag(), {gold_seed: 3});
   assert.equal(storage.getCoins(), 71 + quote);
   assert.equal(storage.nextUnownedWeapon().id, "mag-3");
+});
+
+test("five routes preserve first clears, best stars and legacy wealth across a save transfer", () => {
+  const s=createStorageAdapter(memoryStore()), copy=createStorageAdapter(memoryStore());
+  assert.deepEqual(config.stages.map(x=>x.waves.length),[3,4,5,6,7]);
+  assert.deepEqual(config.stages.map(x=>x.fine),[20,30,40,50,60]);
+  assert.equal(s.completeStage(4,3),0);
+  for(const stage of config.stages) {
+    assert.equal(s.completeStage(stage.id,2),stage.firstReward);
+    assert.equal(s.completeStage(stage.id,1),0);
+    assert.equal(s.completeStage(stage.id,3),0);
+  }
+  assert.ok(copy.importSave(s.exportSave()).ok);
+  assert.deepEqual(copy.stageProgress(), {unlockedStage:5,stageStars:[3,3,3,3,3]});
+  assert.equal(copy.getCoins(),s.getCoins());
+});
+test("viewport projection and pointer inversion share one uniform scale", () => {
+  for(const [w,h] of [[1920,1080],[1440,900],[1280,720],[390,844],[844,390]]) {
+    const view=config.viewport(w,h);
+    for(const [x,y] of [[0,0],[720,480],[202,293],[360,240]]) {
+      const p=view.project(x,y), q=view.point(p.x,p.y);
+      assert.ok(p.x>=0 && p.x<=w && p.y>=0 && p.y<=h);
+      assert.ok(Math.abs(q.x-x)<1e-8 && Math.abs(q.y-y)<1e-8);
+    }
+  }
+});
+
+test("a v5 cottage save imports without changing its fields or wallet while opening the meadow",()=>{
+  const old=createStorageAdapter(memoryStore());old.saveCoins(28);
+  old.buyFurniture("hearth-rug"); old.saveLayout([{id:"hearth-rug",x:4,y:6}]);
+  const envelope=JSON.parse(Buffer.from(old.exportSave(),"base64"));
+  delete envelope.data.stages;delete envelope.data.boards.woodland;envelope.data.settings.difficulty="normal";envelope.version=5;
+  let hash=2166136261;for(const byte of Buffer.from(JSON.stringify(envelope.data)))hash=Math.imul(hash^byte,16777619);
+  envelope.checksum=(hash>>>0).toString(16).padStart(8,"0");
+  const upgraded=createStorageAdapter(memoryStore());
+  assert.ok(upgraded.importSave(Buffer.from(JSON.stringify(envelope)).toString("base64")).ok);
+  assert.deepEqual(upgraded.stageProgress(),{unlockedStage:1,stageStars:[0,0,0,0,0]});
+  assert.deepEqual(upgraded.cottage(),old.cottage());assert.deepEqual(upgraded.loadField(),old.loadField());
+  assert.equal(upgraded.getCoins(),old.getCoins());
 });

@@ -13,7 +13,7 @@
     const query = selector => document.querySelector(selector);
     let owner = "", channel, client, panel, request = 0;
     let logs=[];
-    let rows = [], profiles = new Map(), online = new Set(), tab = "Friends List", note = "";
+    let rows = [], profiles = new Map(), online = new Set(), tab = "Friends", note = "";
     const element = (type, text) => ui.element(type, "", text);
     const button = (label, action) => {
       const b = element("button", label);
@@ -33,7 +33,7 @@
       if (id === owner) return;
       const previous = channel;
       if (previous) client.removeChannel(previous).catch(() => {});
-      owner = id; channel = null; request++; rows = []; profiles = new Map(); online = new Set(); logs=[]; note = ""; tab = "Friends List";
+      owner = id; channel = null; request++; rows = []; profiles = new Map(); online = new Set(); logs=[]; note = ""; tab = "Friends";
       if (!id) return;
       account.getClient().then(api => {
         if (owner !== id) return;
@@ -128,23 +128,24 @@
       if (!panel) return;
       const me = account.profile();
       if (!me) {
-        panel.replaceChildren(element("p","Sign in to add friends and visit their cottages."),button("Sign In",() => {
+        panel.replaceChildren(element("p","Guest journal"),button("Sign In",() => {
           ui.closeMenu(); query("[data-account-open]").click();
         })); return;
       }
-      const copy = button("Copy code",async () => {
+      const copy = button("Code: "+me.friend_code,async () => {
         try { await navigator.clipboard.writeText(me.friend_code); note = "Friend code copied."; }
         catch { note = "Your friend code is " + me.friend_code + "."; }
         paint();
       });
       const input = document.createElement("input");
-      input.maxLength = 20; input.placeholder = "Username or friend code"; input.setAttribute("aria-label",input.placeholder);
+      input.maxLength = 20; input.placeholder = "Username or Code"; input.setAttribute("aria-label",input.placeholder);
       const form = document.createElement("form");
-      const submit = element("button","Add Friend");
+      const submit = element("button","Add");
       form.append(input,submit); form.onsubmit = e => { e.preventDefault(); add(input.value); };
       const tabs = element("div",""); tabs.className = "friend-tabs";
-      for (const name of ["Friends List","Requests","Farm Log"]) {
+      for (const name of ["Friends","Requests","Farm Log"]) {
         const b = button(name,() => { tab = name; paint(); refresh(); });
+        if(name==="Requests" && rows.some(row=>relationship(row,owner)==="incoming")) b.dataset.notice="";
         if(name==="Farm Log"){
           const recent=logs.find(l=>l.owner_id===owner),key="br."+owner+".farm-log";
           if(recent && tab===name)root.BirdRush.storage.defaultStorage.setItem(key,recent.id);
@@ -152,18 +153,20 @@
         }
         b.setAttribute("aria-pressed",String(tab === name)); tabs.append(b);
       }
-      tabs.append(button("Refresh",refresh));
+      const refreshButton = button("↻",refresh);
+      refreshButton.setAttribute("aria-label","Refresh");
       const list = element("div",""); list.className = "friend-list";
       if(tab==="Farm Log") for(const log of logs){
         const incoming=log.owner_id===owner, other=incoming?log.thief_id:log.owner_id;
         const name=root.BirdRush.config.farmCrops[log.crop_id]?.name || "crop";
         const mins=Math.max(0,Math.floor((Date.now()-Date.parse(log.created_at))/60000));
         const card=element("article",(incoming?log.thief_username+" took":"You picked")+" 1x "+name+" · "+(mins?mins+"m ago":"just now"));
+        card.prepend(root.BirdRush.art.picture(profiles.get(other)?.avatar || "classic"));
         if(profiles.has(other))card.append(button("Visit Farm",()=>visit(other,true)));list.append(card);
       }
       else for (const row of rows) {
         const relation = relationship(row,owner);
-        if (!relation || (relation === "friend") !== (tab === "Friends List")) continue;
+        if (!relation || (relation === "friend") !== (tab === "Friends")) continue;
         const id = row.requester_id === owner ? row.addressee_id : row.requester_id;
         const person = profiles.get(id); if (!person) continue;
         const card = element("article",""), details = element("div","");
@@ -174,13 +177,14 @@
         if (relation === "friend") {
           const badge = element("small",""); badge.dataset.friendOnline = id;
           if(person.farm_state?.plots?.some(p=>p && ["ripe","growing"].includes(p.status) && Date.now()>=p.ripeAt && p.stolenCount<p.maxSteals && !p.stolenBy?.includes(owner)))card.append(element("strong","Ripe!"));
-          card.append(button("Visit Farm",()=>visit(id,true)),badge,button("Visit",() => visit(id)),button("Duel",duel));
+          card.append(button("Visit Farm",()=>visit(id,true)),badge,button("Cottage",() => visit(id)),button("Duel",duel));
         } else if (relation === "incoming") card.append(button("Accept",() => respond(row,true)),button("Decline",() => respond(row,false)));
         list.append(card);
       }
-      if (!list.childElementCount) list.append(element("p",tab==="Farm Log"?"No harvest visits yet.":tab === "Requests" ? "No requests yet." : "Your friends will appear here."));
+      if (!list.childElementCount) list.append(element("p",tab==="Farm Log"?"No visits yet":tab === "Requests" ? "No requests yet" : "No friends yet"));
       const msg = element("p",note); msg.setAttribute("role","status");
-      panel.replaceChildren(element("strong",me.username + " · " + me.friend_code),copy,form,tabs,list,msg); paintPresence();
+      const header = element("header",""); header.append(tabs,copy,refreshButton);
+      panel.replaceChildren(header,...(tab==="Friends" ? [form] : []),list,msg); paintPresence();
     }
     function open(container) { panel = container; reset(); paint(); refresh(); }
     window.addEventListener("pagehide", () => { if (channel) { client.removeChannel(channel).catch(()=>{}); channel=null; owner=""; } });

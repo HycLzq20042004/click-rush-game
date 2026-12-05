@@ -124,7 +124,7 @@ test("hunting lifecycle: manual reload, floating texts, transition pause, quit k
   assert.equal(events.huntingResults.reason, "quit");
   assert.equal(events.huntingResults.rank, 0);
   assert.equal(storage.getHuntingBag().golden_bird, 1);
-  assert.equal(storage.getLeaderboard(game.difficulty).length, 0);
+  assert.equal(storage.allHuntEntries().length, 0);
 });
 
 test("farm lifecycle: bird click priority over empty plot, dead crop replant, safe retargeting, harvest", () => {
@@ -213,7 +213,7 @@ test("pk local adjudication: deterministic matchSeed, 0 ms local scoring, and Fr
   pk.match.frenzy = true;
   pk.match.birds = [
     { id: "bird-gold", x: 100, y: 100, radius: 20, direction: 1, type: "golden", hp: 1, maxHp: 1, scoreValue: 5, alive: true, color: "#f2b84b" },
-    { id: "bird-bomb", x: 200, y: 100, radius: 18, direction: 1, type: "bomb", hp: 1, maxHp: 1, scoreValue: -3, alive: true, color: "#172033" },
+    { id: "bird-protected", x: 200, y: 100, radius: 18, direction: 1, type: "protected", hp: 1, maxHp: 1, scoreValue: -3, alive: true, color: "#172033" },
   ];
 
   // Guest scores golden bird immediately (0 ms local adjudication) with Frenzy 2x -> +10
@@ -222,7 +222,7 @@ test("pk local adjudication: deterministic matchSeed, 0 ms local scoring, and Fr
   assert.equal(pk.match.earnings, 8);
   assert.equal(pk.match.scoreDirty, true);
 
-  // Bomb bird applies Frenzy 2x penalty (-6) immediately and resets combo
+  // Protected bird applies Frenzy 2x penalty (-6) immediately and resets combo
   pkApi.clickPkTarget(200, 100);
   assert.equal(pk.match.scores.player2, 4);
   assert.equal(stateApi.game.combo, 0);
@@ -321,7 +321,7 @@ test("pk shared flock: identical wave birdIds, zero-teleport motion, bidirection
   assert.equal(guestEnv.stateApi.pk.match.scores.player1, hostEnv.stateApi.pk.match.scores.player1);
 
   // 2. Simultaneous kill conflict on the exact same birdId: Host wins, Guest silently rolls back
-  const contested = hostEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+  const contested = hostEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "protected");
   hostSent.length = 0;
   guestSent.length = 0;
   hostEnv.pk.clickPkTarget(contested.x, contested.y);
@@ -342,7 +342,7 @@ test("pk shared flock: identical wave birdIds, zero-teleport motion, bidirection
 
   // 3. Subsequent clean kill by Guest syncs cleanly to Host with conflict ack
   guestSent.length = 0;
-  const nextTarget = guestEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+  const nextTarget = guestEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "protected");
   guestEnv.pk.clickPkTarget(nextTarget.x, nextTarget.y);
   const guestCleanHit = guestSent.find((m) => m.event === "pk-hit");
   assert.equal(hostEnv.pk.applyRemotePkHit(guestCleanHit.payload), true);
@@ -350,9 +350,9 @@ test("pk shared flock: identical wave birdIds, zero-teleport motion, bidirection
   assert.equal(hostEnv.stateApi.pk.match.scores.player2, guestEnv.stateApi.pk.match.scores.player2);
   assert.equal(hostEnv.stateApi.pk.match.pendingConflicts.length, 0);
 
-  // 4. Clearing remaining non-bomb birds triggers Host pk-wave so both enter Wave 2 with identical birdIds
+  // 4. Clearing remaining non-protected birds triggers Host pk-wave so both enter Wave 2 with identical birdIds
   while (true) {
-    const target = hostEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+    const target = hostEnv.stateApi.pk.match.birds.find((b) => b.alive && b.type !== "protected");
     if (!target || hostEnv.stateApi.pk.match.wave > 1) break;
     hostEnv.stateApi.game.ammo = 4;
     hostSent.length = 0;
@@ -501,17 +501,17 @@ test("hazards break streaks without blocking flock clears, idle and misses drain
   game.maxAmmo = 8;
   hunting.startHunting();
   const bird = { ...game.birds[0], x: 220, y: 180, type: "golden", hp: 2 };
-  const bomb = { ...bird, x: 380, type: "bomb" };
-  game.birds = [bird, bomb];
+  const ibis = { ...bird, x: 380, type: "protected" };
+  game.birds = [bird, ibis];
   hunting.clickHunting(bird.x, bird.y);
   assert.equal(game.rushEnergy, 12);
   for (let i = 0; i < 50; i++) hunting.updateHunting(0.05);
   assert.ok(game.rushEnergy > 0 && game.rushEnergy < 12);
-  hunting.clickHunting(bomb.x, bomb.y);
+  hunting.clickHunting(ibis.x, ibis.y);
   assert.equal(game.combo, 0);
   assert.equal(game.rushEnergy, 0);
   assert.equal(storage.getCareer().kills, 0);
-  game.birds.push({ ...bomb, x: 520 });
+  game.birds.push({ ...ibis, x: 520 });
   hunting.clickHunting(bird.x, bird.y);
   assert.ok(game.transition);
   assert.equal(game.lootEarnedThisRun.golden_bird, 1);
@@ -574,7 +574,7 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
 });
 
 test("direct hits outrank the five-pixel gold margin and feedback stays bounded",()=>{
-  const api=createInitialState(), gold={x:0,y:0,radius:12,type:"golden"}, hazard={...gold,type:"bomb",x:29};
+  const api=createInitialState(), gold={x:0,y:0,radius:12,type:"golden"}, hazard={...gold,type:"protected",x:29};
   assert.equal(api.pickBird([gold],17,0),gold);
   assert.equal(api.pickBird([hazard],46,0),null);
   assert.equal(api.pickBird([gold,hazard],16,0),hazard);
@@ -611,7 +611,8 @@ test("hunting pays a capped best-combo bonus once on completion and none on quit
     stateApi.game.bestCombo = combo;
     hunting.endHunting(reason);
     hunting.endHunting(reason);
-    assert.equal(storage.getCoins(), reward);
+    assert.equal(stateApi.game.comboCoins, reward);
+    assert.equal(storage.getCoins(), reward + (reason === "cleared" ? config.stages[0].firstReward + config.stages[0].bonus : 0));
   }
 });
 
@@ -943,4 +944,20 @@ test("guard dog disperses strays, warns before the raid, and a defended wave pay
   assert.equal(storage.getHuntingBag().gold_seed, 1);
   farm.updateFarm(.05);
   assert.equal(storage.getCoins(), before + config.farmConfig.waveCoins);
+});
+
+test("an ibis fine stops at the wallet balance and forfeits conservation on that run only",()=>{
+  for (const balance of [0,7,91]) {
+    const {hunting,stateApi:{game},storage}=createStubEnv();
+    storage.saveCoins(balance); hunting.startHunting();
+    const ibis={...game.birds[0],type:"protected",x:300,y:160};
+    game.birds=[ibis];game.combo=4;
+    hunting.clickHunting(300,160);
+    assert.equal(game.fines,Math.min(20,balance));
+    assert.equal(storage.getCoins(),Math.max(0,balance-20));
+    assert.equal(game.protectedHits,1); assert.equal(game.combo,0); assert.equal(game.running,true);
+    hunting.endHunting("cleared"); assert.equal(game.conservation,0);
+    hunting.startHunting(); hunting.endHunting("cleared");
+    assert.equal(game.conservation,config.stages[0].bonus); assert.equal(game.stageReward,0);
+  }
 });

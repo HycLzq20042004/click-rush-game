@@ -242,9 +242,15 @@
       } catch { status = "Offline"; paint("Your progress is kept on this device."); if (userId()) schedule(15000); }
       finally { busy = false; }
     }
+    for(const tab of form.querySelectorAll("[data-auth-mode]")) tab.onclick=()=>{
+      const submit=q("[data-auth-submit]");
+      submit.value=tab.dataset.authMode;submit.textContent=tab.textContent;
+      for(const other of form.querySelectorAll("[data-auth-mode]")) other.setAttribute("aria-pressed",String(other===tab));
+      form.elements.password.autocomplete=submit.value==="login"?"current-password":"new-password";
+    };
     q("[data-account-open]").onclick = () => {
       if (game.running || pk.connected) { ui.showToast("Return home to manage your account.", ""); return; }
-      paint(); dialog.showModal();
+      q('[data-auth-mode="login"]').click();paint(); dialog.showModal();
     };
     q("[data-account-close]").onclick = () => dialog.close();
     form.onsubmit = async event => {

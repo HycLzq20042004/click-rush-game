@@ -34,7 +34,7 @@
       els[id] = document.getElementById(id);
     });
     const modeButtons = [...document.querySelectorAll("[data-mode]")];
-    const difficultyButtons = [...document.querySelectorAll("[data-difficulty]")];
+    const stageButtons = [...document.querySelectorAll("[data-stage]")];
 
     function draw() {
       if (modes.renderer) modes.renderer.draw();
@@ -117,7 +117,7 @@
       ui.renderOpponent();
     }
 
-    const context = { ...deps, game, farm, pk, dailyTasks, els, modeButtons, difficultyButtons };
+    const context = { ...deps, game, farm, pk, dailyTasks, els, modeButtons, stageButtons };
     function element(tag, className, ...children) {
       const el = document.createElement(tag);
       if (className) el.className = className;

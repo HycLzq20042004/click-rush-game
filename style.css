@@ -63,12 +63,12 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 .overlay h1 { margin: 0; font: bold italic clamp(36px,5vw,62px)/1.1 Georgia,serif; letter-spacing: -.045em; }
 .overlay:not([data-result]) :is(#overlayText,[data-result-art],[data-result-summary],[data-result-menu],[data-result-wallet]) { display: none; }
 .setup-panel { width: 100%; display: grid; gap: 12px; }
-.mode-picker, .difficulty-picker, .pk-connect { display: flex; align-items: center; justify-content: center; gap: 5px; }
-.mode-button, .difficulty-button, #startButton { border-radius: 30px; }
+.mode-picker, .stage-route, .pk-connect { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.mode-button, .stage-node, #startButton { border-radius: 30px; }
 .mode-button { flex: 1; padding: 7px 4px; min-height: 40px; background: #eee7d6; color: var(--ink); font-size: 14px; }
 .mode-button.active { background: var(--teal); color: white; }
-.difficulty-button { width: 21%; font-size: 12px; padding: 3px; min-height: 28px; background: transparent; color: var(--muted); }
-.difficulty-button.active { background: #e1d6bd; color: var(--ink); }
+.stage-node { width: 21%; font-size: 12px; padding: 3px; min-height: 28px; background: transparent; color: var(--muted); }
+.stage-node.active { background: #e1d6bd; color: var(--ink); }
 #startButton { min-width: 172px; min-height: 44px; font-size: 18px; }
 .pk-connect input { width: 12ch; flex: 1; }
 .pk-connect button { padding-inline: 10px; }
@@ -698,7 +698,7 @@ button .field-illustration { width: 25px; height: 25px; margin-right: 4px; }
   .overlay-inner { gap: 7px; padding: 10px 8px; }
   .setup-panel { gap: 5px; }
   .mode-button { font-size: 12px; min-height: 35px; }
-  .difficulty-button { min-height: 30px; }
+  .stage-node { min-height: 30px; }
   .dock { grid-template-columns: repeat(5,minmax(0,1fr)); padding: 4px; }
   .dock button { min-height: 45px; gap: 0; font-size: 10px; }
   .dock img { width: 24px; height: 24px; }
@@ -777,11 +777,6 @@ body[data-scene=map] .overlay h1 { font-size:clamp(21px,3vw,38px); }
 .mode-picker button { background:#fff4d9e8;border:1px solid #aa956e; }
 [data-trip-buff] { font-size:12px; }
 [data-trip-buff] select { font-size:12px;padding:3px; }
-.furniture-list { display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px; }
-.furniture-list article { background:#f4ead7;border:1px solid var(--line);border-radius:6px;padding:6px;display:grid;justify-items:center;align-content:end;gap:3px; }
-.furniture-list canvas { width:80px;height:53px;cursor:default; }
-.furniture-list h3 { margin:0;font-size:14px;text-align:center; }
-.furniture-list button { min-height:26px;padding:2px 8px; }
 @media(max-width:480px),(max-height:480px) { body[data-scene=map] .overlay-inner {gap:2px;padding:3px;} .mode-picker {height:45px;padding:0;} [data-trip-buff] select { max-width:160px; } body[data-scene=map] .setup-panel {gap:3px;} }
 
 .friend-tabs, [data-menu=friends] form, .friend-list article {display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;}
@@ -794,3 +789,181 @@ body[data-scene=map] .overlay h1 { font-size:clamp(21px,3vw,38px); }
 .friend-tabs button { position: relative; }
 
 body[data-scene=visitfarm] [data-home-actions] { bottom:auto;top:14%; }
+
+[data-run-stage]{font:600 12px Georgia;color:#504a39}
+@media(max-width:700px){.hud [data-run-stage]{position:absolute;top:100%;left:2px;padding:3px 7px;background:#faf3dfdf;border-radius:5px}}
+.touch-tools {bottom:82px}
+#opponentPanel {top:70px}
+[data-scene=map] #overlay {background:#59483329;backdrop-filter:blur(3px)}
+/* The paper controls float over a continuous, uniformly scaled world. */
+.game-shell,.stage-wrap {position:fixed;inset:0;width:100vw;height:100dvh;margin:0;display:block;border:0;border-radius:0;box-shadow:none;aspect-ratio:auto}
+.hud,.dock,.controls {position:fixed;z-index:3;background:#fff8e9ef}
+.hud {top:8px;left:10px;right:10px;display:flex;gap:clamp(2px,1vw,18px);min-height:38px}
+.hud [data-fullscreen] {margin-left:auto}
+.dock,.controls {bottom:8px;left:50%;transform:translateX(-50%);width:min(860px,calc(100vw - 16px))}
+[data-home-actions] {bottom:96px}
+[data-room-title] {top:76px}
+[data-door] {left:calc(50% + var(--world-width)*.275);top:calc(50% - var(--world-height)*.33);width:calc(var(--world-width)*.16);height:calc(var(--world-height)*.38)}
+#farmTools {top:65px}
+.stage-route {align-items:stretch;border-block:1px solid #c9bc9d;padding:9px 0;background:#eeeece66}
+.stage-node {flex:1;width:auto;line-height:1.25}
+.stage-node.active {background:#476c56;color:#fff9e9}
+[data-decor-tray] {bottom:86px}
+@media(max-width:600px){.hud {left:3px;right:3px;gap:1px;padding:2px}.hud button {width:24px}.hud strong{font-size:11px}[data-home-actions],[data-decor-tray]{bottom:112px}}
+@media(max-height:460px){[data-home-actions],[data-decor-tray]{bottom:54px}.hud{top:2px}.dock,.controls{bottom:2px}.overlay-inner{max-height:calc(100dvh - 96px);overflow:auto}}
+
+@media(min-width:700px){
+  .hud {left:18px;right:18px;top:14px;background:transparent;border:0;box-shadow:none;pointer-events:none}
+  .hud>* {pointer-events:auto;background:#fff8e9ed;border:1px solid #bfaf90;border-radius:12px;padding:5px 12px}
+  .hud button {background:#fff8e9ed;border:1px solid #bfaf90}
+  .hud>[data-account-open] {padding-inline:12px;max-width:190px}
+  .dock {border-radius:20px;bottom:14px;box-shadow:0 4px 16px #52473038}
+  body[data-scene=map] .overlay-inner {padding:20px;border-radius:18px}
+  .stage-route {gap:3px;padding:14px 5px;background:linear-gradient(120deg,#e5eedb,#f4e4c6);border-radius:10px}
+  .stage-node {min-height:52px;border-radius:10px}
+}
+
+/* Keep combat actions clear of the projection and the nine farm beds. */
+body:has(.overlay.hidden) .controls {width:auto;left:auto;right:10px;transform:none;gap:4px;padding:4px 6px}
+body:has(.overlay.hidden) .controls .boss-panel {display:none}
+body:has(.overlay.hidden) .controls button {font-size:12px;min-height:32px}
+body:has(.overlay.hidden) .touch-tools {bottom:52px}
+body:has(.overlay.hidden) .touch-tools.above-plots {bottom:47%}
+@media(min-width:900px){body[data-scene=map] .overlay-inner{width:min(82vw,790px);gap:14px;padding:20px 26px}.stage-node{font-size:14px}}
+
+.hud [data-run-home]:not([hidden]) {margin-left:auto}
+.hud [data-run-home]:not([hidden])+[data-fullscreen] {margin-left:0}
+@media(max-width:699px){.hud:has([data-run-stage]:not([hidden])) [data-account-open]{display:none}}
+@media(prefers-reduced-motion:no-preference){
+  .dock {transition:opacity 160ms,translate 160ms,display 160ms allow-discrete}
+  .game-shell:has(.overlay.hidden) .dock {opacity:0;translate:0 12px;pointer-events:none}
+}
+
+body:has(#farmTools:not([hidden])) .controls .boss-panel {display:flex}
+@media(min-width:700px){body:has(#farmTools:not([hidden])) .controls {top:68px;bottom:auto;max-width:55vw}}
+@media(max-width:699px){body:has(#farmTools:not([hidden])) .controls{max-width:calc(100vw - 12px);right:6px}.hud [data-run-stage]{white-space:nowrap}}
+
+.stage-route {position:relative;isolation:isolate;align-items:flex-start;gap:1px}
+.stage-route::before {content:"";position:absolute;z-index:-1;left:9%;right:9%;top:23px;border-top:2px dashed #a39167}
+.stage-node,.stage-node.active {display:grid;justify-items:center;align-content:start;background:transparent;color:#514f3d;font:600 12px/1.2 Georgia,serif}
+.stage-node::before {content:attr(data-marker);display:grid;place-items:center;background:#f3ebd7;border:1px solid #a99874;border-radius:50%;width:24px;height:24px;margin-bottom:4px}
+.stage-node.active::before {background:#486f5a;color:#fff9e8;box-shadow:0 0 0 2px #f5e8ca,0 0 0 3px #a99c74}
+.stage-node:disabled{opacity:.75}
+@media(max-width:480px),(max-height:460px){.stage-node,.stage-node.active{font-size:10px}.stage-route{padding-block:4px}.stage-route::before{top:17px}}
+
+.controls,.controls .boss-panel,.hud,.hud > div,.hud [data-run-stage],#opponentPanel {pointer-events:none}
+.controls button,.hud button {pointer-events:auto}
+
+/* The journal floats over the world; its pages own their scrolling. */
+:root {--journal:#faf4e6;--wash:#f2e9d6;--pen:#262320;--faded:#6b6257;--pine:#2f5d50;--clay:#c45a3b}
+#menuOverlay,#tutorialOverlay,.overlay[data-result],body[data-scene=map] #overlay,[data-account-dialog]::backdrop {background:rgba(34,29,24,.42);backdrop-filter:blur(4px)}
+#menuOverlay .menu-panel,#tutorialOverlay .tutorial-panel,.overlay[data-result] .overlay-inner,body[data-scene=map] .overlay-inner,[data-account-dialog] {background:var(--journal);color:var(--pen);border:2px solid var(--pen);border-radius:18px;box-shadow:0 6px 0 #26232029;padding:clamp(16px,2vw,28px);width:min(820px,calc(100vw - 32px));max-height:min(78dvh,calc(100dvh - 32px));overflow:auto}
+#menuOverlay .menu-panel {overflow:hidden}.menu-heading{height:52px;flex:none;align-items:center;gap:14px;margin:0 0 15px}.menu-heading h2,[data-account-dialog] h2{font:italic bold clamp(24px,3vw,34px)/1 Georgia,serif}.menu-heading>div:first-child{margin-right:auto}
+#menuEyebrow{display:none}.menu-coins {margin:0;border-radius:100px;background:var(--wash);padding:6px 12px;color:#705220}
+#menuOverlay:not(:is([data-menu=shop],[data-menu=furniture],[data-menu=market],[data-menu=bag],[data-menu=hunting-bag])) .menu-coins{display:none}
+#menuCloseButton,[data-map-home]{width:36px;height:36px;min-height:32px;padding:0;border-radius:50%;background:var(--wash);color:var(--pen);font-size:24px}
+.menu-scroll{padding:3px;min-width:0}.menu-panel button,.overlay-inner button,[data-account-dialog] button{box-shadow:none}
+.catalogue{display:grid;grid-template-columns:3fr 2fr;align-items:start;gap:18px}
+.catalogue .weapon-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;max-height:48vh;overflow:auto;padding:3px}
+.catalogue .weapon-card,[data-menu=shop] .catalogue .weapon-card{position:relative;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--wash);color:var(--pen);border:2px solid transparent;border-radius:9px;padding:5px;gap:2px;min-width:0}
+.catalogue .weapon-card[aria-pressed=true]{border-color:var(--pine)}.catalogue .weapon-card:hover{background:#e8ddc7}
+.catalogue .weapon-card::after{content:attr(data-stamp);position:absolute;right:6px;top:3px;color:var(--pine)}
+.catalogue .weapon-card :is(img,canvas){width:84%;height:65%;object-fit:contain;margin:0;cursor:inherit}
+.catalogue .weapon-heading {display:grid;align-content:start;justify-items:stretch;gap:12px;background:var(--wash);padding:16px;border-radius:12px;text-align:left}
+.catalogue .weapon-heading>:is(img,canvas){width:100%;height:clamp(75px,13vh,140px);object-fit:contain;cursor:default}
+.catalogue h3{margin:0;font:italic bold 24px Georgia}.catalogue .weapon-heading>button,#startButton,#readyPkButton,[data-sell-bag]{background:var(--pine);color:#fffaf0}
+.friend-tabs button,.loadout button,.bag-summary button,.item-actions button{background:transparent;color:var(--pine);border:1px solid #ada58e}
+.friend-tabs button[aria-pressed=true]{background:var(--pine);color:white}.bag-summary{position:sticky;bottom:0;background:var(--journal);padding:10px}
+.item-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:12px}
+.item-card{min-width:0;display:flex;flex-wrap:wrap;align-items:center;background:var(--wash);border:0;box-shadow:none}.item-card h3{font-size:16px}
+.achievement-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.achievement-list .achievement-item{position:relative;display:grid;align-content:center;justify-items:center;min-height:86px;padding:8px;text-align:center;background:var(--wash);border:0;box-shadow:none}
+.achievement-item img{width:48px;height:48px;object-fit:contain}.achievement-item.locked img{filter:grayscale(1);opacity:.6}
+.achievement-item span{display:none}.achievement-item:is(:hover,:focus,:focus-within) span{display:block}.achievement-item strong{font-size:12px}
+.pk-lobby-cards{position:relative}.pk-lobby-cards::after{content:"VS";position:absolute;left:50%;top:40%;transform:translate(-50%);background:var(--journal);border-radius:50%;padding:6px;color:var(--clay);font:bold italic 16px Georgia}
+.pk-player-card,.task-item,.friend-list article{background:var(--wash);border:0;box-shadow:none}.pk-lobby-footer{text-align:center}
+body[data-scene=map] .stage-route{background:var(--wash) url("assets/outing-map.svg") center/cover;border:0;padding:22px 4px 12px}
+.stage-node::before{width:36px;height:36px}.stage-node:nth-child(even){transform:translateY(-7px)}
+body[data-scene=map] .mode-picker{order:4;background:none;height:auto;border:0;padding:0}.mode-picker button{background:var(--wash);border:0}
+[data-account-dialog]{max-width:420px}[data-account-dialog] input{width:100%}
+#menuOverlay[data-menu=settings] .menu-panel{max-width:550px}
+[data-pane=bag] :is(#selectedWeaponName,#appearanceSummary),.pk-weapon-meta>.label,.leaderboard-heading .label,#leaderboardTitle{display:none}
+@media(max-width:600px){.catalogue{gap:6px;grid-template-columns:1fr 1fr}.catalogue .weapon-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.catalogue .weapon-heading{padding:8px;gap:6px}.achievement-list{grid-template-columns:repeat(4,minmax(0,1fr))}.achievement-item strong{overflow-wrap:anywhere}}
+@media(max-height:460px){body[data-scene=map] .overlay-inner{max-height:calc(100dvh - 72px);padding:6px}.stage-node::before{width:20px;height:20px}body[data-scene=map] .stage-route{padding:6px 0}}
+
+/* Field atlas: the route reads first, then the two nearby destinations. */
+.stage-node::before {
+  background: var(--wash) url("assets/stage-medallions.svg") var(--view,0%) center / 500% 100%;
+  color: #262320; text-shadow: 0 1px 2px #fff, 0 -1px 2px #fff;
+}
+.stage-node:nth-child(2){--view:25%}.stage-node:nth-child(3){--view:50%}.stage-node:nth-child(4){--view:75%}.stage-node:nth-child(5){--view:100%}
+.stage-node.active::before{background-color:var(--wash);color:var(--pen)}
+@media(min-height:550px) and (min-width:650px) {
+  body[data-scene=map] .overlay-inner {display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;align-items:center}
+  body[data-scene=map] .overlay-inner > *,body[data-scene=map] .setup-panel > * {grid-column:1/-1}
+  body[data-scene=map] :is(.setup-panel,.mode-picker,.result-actions){display:contents}
+  body[data-scene=map] #overlayTitle{order:0}
+  body[data-scene=map] [data-mode=hunting]{order:1;grid-column:1/-1;background:none;color:var(--pine);text-align:left;padding:0;border:0}
+  body[data-scene=map] .stage-route{order:2;padding:24px 16px 12px;border-radius:12px}
+  body[data-scene=map] .stage-node::before{width:52px;height:46px}
+  body[data-scene=map] [data-route-caption]{order:3}
+  body[data-scene=map] [data-trip-buff],body[data-scene=map] [data-room-home]{order:4}
+  body[data-scene=map] #startButton{order:5;grid-column:1/-1;justify-self:center;min-width:160px}
+  body[data-scene=map] [data-mode=pk],body[data-scene=map] [data-mode=farm]{order:6;grid-column:auto;display:flex;justify-content:center;align-items:center;gap:14px;background:var(--wash);color:var(--pen);border-radius:10px;min-height:55px}
+  body[data-scene=map] [data-mode=pk]::before,body[data-scene=map] [data-mode=farm]::before{content:"";width:40px;height:40px;background:center / contain no-repeat url("assets/plates/flags.png")}
+  body[data-scene=map] [data-mode=farm]::before{background-image:url("assets/plates/basket.png")}
+  body[data-scene=map] [data-mode=farm]::after{content:attr(data-ripe);font-size:12px;color:var(--pine)}
+}
+[data-menu=friends] #menuContent>header {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+[data-menu=friends] #menuContent>header nav{margin-right:auto}
+[data-menu=friends] #menuContent>header>button,[data-account-close],.pk-lobby-bar-actions button {background:var(--wash);color:var(--pine)}
+[data-menu=friends] form input{flex:1;min-width:0}
+[data-credentials]:not([hidden]){display:grid;gap:12px}
+[data-credentials] label{display:grid;gap:3px;text-align:left}
+[data-account-form] h2{margin:0}
+[data-account-message]:empty,[data-menu=friends] [role=status]:empty{display:none}
+[data-account-dialog] .friend-tabs{margin:8px 0 0}
+[data-account-dialog] [data-auth-submit]{background:var(--pine);color:white}
+[data-account-close]{border:0;background:transparent;text-decoration:underline;color:var(--faded)}
+details.item-actions[open]{display:block}.item-actions summary {cursor:pointer;color:var(--pine)}
+#resultDetails [data-round-income]{font-size:13px;color:var(--faded)}
+[data-result= hunting] [data-result-summary] div{min-width:100px}
+[data-result] [data-upgrade-hint]{margin:0}
+#pkWaitingLobby .pk-lobby-room{display:none}
+.pk-lobby-bar{justify-content:flex-end}
+.pk-lobby-bar-actions{margin-left:auto}
+
+@media(min-width:650px) {
+  body[data-scene=map] .overlay-inner{justify-items:stretch}
+  body[data-scene=map] .stage-route{width:100%}
+  #menuOverlay[data-menu=bag] .loadout{grid-template-columns:repeat(3,minmax(0,1fr));align-items:center}
+  .pk-card-identity,.pk-card-weapon{display:grid;justify-items:center;justify-content:center;text-align:center;background:transparent;border:0}
+  .pk-card-avatar,.pk-card-avatar .field-illustration{width:84px;height:80px;background:transparent;border:0}
+  .pk-weapon-art,.pk-weapon-art .field-illustration{width:112px;height:52px}
+  .pk-lobby-cards{gap:24px}.pk-player-card{padding:14px}
+}
+.pk-lobby-bar{padding:0;background:transparent;border:0}
+.achievement-list .achievement-item {grid-template-columns:1fr;grid-template-rows:48px 22px;gap:3px;color:var(--pen)}
+.achievement-list .achievement-item .field-illustration{grid-row:auto;width:48px;height:46px}
+.achievement-item:is(:hover,:focus,:focus-within) span{position:absolute;inset:2px;display:grid;place-content:center;background:var(--wash);border-radius:8px;padding:4px}
+.pk-player-card .pk-badge{text-transform:uppercase}
+.pk-lobby-footer #readyPkButton{width:min(240px,100%)}
+#challengeResult:not([hidden]){display:block;color:var(--faded);font-size:13px}
+#challengeResult summary{cursor:pointer}
+#challengeResult[open] summary{margin-bottom:8px}
+[data-result-wallet] button,.pk-card-actions button,.friend-list button,.item-card button:not(:disabled){background:var(--wash);border:1px solid #b2a183;color:var(--pine)}
+.overlay[data-result] [data-next-stage]:not([hidden]){color:white;background:var(--pine)}
+.overlay[data-result] [data-next-stage]:not([hidden])+#startButton{background:transparent;color:var(--pine);border:1px solid #a99779}
+.overlay[data-result] [data-result-summary] strong{font:italic bold clamp(22px,3.4vw,42px)/1.15 Georgia,serif}
+#tutorialOverlay .tutorial-panel{max-width:540px} .tutorial-panel li{padding:6px 0}
+[data-menu=market] .item-card[data-seed-packet]{display:grid;grid-template-columns:1fr;justify-items:center;text-align:center;align-content:start;gap:9px;padding:14px}
+.item-card[data-seed-packet] img.field-illustration{width:64px;height:62px}
+[data-menu=friends] .friend-list article{gap:10px}
+[data-menu=friends] .friend-list article>img{object-fit:contain}
+#dailyRewardText:empty{display:none}
+
+details:not([open]) > :not(summary) { display:none !important }
+
+@media(max-width:420px){
+  .achievement-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

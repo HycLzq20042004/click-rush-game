@@ -14,7 +14,7 @@
               ? `Starting in ${pk.countdownRemaining || 3}s`
               : pk.ready ? "Waiting Lobby (Ready)" : "Open Waiting Lobby"
             : "Ready for PK"
-        : mode === "farm" ? "Enter Farm" : "Start";
+        : mode === "farm" ? "Enter Farm" : "Start Stage " + game.stage;
       ui.setText(els.startButton, label);
     }
 
@@ -26,13 +26,14 @@
 
     function showSettlement(mode, cards) {
       els.overlay.dataset.result = mode;
+      els.overlay.querySelector("[data-next-stage]").hidden=true;
       ui.refreshWallet();
       const income = els.overlay.querySelector("[data-round-income]");
       income.hidden = false;
       if (mode === "hunting") {
-        const coins = game.flockCoins + game.comboCoins + game.taskRewardCoins;
-        income.textContent = "+" + coins + " coins (" + game.flockCoins + " flock · " +
-          game.comboCoins + " combo · " + game.taskRewardCoins + " daily) · Loot worth " +
+        const coins = game.flockCoins + game.comboCoins + game.taskRewardCoins + game.stageReward + game.conservation - game.fines;
+        income.textContent = (coins >= 0 ? "+" : "") + coins + " coins (" + game.flockCoins + " flock · " +
+          game.comboCoins + " combo · " + game.taskRewardCoins + " daily · " + game.stageReward + " first clear · " + game.conservation + " conservation · −" + game.fines + " fines) · Loot worth " +
           storage.bagTotalValue(game.lootEarnedThisRun) + " coins at Market";
       } else if (mode === "pk") {
         const paid = pk.match.earnings;
@@ -50,6 +51,7 @@
 
     function resetOverlayToMenu() {
       delete els.overlay.dataset.result;
+      els.overlay.querySelector("[data-next-stage]").hidden=true;
       ui.clearChallengeView();
       ui.setText(els.overlayTitle, DEFAULT_TITLE);
       ui.setText(els.overlayText, "");
@@ -143,7 +145,7 @@
       const accuracy = totalShots > 0 ? Math.round((game.runHits / totalShots) * 100) : 0;
       const cards = game.ghost
         ? [["You", game.score], [game.ghost.name, game.ghost.score], ["Accuracy", `${accuracy}%`], ["Best combo", `×${game.bestCombo}`]]
-        : [["Final score", game.score], ["Flocks", `${game.flocksDefeated} / ${flocks.length}`], ["Accuracy", `${accuracy}%`], ["Best combo", `×${game.bestCombo}`]];
+        : [["Score",game.score],["Coins earned",game.taskRewardCoins+game.flockCoins+game.comboCoins+game.stageReward+game.conservation-game.fines],game.fines?["Fine","−"+game.fines]:["Conservation",game.conservation]];
       showSettlement("hunting", cards);
       const lootText = storage.formatLootList(game.lootEarnedThisRun, "No birds collected");
       ui.setText(els.resultPlayer, game.playerName);
@@ -152,37 +154,27 @@
       ui.setText(els.resultCombo, `x${game.bestCombo}`);
       ui.setText(els.resultTime, game.clearTime ? ui.formatTime(game.clearTime) : "Not cleared");
       ui.setText(els.resultDifficulty, stateApi.getDifficulty().label);
-      ui.setText(els.resultCoins, `+${game.taskRewardCoins + game.flockCoins + game.comboCoins}`);
+      ui.setText(els.resultCoins, String(game.taskRewardCoins + game.flockCoins + game.comboCoins + game.stageReward + game.conservation - game.fines));
       ui.setText(els.resultAccuracy, `${accuracy}%`);
       ui.setText(els.resultLoot, lootText);
 
       if (!game.ghost && reason !== "quit") context.audio.playResult(reason === "cleared" || (rank === 1 && game.score > 0));
-      const rankText = reason === "quit"
-        ? "Quit runs are not ranked."
-        : rank > 0
-          ? `Ranked #${rank} on the ${stateApi.getDifficulty().label} board.`
-          : "Not in the top 5 this time.";
       const title = reason === "cleared"
-        ? "Bird Rush Cleared"
+        ? "Stage Clear"
         : reason === "quit"
           ? "Run Ended"
           : rank === 1 && game.score > 0
             ? "New Top Score"
             : "Time Up";
-      const lead = game.clearTime
-        ? `${game.playerName} cleared every flock in ${ui.formatTime(game.clearTime)} (${stateApi.getDifficulty().label}).`
-        : reason === "quit"
-          ? `${game.playerName} ended early on ${stateApi.getDifficulty().label}.`
-          : `${game.playerName} finished ${stateApi.getDifficulty().label}.`;
-
       ui.setText(els.overlayTitle, title);
-      ui.setText(els.overlayText, `${lead} ${rankText}`);
+      ui.setText(els.overlayText, game.stars ? "★".repeat(game.stars) + "☆".repeat(3-game.stars) : config.stages[game.stage-1].label);
       els.resultDetails.hidden = false;
       els.resultDetails.open = false;
       els.resultPanel.classList.remove("hidden");
       els.pkResultActions.classList.add("hidden");
       els.startButton.classList.remove("hidden");
-      ui.setText(els.startButton, "Play Again");
+      els.overlay.querySelector("[data-next-stage]").hidden=reason!=="cleared" || !!game.ghost || game.stage>=config.stages.length;
+      ui.setText(els.startButton, "Replay");
       els.overlay.classList.remove("hidden");
       els.overlay.scrollTop = 0;
       ui.finishChallengeRun();
@@ -201,8 +193,7 @@
       const rivalName = game.ghost?.name || ui.safeName(pk.match.players[localFirst ? "player2" : "player1"], "Opponent");
       const shots = game.runHits + game.runMisses;
       showSettlement("pk", [["You", localFirst ? p1 : p2], [rivalName, game.ghost?.score ?? (localFirst ? p2 : p1)],
-        ["Accuracy", shots ? Math.round(game.runHits * 100 / shots) + "%" : "—"],
-        ["Best combo", "×" + game.bestCombo], ["Coins earned", "+" + pk.match.earnings]]);
+        ["Coins earned", "+" + pk.match.earnings]]);
       els.resultDetails.hidden = true;
       els.resultDetails.open = false;
       els.resultPanel.classList.add("hidden");
@@ -213,7 +204,7 @@
       ui.setText(
         els.overlayText,
         `${pk.match.finishNote}Normal birds ${stats.normal.player1 + stats.normal.player2}, ` +
-          `golden birds ${stats.golden.player1 + stats.golden.player2}, bomb birds ${stats.bomb.player1 + stats.bomb.player2}.`,
+          `golden birds ${stats.golden.player1 + stats.golden.player2}, protected birds ${stats.protected.player1 + stats.protected.player2}.`,
       );
       els.overlay.classList.remove("hidden");
       els.overlay.scrollTop = 0;
@@ -222,6 +213,7 @@
     }
 
     return {
+      updateStartButtonLabel,
       setReadyButtonLabel,
       setMode,
       enterPlayView,

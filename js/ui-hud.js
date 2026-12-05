@@ -99,8 +99,16 @@
       } else {
         ui.setText(els.score, game.score);
         if (!game.ghost) ui.setText(els.time, game.timeLeft);
-        ui.setText(els.best, storage.getBestScore(game.difficulty));
+        ui.setText(els.best, storage.bestHunt());
         ui.setText(els.combo, `x${game.combo}`);
+      }
+      const stageLine = document.querySelector("[data-run-stage]");
+      document.querySelector("[data-run-home]").hidden = !game.running;
+      stageLine.hidden = !game.running || game.activeMode !== "hunting";
+      if (!stageLine.hidden) {
+        const stage = stateApi.getDifficulty(), wave = "Wave " + (game.flockIndex+1) + "/" + stateApi.getFlocks().length;
+        const rush = game.rushLeft>0 ? "Rush ×2 · " + Math.ceil(game.rushLeft) + "s" : "Rush " + Math.round(100*game.rushEnergy/config.huntingConfig.rushThreshold) + "%";
+        ui.setText(stageLine, (game.ghost ? "Ghost" : "Stage " + stage.id) + " · " + wave + " · Fines $" + game.fines + " · " + rush);
       }
       const buff = game.running && (game.shield ? " · Shield" : game.fastReloadLeft > 0 ? " · Quick reload" : "");
       ui.setText(els.powerStatus, stateApi.getPowerStatus() + (buff || ""));
@@ -151,13 +159,13 @@
       const cleared = game.flockIndex >= flocks.length;
       const flock = stateApi.currentFlock();
       const total = Math.max(1, game.flockTotal || stateApi.flockSize());
-      const remaining = game.birds.filter(b => b.type !== "bomb").length;
+      const remaining = game.birds.filter(b => b.type !== "protected").length;
       const progress = cleared ? 100 : ((total - remaining) / total) * 100;
 
       els.bossIcon.className = `boss-icon ${cleared ? "cleared" : flock.className}`;
       panelIllustration(cleared ? "summit" : flock.className);
-      ui.setText(els.bossStage, cleared ? "All clear" : `Flock ${game.flockIndex + 1} / ${flocks.length}`);
-      ui.setText(els.bossName, cleared ? "Bird Rush Cleared" : flock.name);
+      ui.setText(els.bossStage, cleared ? "All clear" : `Stage ${game.stage} · Wave ${game.flockIndex + 1}/${flocks.length} · Fines $${game.fines}`);
+      ui.setText(els.bossName, cleared ? "Stage cleared" : flock.name);
       ui.setText(els.bossSkillText, cleared ? "Pattern: cleared" : flock.skillText);
       ui.setText(
         els.bossHealthText,
@@ -199,7 +207,7 @@
       }
 
       if (currentViewMode() !== "pk") return;
-      const alive = pk.match.birds.filter((bird) => bird.alive && bird.type !== "bomb").length;
+      const alive = pk.match.birds.filter((bird) => bird.alive && bird.type !== "protected").length;
       const inMatch = pk.match.active || pk.match.phase === "ended";
       els.bossIcon.className = `boss-icon ${pk.match.frenzy ? "cardinal" : "jay"}`;
       panelIllustration(pk.match.frenzy ? "first-rush" : "pk");
@@ -261,7 +269,7 @@
       els.pkGhostSection.hidden = inRoom;
       if (els.menuOverlay && !els.menuOverlay.classList.contains("hidden") && els.menuOverlay.dataset.menu === "online") {
         ui.setText(els.menuEyebrow, inRoom ? `Room ${pk.roomCode}` : "Multiplayer");
-        ui.setText(els.menuTitle, inRoom ? "PK Waiting Lobby" : "Online PK / Ghost");
+        ui.setText(els.menuTitle, inRoom ? "Room " + pk.roomCode : "Arena Duel");
       }
       if (!inRoom) {
         els.pkLobbyWeaponDrawer.hidden = true;
