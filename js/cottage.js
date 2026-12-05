@@ -41,6 +41,7 @@
     function outings() {
       if (game.running) return;
       setScene("map");
+      ui.refreshStages();
       ui.setMode(game.selectedMode);
       q("#overlay").classList.remove("hidden");
       q('[data-mode="'+game.selectedMode+'"]').focus();
@@ -57,7 +58,7 @@
     q("[data-switch-visit]").onclick=()=>modes.friends.visit(visitor.id,scene!=="visitfarm");
     canvas.addEventListener("click",async e=>{
       if(scene!=="visitfarm" || picking)return;
-      const rect=canvas.getBoundingClientRect(), x=(e.clientX-rect.left)*720/rect.width,y=(e.clientY-rect.top)*480/rect.height;
+      const rect=canvas.getBoundingClientRect(), {x,y}=config.viewport(rect.width,rect.height).point(e.clientX-rect.left,e.clientY-rect.top);
       const bed=root.BirdRush.farmModule.computeFarmPlotRects(visitingBeds).find(b=>x>=b.x && x<=b.x+b.width && y>=b.y && y<=b.y+b.height);
       if(!bed?.plot.crop)return;
       const guest=modes.account.profile(), host=visitor;
@@ -91,7 +92,8 @@
     }
     function gridPoint(e) {
       const r=canvas.getBoundingClientRect();
-      return {x:Math.floor(((e.clientX-r.left)*720/r.width-40)/64), y:Math.floor(((e.clientY-r.top)*480/r.height-48)/48)};
+      const p=config.viewport(r.width,r.height).point(e.clientX-r.left,e.clientY-r.top);
+      return {x:Math.floor((p.x-40)/64),y:Math.floor((p.y-48)/48)};
     }
     function place(cell) {
       const f=spec(selected);
@@ -136,7 +138,7 @@
           if(!reduced.matches){const f=Math.min(1,(1-left)*1.8);c.save();c.translate(alarmX+(665-alarmX)*f,alarmY+(32-alarmY)*f-80*Math.sin(Math.PI*f));c.scale(.65,.65);art.crop(c,takenCrop,100,false,0);c.restore();}}
         return true;
       }
-      if (!["home","edit","visit"].includes(scene)) return false;
+      if (!["home","edit","visit","map"].includes(scene)) return false;
       if(!cache || cache.width!==width || cache.height!==height) {
         cache=document.createElement("canvas");cache.width=width;cache.height=height;
         const pen=cache.getContext("2d");pen.scale(width/720,height/480);art.cottageRoom(pen);

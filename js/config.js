@@ -46,7 +46,7 @@
     frenzyWaveSize: 8,
     goldChance: 0.12,
     frenzyGoldChance: 0.3,
-    bombChance: 0.14,
+    protectedChance: 0.14,
     scoreMultiplier: 2,
     scoreSyncMs: 120,
     heartbeatMs: 1000,
@@ -58,7 +58,7 @@
     birdHp: {
       normal: 1,
       golden: 1,
-      bomb: 1,
+      protected: 1,
     },
   };
 
@@ -107,7 +107,7 @@
     { id: "golden-kill", title: "Golden Wings", description: "Down a golden bird in Hunting." },
     { id: "golden-harvest", title: "Golden Harvest", description: "Harvest a Golden Carrot." },
     { id: "berry-harvest", title: "Berry Picker", description: "Harvest a Shield Berry." },
-    { id: "easy-clear", title: "Garden Keeper", description: "Clear Easy difficulty." },
+    { id: "easy-clear", title: "Wildlife Guardian", description: "Clear a stage without disturbing protected birds." },
     { id: "first-rush", title: "Gold Fever", description: "Activate Rush once.", stat: "rushes", goal: 1 },
     { id: "seed-finder", title: "Seed Finder", description: "Collect a rare seed from the sky.", stat: "seeds", goal: 1 },
     { id: "first-harvest", title: "Green Thumb", description: "Harvest your first crop.", stat: "harvests", goal: 1 },
@@ -118,8 +118,8 @@
     { id: "combo-10", title: "Hot Streak", description: "Reach a 10-hit combo." },
     { id: "perfect-flock", title: "Clean Sweep", description: "Clear a flock without missing." },
     { id: "sharpshooter", title: "Sharpshooter", description: "Hit 20 birds in one run." },
-    { id: "normal-clear", title: "Field Champion", description: "Clear Normal difficulty." },
-    { id: "hard-clear", title: "Sky Master", description: "Clear Hard difficulty." },
+    { id: "normal-clear", title: "Field Champion", description: "Clear Misty Marsh." },
+    { id: "hard-clear", title: "Sky Master", description: "Clear Sky Sanctuary." },
   ];
 
   const dailyRewardCoins = 8;
@@ -238,6 +238,28 @@
     ],
   };
 
+  const route = [...flockRosters.normal, flockRosters.hard.at(-1)];
+  const stages = [
+    ["Morning Meadow", [0,0,1], .86, 0, 20, 12, 6, "#ffdc87", .30],
+    ["Whispering Woods", [0,1,2,3], 1, 0, 30, 20, 9, "#648967", .42],
+    ["Misty Marsh", [1,0,2,1,3], 1.05, 1, 40, 30, 12, "#d0e3df", .54],
+    ["Sunset Ridge", [1,2,3,6,4,6], 1.12, 1, 50, 45, 15, "#ec9876", .66],
+    ["Sky Sanctuary", [0,2,1,3,6,4,5], 1.2, 2, 60, 70, 20, "#a79fc3", .78],
+  ].map(([name, roster, speedMultiplier, flockBonus, fine, firstReward, bonus, tint, protectedChance], i) => ({
+    ...difficulties.normal, id: i + 1, label: name, waves: roster.map(index => route[index]),
+    duration: 55 + 24 * i, speedMultiplier, flockBonus, fine, firstReward, bonus, tint,
+    protectedChance, goldenChance: i < 2 ? .03 : .12,
+    sky: ["#abd3dd","#92b9a7","#a6bbbd","#d79986","#989dbd"][i],
+    horizon: ["#efdeb1","#dce1ba","#dfe4db","#edc19c","#e1def0"][i],
+    wind: [0,.28,.17,.36,.48][i], mist: i === 2,
+    mixedFlight: i >= 3,
+  }));
+  function viewport(width, height) {
+    const scale = Math.min(width / LOGICAL_WIDTH, height / LOGICAL_HEIGHT);
+    const left = (width - LOGICAL_WIDTH * scale) / 2, top = (height - LOGICAL_HEIGHT * scale) / 2;
+    return { scale, left, top, point: (x,y) => ({ x: (x-left)/scale, y: (y-top)/scale }),
+      project: (x,y) => ({ x: left+x*scale, y: top+y*scale }) };
+  }
   const furniture = [
     ["hearth-rug", "Braided Hearth Rug", "floor", 2, 1, 5], ["fern", "Potted Fern", "floor", 1, 1, 8],
     ["dog-bed", "Hound's Basket", "floor", 2, 1, 12], ["tea-table", "Tea Table", "floor", 2, 1, 16],
@@ -258,6 +280,7 @@
     });
   }
   const storageKeys = {
+    stages: "bird-rush-stage-progress",
     cottage: "bird-rush-cottage",
     best: "click-rush-best",
     leaderboard: "click-rush-leaderboard",
@@ -331,7 +354,7 @@
       {
         normal: "#3282d8",
         golden: "#f2b84b",
-        bomb: "#172033",
+        protected: "#172033",
       }[type] || "#3282d8"
     );
   }
@@ -341,7 +364,7 @@
       {
         normal: 1,
         golden: 5,
-        bomb: -3,
+        protected: -3,
       }[type] || 1
     );
   }
@@ -355,7 +378,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "3.0.0-local2",
+    clientVersion: "3.1.0-stages1",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,
@@ -374,7 +397,7 @@
     farmCrops,
     weaponCatalog,
     difficulties,
-    flockRosters,
+    flockRosters, stages, viewport,
     fieldPlot, mergeThefts, plotLabel, storageKeys, furniture, fitsFurniture,
     getMarketItem,
     getWeapon,

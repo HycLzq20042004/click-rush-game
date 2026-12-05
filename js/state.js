@@ -49,7 +49,7 @@
       stats: {
         normal: { player1: 0, player2: 0 },
         golden: { player1: 0, player2: 0 },
-        bomb: { player1: 0, player2: 0 },
+        protected: { player1: 0, player2: 0 },
       },
       flocksCleared: { player1: 0, player2: 0 },
       claimedKills: {},
@@ -119,7 +119,7 @@
       fastReloadLeft: 0,
       shield: false,
       selectedMode: "hunting",
-      difficulty: "normal",
+      difficulty: "normal", stage: 1, fines: 0, protectedHits: 0, stageReward: 0,
       playerName: "Player",
       score: 0,
       taskRewardCoins: 0,
@@ -222,11 +222,11 @@
     ];
 
     function getDifficulty() {
-      return difficulties[game.difficulty] || difficulties.normal;
+      return game.ghost && difficulties[game.ghost.difficulty] ? difficulties[game.difficulty] || difficulties.normal : config.stages[game.ghost?.difficulty?.startsWith("stage-") ? Number(game.ghost.difficulty.slice(6))-1 : game.stage-1];
     }
 
     function getFlocks() {
-      return flockRosters[game.difficulty] || flockRosters.normal;
+      return game.ghost && difficulties[game.ghost.difficulty] ? flockRosters[game.difficulty] || flockRosters.normal : getDifficulty().waves;
     }
 
     function currentFlock() {
@@ -405,7 +405,7 @@
         if(b.alive===false) continue;
         const d=Math.hypot(x-b.x,y-b.y);
         if(d<=b.radius+3 && d<dist){direct=b;dist=d;}
-        else if(b.type!=="bomb" && (b.type==="golden" || (b.speed>=1.6 && b.radius<=23)) && d<=b.radius+5 && d<edge){near=b;edge=d;}
+        else if(b.type!=="protected" && (b.type==="golden" || (b.speed>=1.6 && b.radius<=23)) && d<=b.radius+5 && d<edge){near=b;edge=d;}
       }
       return direct || near;
     }

@@ -70,25 +70,25 @@
     const rand = createSeededRandom((waveSeed >>> 0) || 1);
     const count = isFrenzy ? (pkConfig.frenzyWaveSize || 8) : (pkConfig.waveSize || 6);
     const goldChance = isFrenzy ? pkConfig.frenzyGoldChance : pkConfig.goldChance;
-    const maxBombs = isFrenzy ? 2 : 1;
+    const protectedLimit = isFrenzy ? 2 : 1;
     const laneWidth = (LOGICAL_WIDTH - 120) / count;
     const birds = [];
-    let bombs = 0;
+    let protectedCount = 0;
 
     for (let i = 0; i < count; i += 1) {
       const roll = rand();
       let type = "normal";
       if (waveIndex === 1 && i === 0) {
         type = "normal";
-      } else if (i > 0 && bombs < maxBombs && roll < pkConfig.bombChance) {
-        type = "bomb";
-        bombs += 1;
-      } else if (roll < pkConfig.bombChance + goldChance) {
+      } else if (i > 0 && protectedCount < protectedLimit && roll < pkConfig.protectedChance) {
+        type = "protected";
+        protectedCount += 1;
+      } else if (roll < pkConfig.protectedChance + goldChance) {
         type = "golden";
       }
-      const radius = type === "golden" ? 20 : type === "bomb" ? 18 : 19;
+      const radius = type === "golden" ? 20 : type === "protected" ? 18 : 19;
       const direction = rand() > 0.5 ? 1 : -1;
-      const speed = (type === "golden" ? 1.55 : type === "bomb" ? 1.18 : 1.32) + rand() * 0.7;
+      const speed = (type === "golden" ? 1.55 : type === "protected" ? 1.18 : 1.32) + rand() * 0.7;
       const initialY = Math.round((64 + rand() * (LOGICAL_HEIGHT * 0.50)) * 10) / 10;
       const initialX = Math.round((60 + laneWidth * (i + 0.18 + rand() * 0.64)) * 10) / 10;
       const phase = rand() * Math.PI * 2;
@@ -128,7 +128,7 @@
     bird.age = (bird.age || 0) + dt;
     const waveBoost = bird.type === "golden"
       ? Math.sin(bird.age * 3.2 + bird.phase) * 0.45
-      : bird.type === "bomb"
+      : bird.type === "protected"
         ? Math.sin(bird.age * 1.6 + bird.phase) * 0.25
         : Math.sin(bird.age * 2.1 + bird.phase) * 0.35;
     bird.x += bird.direction * (bird.speed + Math.max(0, waveBoost)) * step60;
@@ -145,8 +145,8 @@
     }
 
     // Continuous vertical wave anchored at dy(0) === 0 (zero first-frame snap).
-    const freq = bird.type === "bomb" ? 1.4 : bird.type === "golden" ? 2.2 : 1.7;
-    const amp = (bird.type === "bomb" ? 1.05 : bird.type === "golden" ? 0.85 : 0.72) * bird.radius;
+    const freq = bird.type === "protected" ? 1.4 : bird.type === "golden" ? 2.2 : 1.7;
+    const amp = (bird.type === "protected" ? 1.05 : bird.type === "golden" ? 0.85 : 0.72) * bird.radius;
     const dy = amp * (Math.sin(bird.age * freq + bird.phase) - Math.sin(bird.phase));
     bird.y = Math.max(48, Math.min(LOGICAL_HEIGHT * 0.72, bird.startY + dy));
     bird.flap = (bird.flap || 0) + (0.22 + bird.speed * 0.02) * step60;
@@ -410,7 +410,7 @@
     }
 
     function isWaveCleared() {
-      return pk.match.birds.every((bird) => !bird.alive || bird.type === "bomb");
+      return pk.match.birds.every((bird) => !bird.alive || bird.type === "protected");
     }
 
     function maybeAdvanceHostWave(clearedByRole = null) {
@@ -435,11 +435,11 @@
       bird.visualized = true;
       game.fallingBirds.push({
         ...bird,
-        vx: -bird.direction * (1 + Math.random() * 1.8),
+        vx: bird.type === "protected" ? bird.direction * 5 : -bird.direction * (1 + Math.random() * 1.8),
         vy: -2.2 - Math.random() * 1.6,
-        gravity: 0.18,
+        gravity: bird.type === "protected" ? -.02 : .18,
         rotation: 0,
-        spin: -0.12 + Math.random() * 0.24,
+        spin: bird.type === "protected" ? 0 : -0.12 + Math.random() * 0.24,
         life: 90,
       });
     }
@@ -474,7 +474,7 @@
         f: pk.match.frenzy ? 1 : 0,
         n: pk.match.stats.normal[own] || 0,
         g: pk.match.stats.golden[own] || 0,
-        b: pk.match.stats.bomb[own] || 0,
+        b: pk.match.stats.protected[own] || 0,
         t: pk.match.timeLeft,
       };
       if (pk.match.yieldedIds && pk.match.yieldedIds.length > 0) {
@@ -554,7 +554,7 @@
       for (const c of pk.match.pendingConflicts) {
         ps += c.points;
         if (c.type === "golden") pg += 1;
-        else if (c.type === "bomb") pb += 1;
+        else if (c.type === "protected") pb += 1;
         else pn += 1;
       }
       const rawScore = payload.score !== undefined ? payload.score : payload.s;
@@ -577,7 +577,7 @@
         s: pk.match.scores[other] || 0,
         n: pk.match.stats.normal[other] || 0,
         g: pk.match.stats.golden[other] || 0,
-        b: pk.match.stats.bomb[other] || 0,
+        b: pk.match.stats.protected[other] || 0,
       };
       const clean = validateScorePacket(adjusted, prev);
       if (!clean) return false;
@@ -586,7 +586,7 @@
       pk.match.scores[other] = clean.s;
       pk.match.stats.normal[other] = clean.n;
       pk.match.stats.golden[other] = clean.g;
-      pk.match.stats.bomb[other] = clean.b;
+      pk.match.stats.protected[other] = clean.b;
       pk.match.rivalCombo = clean.c;
       pk.match.rivalFrenzy = clean.f;
 
@@ -595,7 +595,7 @@
         if (clean.timeLeft !== null && clean.timeLeft < pk.match.timeLeft) {
           pk.match.timeLeft = clean.timeLeft;
         }
-        // Only if Guest has ALREADY cleared its current wave (0 living non-bomb birds) and missed pk-wave:
+        // Only if Guest has ALREADY cleared its current wave (0 living non-protected birds) and missed pk-wave:
         if (isWaveCleared() && Number.isSafeInteger(payload.waveIndex) && payload.waveIndex > pk.match.wave &&
             Number.isSafeInteger(payload.waveSeed) && payload.waveSeed > 0) {
           spawnPkWave(payload.waveIndex, payload.waveSeed, Boolean(payload.waveFrenzy));
@@ -615,7 +615,7 @@
       pk.match.hostSilence = 0;
       // Cleanly retire any straggler bird from the finished wave at its current local coordinates (never teleport).
       for (const b of pk.match.birds) {
-        if (b.alive && b.type !== "bomb") {
+        if (b.alive && b.type !== "protected") {
           b.hp = 0;
           b.alive = false;
           createPkKillVisual(b);
@@ -685,7 +685,7 @@
             y: bird.y,
             radius: 8,
             life: 18,
-            color: bird.type === "bomb" ? "#e23d52" : pkBirdColor(bird.type),
+            color: bird.type === "protected" ? "#e23d52" : pkBirdColor(bird.type),
           });
         } else {
           const rawDmg = payload.damage !== undefined ? payload.damage : payload.dmg;
@@ -793,11 +793,11 @@
       const bird = pk.match.birds.find((item) => item.id === birdId);
       if (!bird || !bird.alive) return null;
 
-      const damage = bird.type === "bomb" ? bird.hp : pkConfig.damage;
+      const damage = bird.type === "protected" ? bird.hp : pkConfig.damage;
       bird.hitFlash = 7;
       bird.hp -= damage;
       stateApi.feedback(bird, game.combo);
-      if (bird.type === "bomb") bird.hp = 0;
+      if (bird.type === "protected") bird.hp = 0;
       if (bird.hp > 0) {
         return { id: bird.id, damage, killed: false };
       }
@@ -812,7 +812,7 @@
       pk.match.stats[bird.type][shooterRole] = (pk.match.stats[bird.type][shooterRole] || 0) + 1;
 
       if (shooterRole === pk.role) {
-        if (bird.type === "bomb") {
+        if (bird.type === "protected") {
           game.combo = 0;
           game.runMisses += 1;
         } else {
@@ -839,15 +839,15 @@
         y: bird.y,
         radius: 8,
         life: 18,
-        color: bird.type === "bomb" ? "#e23d52" : pkBirdColor(bird.type),
+        color: bird.type === "protected" ? "#e23d52" : pkBirdColor(bird.type),
       });
       stateApi.addFloatingText(
-        value > 0 ? `+${value}` : String(value),
+        bird.type === "protected" ? "Protected Bird! " + value : value > 0 ? `+${value}` : String(value),
         bird.x,
         bird.y - bird.radius - 6,
-        bird.type === "bomb" ? "#ff8090" : bird.type === "golden" ? "#ffe066" : "#ffffff",
+        bird.type === "protected" ? "#ff8090" : bird.type === "golden" ? "#ffe066" : "#ffffff",
       );
-      audio.playSound(bird.type === "bomb" ? "hazard" : bird.type === "golden" ? "golden" : "hit", game.combo);
+      audio.playSound(bird.type === "protected" ? "hazard" : bird.type === "golden" ? "golden" : "hit", game.combo);
 
       return { id: bird.id, damage, killed: true };
     }
@@ -932,7 +932,7 @@
         if (pk.botDifficulty) {
           pk.match.botCooldown -= dt;
           if (pk.match.botCooldown <= 0) {
-            const target = pk.match.birds.find(b => b.alive && b.type !== "bomb" && b.x > 0 && b.x < LOGICAL_WIDTH);
+            const target = pk.match.birds.find(b => b.alive && b.type !== "protected" && b.x > 0 && b.x < LOGICAL_WIDTH);
             if (target) {
               Object.assign(pk.match.rivalAim, { x: LOGICAL_WIDTH - target.x, y: target.y, flash: 0.14 });
               const botRes = applyPkHit(target.id, "player2");
@@ -986,7 +986,7 @@
         stats: {
           normal: { ...pk.match.stats.normal },
           golden: { ...pk.match.stats.golden },
-          bomb: { ...pk.match.stats.bomb },
+          protected: { ...pk.match.stats.protected },
         },
         winner: pk.match.winner,
       };
@@ -1042,7 +1042,7 @@
         if (Number.isSafeInteger(p2) && p2 >= -300 && p2 <= 5000) pk.match.scores.player2 = p2;
       }
       if (matchState?.stats) {
-        for (const kind of ["normal", "golden", "bomb"]) {
+        for (const kind of ["normal", "golden", "protected"]) {
           for (const role of ["player1", "player2"]) {
             const count = matchState.stats[kind]?.[role];
             if (Number.isSafeInteger(count) && count >= 0 && count <= 1000) pk.match.stats[kind][role] = count;

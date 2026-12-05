@@ -1,6 +1,6 @@
 (function (root) {
   function createInput(context, ui) {
-    const { config, stateApi, storage, audio, modes, els, modeButtons, difficultyButtons, game, pk, farm } = context;
+    const { config, stateApi, storage, audio, modes, els, modeButtons, stageButtons, game, pk, farm } = context;
 
     // ---------- Input ----------
     function handleStartButton() {
@@ -225,9 +225,9 @@
       });
 
       on(els.clearLeaderboardButton, "click", () => {
-        const label = stateApi.getDifficulty().label;
+        const label = "Woodland";
         if (!window.confirm(`Clear the ${label} leaderboard and best score? This cannot be undone.`)) return;
-        storage.clearLeaderboard(game.difficulty);
+        storage.clearHunt();
         ui.renderLeaderboard();
       });
       on(els.claimDailyButton, "click", ui.claimDailyReward);
@@ -238,7 +238,14 @@
       on(document.querySelector("[data-trip-buff] select"), "change", event => {
         game.selectedBuff = event.target.value; ui.updateLoadoutDisplay();
       });
-      difficultyButtons.forEach((button) => on(button, "click", () => ui.setDifficulty(button.dataset.difficulty)));
+      on(document.querySelector("[data-run-home]"), "click", () => { handleQuit(); ui.returnHome(); });
+      on(document.querySelector("[data-fullscreen]"), "click", async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen();
+        } catch { ui.showToast("Fullscreen unavailable", ""); }
+      });
+      stageButtons.forEach((button) => on(button, "click", () => ui.selectStage(Number(button.dataset.stage))));
 
       function joinRoom() {
         if (!els.pkRoomInput.value.trim()) {

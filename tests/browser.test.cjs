@@ -72,6 +72,7 @@ browserTest("screen shake respects Settings across reloads and the device's redu
   // Compare the same still scene before and after applying shot recoil.
   const cameraMoves = () => page.evaluate(() => {
     const { modes, stateApi } = BirdRush.debug;
+    modes.cottage.playing();
     const canvas = document.getElementById("game");
     stateApi.game.shake = 0;
     modes.renderer.draw();
@@ -110,7 +111,8 @@ browserTest("touch controls, portrait and landscape logical coordinates", async 
     const canvas = page.locator("#game");
     await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
-    await page.touchscreen.tap(box.x + box.width / 4, box.y + box.height / 3);
+    const scale = Math.min(box.width/720,box.height/480);
+    await page.touchscreen.tap(box.x+box.width/2-180*scale,box.y+box.height/2-80*scale);
     const aim = await page.evaluate(() => BirdRush.debug.stateApi.game.crosshair);
     assert.ok(Math.abs(aim.x - 180) < 3 && Math.abs(aim.y - 160) < 3);
     await page.tap("#touchReload");
@@ -472,6 +474,7 @@ browserTest("offline illustration plates and stage backgrounds survive mode and 
   const counts = await page.evaluate(() => {
     const { modes, stateApi } = BirdRush.debug;
     const game = stateApi.game;
+    modes.cottage.playing();
     const proto = CanvasRenderingContext2D.prototype;
     const original = proto.createLinearGradient;
     let built = 0;
@@ -480,20 +483,22 @@ browserTest("offline illustration plates and stage backgrounds survive mode and 
       return original.apply(this, args);
     };
     try {
-      game.viewMode = "farm";
-      modes.renderer.draw();
+      for (const mode of ["hunting","farm","pk"]) {
+        game.viewMode=mode; modes.renderer.draw();
+      }
       const warm = built;
       for (const mode of ["hunting","farm","pk","farm"]) {
         game.viewMode = mode;
         modes.renderer.draw();
       }
       const repeated = built - warm;
-      document.querySelector(".game-shell").style.width = "600px";
+      document.querySelector(".stage-wrap").style.width = "600px";
       modes.renderer.resizeCanvas();
       return [warm, repeated, built - warm - repeated];
     } finally { proto.createLinearGradient = original; }
   });
-  assert.deepEqual(counts, [1,0,1]);
+  assert.ok(counts[0] >= 1);
+  assert.deepEqual(counts.slice(1), [0,1]);
 });
 
 browserTest("a successful WebSocket upgrade and channel join each start a fresh presence deadline", async (page, url) => {
@@ -567,7 +572,7 @@ browserTest("all six supplied music files decode and settlement phrases play ove
   }
 });
 
-for (const [width, height] of [[1280,720], [1440,900], [320,568], [390,844], [844,390], [568,320]]) {
+for (const [width, height] of [[1920,1080], [1280,720], [1440,900], [320,568], [390,844], [844,390], [568,320]]) {
   browserTest(`HUD, stage and Dock fit ${width} × ${height} in all three modes`, async (page, url) => {
     await page.goto(url);
     await page.click("#tutorialCloseButton");
@@ -590,16 +595,20 @@ for (const [width, height] of [[1280,720], [1440,900], [320,568], [390,844], [84
           fits: root.scrollHeight <= root.clientHeight && root.scrollWidth <= root.clientWidth,
           menuFits: overlay.scrollHeight <= overlay.clientHeight + 1 && card.top >= stage.top - 1 && card.bottom <= stage.bottom + 1,
           centerError: Math.max(Math.abs(stage.x + stage.width / 2 - innerWidth / 2), Math.abs(stage.y + stage.height / 2 - innerHeight / 2)),
-          aspectError: Math.abs(stage.width / stage.height - 1.5),
+          aspectError: Math.max(Math.abs(stage.width-innerWidth),Math.abs(stage.height-innerHeight)),
           controlsVisible: visible(".hud, .dock button, #startButton"),
+          hudFits: (() => {
+            const boxes=[...document.querySelector(".hud").children].map(e=>e.getBoundingClientRect()).filter(r=>r.width && r.height);
+            return boxes.every((a,i)=>a.left>=0 && a.right<=innerWidth+1 && a.top>=0 && a.bottom<=innerHeight && boxes.slice(i+1).every(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)<1 || Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<1));
+          })(),
         };
       });
-      assert.ok(metrics.fits && metrics.menuFits && metrics.controlsVisible, JSON.stringify({mode, ...metrics}));
+      assert.ok(metrics.fits && metrics.menuFits && metrics.controlsVisible && metrics.hudFits, JSON.stringify({mode, ...metrics}));
       assert.ok(metrics.centerError <= 1 && metrics.aspectError < .001);
       assert.equal(await page.isVisible("#pkRoomInput"), mode === "pk");
       assert.equal(await page.isVisible("#farmTools"), false);
       if (mode === "farm") assert.equal(await page.textContent("#startButton"), "Enter Farm");
-      assert.equal(await page.isVisible(".difficulty-picker"), mode === "hunting");
+      assert.equal(await page.isVisible(".stage-route"), mode === "hunting");
       assert.equal(await page.isVisible("#buffSelect"), false);
       assert.equal(await page.isVisible("#opponentPanel"), false);
     }
@@ -646,6 +655,7 @@ browserTest("Dock dialogs, reward notices, scroll ownership and focus return", a
   await page.click('[data-mode="hunting"]');
   await openOutings(page);
   await page.click("#startButton");
+  await page.locator(".dock").waitFor({state:"hidden"});
   assert.equal(await page.isVisible(".dock"), false);
   assert.ok(await page.isVisible(".controls"));
   assert.equal(await page.isVisible("#opponentPanel"), false);
@@ -878,6 +888,7 @@ browserTest("PK redraw replaces every pixel after a context reset on both sides"
   await openOutings(page);
   const results = await page.evaluate(() => {
     const { modes, stateApi: { game, pk } } = BirdRush.debug;
+    modes.cottage.playing();
     game.viewMode = "pk";
     const canvas = document.querySelector("#game"), ctx = canvas.getContext("2d");
     const pixels = () => ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -1094,7 +1105,7 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
     const { game, pk } = BirdRush.debug.stateApi;
     game.ammo = 4;
     game.reloading = false;
-    const target = pk.match.birds.find((b) => b.alive && b.type !== "bomb");
+    const target = pk.match.birds.find((b) => b.alive && b.type !== "protected");
     if (!target) return null;
     const before = pk.match.scores[r] || 0;
     const t0 = performance.now();
@@ -1395,4 +1406,61 @@ browserTest("guest carrots ripen while the file is closed without a raid and yie
   await page.goto(fileUrl);await openOutings(page);await page.click('[data-mode="farm"]');
   assert.equal(await page.evaluate(()=>BirdRush.debug.stateApi.farm.plots[0].crop.status),"ripe");
   await stageClick(page,202,293);assert.equal(await page.evaluate(()=>BirdRush.debug.storage.getHuntingBag().carrot),4);
+});
+
+browserTest("Woodland route fines an ibis, unlocks the next stop and restores stars", async(page,url)=>{
+  await page.goto(url); await page.click("#tutorialCloseButton"); await openOutings(page);
+  assert.equal(await page.locator("[data-difficulty]").count(),0);
+  const route=page.locator(".stage-node");
+  assert.equal(await route.count(),5); assert.equal(await page.locator(".stage-node:enabled").count(),1);
+  await page.evaluate(()=>BirdRush.debug.storage.saveCoins(37));
+  await page.click("#startButton");
+  await page.evaluate(()=>{
+    const {game}=BirdRush.debug.stateApi;
+    game.birds.push({...game.birds[0],x:360,y:140,startY:140,type:"protected",speed:0,direction:1});
+  });
+  await stageClick(page,360,140);
+  assert.deepEqual(await page.evaluate(()=>{
+    const {storage,stateApi:{game}}=BirdRush.debug;
+    return [storage.getCoins(),game.fines,game.floatingTexts.some(t=>t.text==="Protected Bird! -$20")];
+  }),[17,20,true]);
+  // Give the last ordinary bird of each wave a stationary flight path for repeatable pointer input.
+  for(let i=0;i<3;i++) {
+    await page.waitForFunction(()=>!BirdRush.debug.stateApi.game.transition && !BirdRush.debug.stateApi.game.reloading);
+    await page.evaluate(()=>{
+      const {game}=BirdRush.debug.stateApi;
+      game.birds=[{...game.birds[0],type:"normal",x:360,startY:170,y:170,speed:0,hp:1,radius:40}];
+    });
+    await stageClick(page,360,170);
+  }
+  assert.match(await page.textContent("#overlayText"),/Conservation Bonus \+0/);
+  await page.reload(); await openOutings(page);
+  assert.equal(await page.locator(".stage-node:enabled").count(),2);
+  assert.match(await route.first().textContent(),/★/);
+  await route.nth(1).click();await page.click("#startButton");
+  assert.equal(await page.evaluate(()=>BirdRush.debug.stateApi.game.stage),2);
+},{viewport:{width:1920,height:1080}});
+
+browserTest("fullscreen hunting draws 150 frames at desktop and phone pixel densities",async(page,url)=>{
+  for(const [width,height,dpr] of [[1920,1080,1],[390,844,3]]) {
+    const ctx=await page.context().browser().newContext({viewport:{width,height},deviceScaleFactor:dpr});
+    try {
+      const view=await ctx.newPage(), errors=[];
+      view.on("pageerror",err=>errors.push(err.message));
+      view.on("console",msg=>{if(msg.type()==="error")errors.push(msg.text());});
+      await view.goto(url); await view.click("#tutorialCloseButton");await openOutings(view);
+      await view.click("#startButton");
+      const metrics=await view.evaluate(async()=>{
+        const {modes}=BirdRush.debug, times=[];
+        for(let i=0;i<150;i++) {
+          await new Promise(requestAnimationFrame);
+          const start=performance.now();modes.renderer.draw();times.push(performance.now()-start);
+        }
+        times.sort((a,b)=>a-b);
+        return {p95:times[142],max:times[149],over50:times.filter(ms=>ms>50).length};
+      });
+      console.log("Hunt draw",width+"×"+height,"DPR",dpr,JSON.stringify(metrics));
+      assert.ok(metrics.p95<12 && metrics.over50===0);assert.deepEqual(errors,[]);
+    } finally {await ctx.close();}
+  }
 });

@@ -5,7 +5,7 @@
   root.BirdRush.challenge = api;
 })(globalThis, function () {
   const interval = 4;
-  const maxSeconds = 90;
+  const maxSeconds = 180;
   const maxToken = 1024;
   const maxSearch = 1800;
   const pagesUrl = "https://hyclzq20042004.github.io/click-rush-game/";
@@ -21,7 +21,7 @@
     if (!data || typeof data !== "object" || Object.keys(data).length !== fields.length ||
         !fields.every(key => Object.hasOwn(data, key)) || data.v !== 1 ||
         !["hunting", "pk"].includes(data.mode) ||
-        !(data.mode === "pk" ? data.difficulty === "standard" : ["easy", "normal", "hard"].includes(data.difficulty)) ||
+        !(data.mode === "pk" ? data.difficulty === "standard" : (["easy", "normal", "hard"].includes(data.difficulty) || /^stage-[1-5]$/.test(data.difficulty))) ||
         typeof data.name !== "string" || data.name !== cleanName(data.name) ||
         !bounded(data.seconds, maxSeconds) || data.seconds < 1 || !bounded(data.score, 10000000) ||
         !Array.isArray(data.curve) || data.curve.length !== Math.ceil(data.seconds / interval) + 1 ||

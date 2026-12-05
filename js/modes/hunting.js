@@ -70,6 +70,7 @@
           x: direction > 0 ? -radius - Math.random() * LOGICAL_WIDTH : LOGICAL_WIDTH + radius + Math.random() * LOGICAL_WIDTH,
           y: initialY,
           startY: initialY,
+          flight: difficulty.mixedFlight && index % 3 === 0 ? "dive" : flock.skill,
           radius,
           direction,
           speed: speedBase + skillBoost,
@@ -84,10 +85,10 @@
       });
 
       // Hazards are optional targets and never count toward clearing a flock.
-      if (Math.random() < 0.55) {
+      if (Math.random() < (difficulty.protectedChance ?? .55)) {
         const template = game.birds[0];
-        game.birds.push({ ...template, id: template.id + "-hazard", type: "bomb", hp: huntingConfig.hazardHp, maxHp: huntingConfig.hazardHp,
-          y: 85, startY: 85, x: template.direction > 0 ? -25 : LOGICAL_WIDTH + 25, color: "#40384a" });
+        game.birds.push({ ...template, id: template.id + "-hazard", type: "protected", hp: huntingConfig.hazardHp, maxHp: huntingConfig.hazardHp,
+          y: 85, startY: 85, x: template.direction > 0 ? -25 : LOGICAL_WIDTH + 25, color: "#c7b399" });
       }
       ui.renderFlockPanel();
       ui.updateHud({ refreshTasks: true });
@@ -176,6 +177,8 @@
     function startHunting(ghost = null) {
       stopAllModes();
       game.ghost = ghost;
+      game.difficulty = ghost && config.difficulties[ghost.difficulty] ? ghost.difficulty : "normal";
+      game.fleeingIbis = null;
       game.activeMode = "hunting";
       game.viewMode = "hunting";
       game.running = true;
@@ -184,6 +187,7 @@
 
       game.score = 0;
       game.taskRewardCoins = 0;
+      game.fines = game.protectedHits = game.stageReward = game.conservation = game.stars = 0;
       game.comboCoins = 0;
       game.flockCoins = 0;
       game.lootEarnedThisRun = {};
@@ -330,7 +334,7 @@
       ui.updateHud({ refreshTasks: true });
       ui.renderFlockPanel();
 
-      if (game.birds.every(target => target.type === "bomb")) {
+      if (game.birds.every(target => target.type === "protected")) {
         advanceFlock();
       }
     }
@@ -363,10 +367,18 @@
 
       const hit = stateApi.pickBird(game.birds, x, y);
 
-      if (hit?.type === "bomb") {
+      if (hit?.type === "protected") {
         fireBullet(hit);
         game.birds = game.birds.filter(b => b !== hit);
-        stateApi.addFloatingText("⚠ Hazard!", hit.x, hit.y, "#ffbe7a");
+        game.fleeingIbis = { ...hit, hp: 0, time: 0 };
+        const stage = config.stages[game.stage - 1];
+        const fine = game.ghost ? 0 : Math.min(storage.getCoins(), stage.fine);
+        storage.saveCoins(storage.getCoins() - fine);
+        game.fines += fine;
+        game.protectedHits++;
+        stateApi.createFeathers(hit);
+        stateApi.addFloatingText("Protected Bird! -$" + fine, hit.x, hit.y, "#905c29");
+        ui.refreshWallet?.();
         audio.playSound("hazard");
         handleMiss(true);
       } else if (hit) {
@@ -381,6 +393,11 @@
     }
 
     function updateHunting(dt) {
+      const ibis = game.fleeingIbis;
+      if (ibis) {
+        ibis.time += dt; ibis.x += ibis.direction * dt * 390; ibis.y -= dt * 125; ibis.flap += dt * 14;
+        if (ibis.time > 1.5) game.fleeingIbis = null;
+      }
       updateReload(dt);
       stateApi.updateSharedEffects(dt);
       game.elapsedSec += dt;
@@ -414,7 +431,11 @@
 
       const step60 = dt * 60;
       const flock = stateApi.currentFlock();
-      game.birds.forEach((bird) => stateApi.applyBirdMotion(bird, flock.skill, game.elapsedSec, step60));
+      const wind = (stateApi.getDifficulty().wind || 0) * Math.sin(game.elapsedSec * .7);
+      for (const bird of game.birds) {
+        stateApi.applyBirdMotion(bird, bird.flight || flock.skill, game.elapsedSec, step60);
+        bird.x += wind * step60;
+      }
 
       if (game.timeLeft <= 0) {
         endHunting("timeout");
@@ -432,16 +453,23 @@
       audio.stopMusic();
 
       if (reason === "cleared") {
+        if (!game.ghost) {
+          const stage = config.stages[game.stage-1];
+          game.stars = 1 + Number(!game.protectedHits) + Number(game.runHits > 0 && game.runHits >= 3 * game.runMisses);
+          game.stageReward = storage.completeStage(game.stage, game.stars);
+          game.conservation = game.protectedHits ? 0 : storage.addCoins(stage.bonus);
+          ui.refreshStages?.();
+        }
         game.clearTime = Number(game.playTimeSec.toFixed(1));
       }
 
       // Quit runs keep their loot but are never ranked on the leaderboard.
       let rank = 0;
       if (reason !== "quit" && !game.ghost) {
-        rank = storage.addLeaderboardEntry(game.difficulty, {
+        rank = storage.addLeaderboardEntry("woodland", {
           name: game.playerName,
           score: game.score,
-          difficulty: stateApi.getDifficulty().label,
+          stage: game.stage,
           bosses: game.flocksDefeated,
           combo: game.bestCombo,
           clearTime: game.clearTime,
@@ -452,7 +480,7 @@
             minute: "2-digit",
           }),
         });
-        storage.updateBestScoreIfHigher(game.difficulty, game.score);
+        storage.updateBestScoreIfHigher("woodland", game.score);
       }
 
       game.comboCoins = reason === "quit" ? 0 : storage.addCoins(config.comboReward(game.bestCombo));

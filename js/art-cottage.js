@@ -6,23 +6,25 @@
     c.fillStyle=fill; c.fillRect(x,y,w,h);
     if (stroke) { c.strokeStyle=stroke; c.strokeRect(x,y,w,h); }
   }
-  function room(c) {
+  function room(c, bounds = { left:0, right:720, top:0, bottom:480 }) {
+    const { left, right, top, bottom } = bounds, width = right-left;
     c.lineCap=c.lineJoin="round";
-    box(c,0,0,720,263,"#ddd3b6",null);
-    for (let x=0;x<720;x+=24) for(let y=4;y<235;y+=27) {
+    box(c,left,top,width,263-top,"#ddd3b6",null);
+    for (let x=24*Math.floor(left/24);x<right;x+=24) for(let y=4+27*Math.floor(top/27);y<235;y+=27) {
       c.save();c.translate(x+(y%2)*12,y);
       paint(c,"M0 5 Q-6 1 -5 -3 Q0 -2 0 2 Q2 -5 7 -5 Q6 0 0 5Z","#c6bd9f",null);c.restore();
     }
-    box(c,0,208,720,55,"#88a194");box(c,0,207,720,6,"#a8b6a4");box(c,0,250,720,12,"#695c49");
-    for(let x=0;x<720;x+=54) box(c,x,216,48,30,"#81998e","#718a7f");
-    c.fillStyle="#bf9571";c.fillRect(0,262,720,218);
-    for(let i=0;i<8;i++) {
+    box(c,left,208,width,55,"#88a194");box(c,left,207,width,6,"#a8b6a4");box(c,left,250,width,12,"#695c49");
+    for(let x=54*Math.floor(left/54);x<right;x+=54) box(c,x,216,48,30,"#81998e","#718a7f");
+    c.fillStyle="#bf9571";c.fillRect(left,262,width,bottom-262);
+    for(let i=0;262+i*(18+i*2.3)<bottom;i++) {
       const y=262+i*(18+i*2.3);
-      for(let x=-180+(i%2)*92;x<720;x+=174) {
+      for(let x=-180+(i%2)*92+174*Math.floor(left/174);x<right;x+=174) {
         box(c,x,y,174,17+i*4.6,["#c69c77","#bd926d","#cba580"][Math.abs(Math.floor(x/174)+i)%3],"#a47d5c");
         c.strokeStyle="#ac8564";c.beginPath();c.moveTo(x+10,y+10);c.bezierCurveTo(x+60,y+5,x+78,y+15,x+147,y+8);c.stroke();
       }
     }
+    box(c,left,0,width,15,"#946b4b",null);
     paint(c,"M0 0H720V14Q340 24 0 16Z","#946b4b");
     for(const x of [20,444,698]) box(c,x,12,12,195,"#ae855e","#8b6d50");
     // Recessed sash with layered hills, a linen curtain and a sunlit floor.

@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=3.0.0-local2">
+  <link rel="stylesheet" href="style.css?v=3.1.0-stages1">
 </head>
 <body>
   <main class="game-shell">
@@ -38,8 +38,11 @@
         <span class="label">Ammo</span>
         <strong id="powerStatus">Ready</strong>
       </div>
-      <div><span class="label">Wallet</span><strong id="coinBalance">0 coins</strong></div>
       <button type="button" data-account-open aria-haspopup="dialog"><b data-player-caption>Sign In</b><small data-sync>Guest</small></button>
+      <div><span class="label">Wallet</span><strong id="coinBalance">0 coins</strong></div>
+      <span data-run-stage hidden></span>
+      <button type="button" data-run-home aria-label="Back Home" hidden>⌂</button>
+      <button type="button" data-fullscreen aria-label="Toggle fullscreen">⛶</button>
       <button type="button" data-mute aria-label="Mute audio">♪</button>
       <button type="button" data-open="settings" aria-label="Settings"><img src="assets/icons/settings.svg" alt=""></button>
     </section>
@@ -100,10 +103,12 @@
               <button type="button" data-mode="pk" class="mode-button">Arena Duel</button>
               <button type="button" data-mode="farm" class="mode-button">My Farm</button>
             </div>
-            <div data-for="hunting" class="difficulty-picker" aria-label="Difficulty">
-              <button type="button" class="difficulty-button" data-difficulty="easy">Easy</button>
-              <button type="button" class="difficulty-button active" data-difficulty="normal">Normal</button>
-              <button type="button" class="difficulty-button" data-difficulty="hard">Hard</button>
+            <div data-for="hunting" class="stage-route" aria-label="Woodland stages">
+              <button type="button" class="stage-node" data-stage="1"></button>
+              <button type="button" class="stage-node" data-stage="2"></button>
+              <button type="button" class="stage-node" data-stage="3"></button>
+              <button type="button" class="stage-node" data-stage="4"></button>
+              <button type="button" class="stage-node" data-stage="5"></button>
             </div>
             <label data-for="hunting" data-trip-buff>Hunting buff <select aria-label="Outing buff"></select></label>
             <p id="buffNotice" class="helper-text" hidden></p>
@@ -124,7 +129,7 @@
               <div><span class="label">Flocks</span><strong id="resultBosses">0 / 6</strong></div>
               <div><span class="label">Best Combo</span><strong id="resultCombo">x0</strong></div>
               <div><span class="label">Clear Time</span><strong id="resultTime">-</strong></div>
-              <div><span class="label">Difficulty</span><strong id="resultDifficulty">Normal</strong></div>
+              <div><span class="label">Stage</span><strong id="resultDifficulty">Morning Meadow</strong></div>
               <div><span class="label">Coins earned</span><strong id="resultCoins">+0</strong></div>
               <div><span class="label">Accuracy</span><strong id="resultAccuracy">0%</strong></div>
               <div><span class="label">Hunt Loot</span><strong id="resultLoot">None</strong></div>
@@ -315,7 +320,7 @@
             <div class="leaderboard-heading">
               <div>
                 <span class="label">Local</span>
-                <h2 id="leaderboardTitle">Normal Leaderboard</h2>
+                <h2 id="leaderboardTitle">Woodland Leaderboard</h2>
               </div>
               <button id="clearLeaderboardButton" class="ghost-button" type="button">Clear</button>
             </div>
@@ -388,29 +393,29 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=3.0.0-local2"></script>
-  <script src="js/challenge.js?v=3.0.0-local2"></script>
-  <script src="js/storage.js?v=3.0.0-local2"></script>
-  <script src="js/audio.js?v=3.0.0-local2"></script>
-  <script src="js/state.js?v=3.0.0-local2"></script>
-  <script src="js/art-sprites.js?v=3.0.0-local2"></script>
-  <script src="js/art-scene.js?v=3.0.0-local2"></script>
-  <script src="js/art-catalog.js?v=3.0.0-local2"></script>
-  <script src="js/art-cottage.js?v=3.0.0-local2"></script>
-  <script src="js/renderer.js?v=3.0.0-local2"></script>
-  <script src="js/modes/hunting.js?v=3.0.0-local2"></script>
-  <script src="js/modes/farm.js?v=3.0.0-local2"></script>
-  <script src="js/modes/pk.js?v=3.0.0-local2"></script>
-  <script src="js/ui-hud.js?v=3.0.0-local2"></script>
-  <script src="js/ui-flow.js?v=3.0.0-local2"></script>
-  <script src="js/ui-progress.js?v=3.0.0-local2"></script>
-  <script src="js/ui-menus.js?v=3.0.0-local2"></script>
-  <script src="js/ui-input.js?v=3.0.0-local2"></script>
-  <script src="js/ui-challenge.js?v=3.0.0-local2"></script>
-  <script src="js/ui.js?v=3.0.0-local2"></script>
-  <script src="js/cottage.js?v=3.0.0-local2"></script>
-  <script src="js/account.js?v=3.0.0-local2"></script>
-  <script src="js/friends.js?v=3.0.0-local2"></script>
-  <script src="js/main.js?v=3.0.0-local2"></script>
+  <script src="js/config.js?v=3.1.0-stages1"></script>
+  <script src="js/challenge.js?v=3.1.0-stages1"></script>
+  <script src="js/storage.js?v=3.1.0-stages1"></script>
+  <script src="js/audio.js?v=3.1.0-stages1"></script>
+  <script src="js/state.js?v=3.1.0-stages1"></script>
+  <script src="js/art-sprites.js?v=3.1.0-stages1"></script>
+  <script src="js/art-scene.js?v=3.1.0-stages1"></script>
+  <script src="js/art-catalog.js?v=3.1.0-stages1"></script>
+  <script src="js/art-cottage.js?v=3.1.0-stages1"></script>
+  <script src="js/renderer.js?v=3.1.0-stages1"></script>
+  <script src="js/modes/hunting.js?v=3.1.0-stages1"></script>
+  <script src="js/modes/farm.js?v=3.1.0-stages1"></script>
+  <script src="js/modes/pk.js?v=3.1.0-stages1"></script>
+  <script src="js/ui-hud.js?v=3.1.0-stages1"></script>
+  <script src="js/ui-flow.js?v=3.1.0-stages1"></script>
+  <script src="js/ui-progress.js?v=3.1.0-stages1"></script>
+  <script src="js/ui-menus.js?v=3.1.0-stages1"></script>
+  <script src="js/ui-input.js?v=3.1.0-stages1"></script>
+  <script src="js/ui-challenge.js?v=3.1.0-stages1"></script>
+  <script src="js/ui.js?v=3.1.0-stages1"></script>
+  <script src="js/cottage.js?v=3.1.0-stages1"></script>
+  <script src="js/account.js?v=3.1.0-stages1"></script>
+  <script src="js/friends.js?v=3.1.0-stages1"></script>
+  <script src="js/main.js?v=3.1.0-stages1"></script>
 </body>
 </html>

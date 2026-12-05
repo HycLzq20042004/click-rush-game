@@ -46,19 +46,24 @@
     sfxVolume: ["75", volumeString],
   };
   const entrySchema = {
-    name: v => shortText(v, 14), score: uint, difficulty: oneOf(["Easy", "Normal", "Hard"]),
+    name: v => shortText(v, 14), score: uint, difficulty: oneOf(["Easy", "Normal", "Hard", ...config.stages.map(stage => stage.label)]),
     bosses: uint, combo: uint, clearTime: v => v === null || (Number.isFinite(v) && v >= 0 && v <= 3600),
     date: v => shortText(v, 64),
   };
-  function makeSaveSchema(settingsMap) {
+  // The three historical boards are retained for imported scores. All new runs use Woodland.
+  const huntBoards = [...difficulties, "woodland"];
+  const stageSettings = Object.fromEntries(Object.entries(settingsV3).filter(([key]) => key !== "difficulty"));
+  const { difficulty: legacyRankLabel, ...rankFields } = entrySchema;
+  const stageEntry = { ...rankFields, stage: oneOf(config.stages.map(s => s.id)) };
+  function makeSaveSchema(settingsMap, boards = difficulties) {
     return {
       coins: uint, bag: v => record(v) && Object.entries(v).every(([k, n]) => getMarketItem(k) && uint(n)),
       inventory: listOf(weaponIds), achievements: listOf(achievementIds),
       settings: v => shape(v, Object.fromEntries(Object.entries(settingsMap).map(([k, pair]) => [k, pair[1]]))),
       daily: v => shape(v, { date: d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d),
         rewardClaimed: b => typeof b === "boolean", completedTasks: listOf(taskIds) }),
-      boards: v => shape(v, Object.fromEntries(difficulties.map(d => [d, board => shape(board, {
-        best: uint, entries: rows => Array.isArray(rows) && rows.length <= 5 && rows.every(row => shape(row, entrySchema)),
+      boards: v => shape(v, Object.fromEntries(boards.map(d => [d, board => shape(board, {
+        best: uint, entries: rows => Array.isArray(rows) && rows.length <= 5 && rows.every(row => shape(row, d === "woodland" ? stageEntry : entrySchema)),
       })]))),
     };
   }
@@ -107,6 +112,12 @@
   const validField = field => shape(field, {
     plots: plots => Array.isArray(plots) && plots.length === config.farmConfig.FARM_PLOT_COUNT && plots.every((plot,i)=>validPlot(plot) && (plot.index===undefined || plot.index===i)),
     calmLeft: n => Number.isFinite(n) && n >= 0 && n <= config.farmConfig.calmSeconds,
+  });
+  const freshStages = () => ({ unlockedStage: 1, stageStars: [0,0,0,0,0] });
+  const validStages = value => shape(value, {
+    unlockedStage: n => Number.isInteger(n) && n >= 1 && n <= config.stages.length,
+    stageStars: stars => Array.isArray(stars) && stars.length === config.stages.length &&
+      stars.every(n => Number.isInteger(n) && n >= 0 && n <= 3),
   });
   function checksum(data) {
     let hash = 2166136261;
@@ -271,11 +282,14 @@
       writeJson(leaderboardKey(difficulty), entries);
     }
 
+    function allHuntEntries() {
+      return sortLeaderboard(huntBoards.flatMap(getLeaderboard)).slice(0,5);
+    }
     function addLeaderboardEntry(difficulty, entry) {
+      const globalRank = sortLeaderboard([...allHuntEntries(),entry]).slice(0,5).indexOf(entry) + 1;
       const sorted = sortLeaderboard([...getLeaderboard(difficulty), entry]).slice(0, 5);
       saveLeaderboard(difficulty, sorted);
-      const idx = sorted.findIndex((item) => item === entry);
-      return idx >= 0 ? idx + 1 : 0;
+      return globalRank;
     }
 
     function getBestScore(difficulty) {
@@ -537,7 +551,7 @@
       const saved = readJson(storageKeys.career, null, validCareer);
       if (saved) return saved;
       const career = emptyCareer();
-      for (const difficulty of difficulties) {
+      for (const difficulty of huntBoards) {
         for (const row of getLeaderboard(difficulty)) {
           if (uint(row.combo)) career.bestCombo = Math.max(career.bestCombo, row.combo);
         }
@@ -584,7 +598,7 @@
           return {
             name: String(row.name || "Player").slice(0, 14),
             score,
-            difficulty: ["Easy", "Normal", "Hard"].includes(row.difficulty) ? row.difficulty : label,
+            ...(difficulty === "woodland" ? {stage: config.stages[row.stage-1]?.id || 1} : {difficulty: legacyRankLabel(row.difficulty) ? row.difficulty : label}),
             bosses,
             combo,
             clearTime,
@@ -595,7 +609,7 @@
 
     function cleanExportSettings(inventory) {
       const result = {};
-      for (const [key, [fallback, check]] of Object.entries(settingsV3)) {
+      for (const [key, [fallback, check]] of Object.entries(stageSettings)) {
         let value = getItem(storageKeys[key]);
         if (value === null || value === undefined) value = fallback;
         if (key === "playerName") value = String(value).slice(0, 14);
@@ -630,18 +644,28 @@
       writeJson(storageKeys.cottage, room);
       return true;
     }
+    function stageProgress() { return readJson(storageKeys.stages, freshStages(), validStages); }
+    function completeStage(id, stars) {
+      const progress = stageProgress();
+      if (!Number.isInteger(id) || id < 1 || id > progress.unlockedStage || !Number.isInteger(stars) || stars < 1 || stars > 3) return 0;
+      const reward = progress.stageStars[id-1] ? 0 : config.stages[id-1].firstReward;
+      progress.stageStars[id-1] = Math.max(stars, progress.stageStars[id-1]);
+      progress.unlockedStage = Math.max(progress.unlockedStage, Math.min(config.stages.length, id+1));
+      writeJson(storageKeys.stages, progress);
+      return addCoins(reward);
+    }
     function exportSave() {
       const inventory = getOwnedWeaponIds();
       const data = {
-        cottage: cottage(), field: loadField(), career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory,
+        stages: stageProgress(), cottage: cottage(), field: loadField(), career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory,
         achievements: getUnlockedAchievements(), seenBadges: getSeenBadges(), daily: getDailyState(),
         settings: cleanExportSettings(inventory),
-        boards: Object.fromEntries(difficulties.map(d => [d, {
+        boards: Object.fromEntries(huntBoards.map(d => [d, {
           best: Math.max(0, Math.min(1e12, Math.floor(getBestScore(d)))),
           entries: cleanBoardEntries(d, getLeaderboard(d)),
         }])),
       };
-      const bytes = new TextEncoder().encode(JSON.stringify({ version: 5, checksum: checksum(data), data }));
+      const bytes = new TextEncoder().encode(JSON.stringify({ version: 7, checksum: checksum(data), data }));
       return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
     }
 
@@ -655,10 +679,11 @@
           if (["__proto__", "constructor", "prototype"].includes(k)) throw Error();
           return v;
         });
-        const schema = envelope?.version === 1 ? saveSchema : envelope?.version === 2 ? v2Schema :
+        const schema = envelope?.version === 7 ? { ...currentSchema, ...makeSaveSchema(stageSettings,huntBoards), field:validField, cottage:validCottage, stages:validStages } :
+          envelope?.version === 1 ? saveSchema : envelope?.version === 2 ? v2Schema :
           envelope?.version === 3 ? currentSchema : envelope?.version === 4 ? { ...currentSchema, field: validField } :
-          { ...currentSchema, field: validField, cottage: validCottage };
-        if (!shape(envelope, { version: oneOf([1, 2, 3, 4, 5]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
+          { ...currentSchema, field: validField, cottage: validCottage, ...(envelope?.version === 6 ? { stages: validStages } : {}) };
+        if (!shape(envelope, { version: oneOf([1, 2, 3, 4, 5, 6, 7]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
         const data = envelope.data;
         if (checksum(data) !== envelope.checksum || !data.inventory.includes("starter-2") ||
             !data.inventory.includes(data.settings.equippedWeapon)) throw Error();
@@ -673,6 +698,7 @@
       if (!parsed.ok) return parsed;
       const { data } = parsed.envelope;
       saveCoins(data.coins);
+      writeJson(storageKeys.stages, data.stages || freshStages());
       writeJson(storageKeys.cottage, data.cottage || { owned: [], layout: [] });
       saveField(data.field || freshField());
       saveHuntingBag(data.field ? data.bag : { ...data.bag, carrot_seed: data.bag.carrot_seed ?? config.farmConfig.starterSeeds });
@@ -681,6 +707,7 @@
       saveSeenBadges(data.seenBadges || data.achievements);
       saveDailyState(data.daily);
       for (const [key, value] of Object.entries(data.settings)) setItem(storageKeys[key], value);
+      if (!data.boards.woodland) clearLeaderboard("woodland");
       for (const [difficulty, board] of Object.entries(data.boards)) {
         setItem(bestKey(difficulty), board.best);
         saveLeaderboard(difficulty, board.entries);
@@ -700,7 +727,7 @@
       getCareer,
       recordCareer,
       consumeItem,
-      parseSave,
+      stageProgress, completeStage, parseSave,
       exportSave,
       importSave,
       setFailureHandler,
@@ -711,6 +738,9 @@
       sortLeaderboard,
       getLeaderboard,
       saveLeaderboard,
+      allHuntEntries,
+      bestHunt: () => Math.max(...huntBoards.map(getBestScore)),
+      clearHunt: () => huntBoards.forEach(clearLeaderboard),
       addLeaderboardEntry,
       getBestScore,
       updateBestScoreIfHigher,

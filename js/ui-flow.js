@@ -30,9 +30,9 @@
       const income = els.overlay.querySelector("[data-round-income]");
       income.hidden = false;
       if (mode === "hunting") {
-        const coins = game.flockCoins + game.comboCoins + game.taskRewardCoins;
-        income.textContent = "+" + coins + " coins (" + game.flockCoins + " flock · " +
-          game.comboCoins + " combo · " + game.taskRewardCoins + " daily) · Loot worth " +
+        const coins = game.flockCoins + game.comboCoins + game.taskRewardCoins + game.stageReward + game.conservation - game.fines;
+        income.textContent = (coins >= 0 ? "+" : "") + coins + " coins (" + game.flockCoins + " flock · " +
+          game.comboCoins + " combo · " + game.taskRewardCoins + " daily · " + game.stageReward + " first clear · " + game.conservation + " conservation · −" + game.fines + " fines) · Loot worth " +
           storage.bagTotalValue(game.lootEarnedThisRun) + " coins at Market";
       } else if (mode === "pk") {
         const paid = pk.match.earnings;
@@ -152,7 +152,7 @@
       ui.setText(els.resultCombo, `x${game.bestCombo}`);
       ui.setText(els.resultTime, game.clearTime ? ui.formatTime(game.clearTime) : "Not cleared");
       ui.setText(els.resultDifficulty, stateApi.getDifficulty().label);
-      ui.setText(els.resultCoins, `+${game.taskRewardCoins + game.flockCoins + game.comboCoins}`);
+      ui.setText(els.resultCoins, String(game.taskRewardCoins + game.flockCoins + game.comboCoins + game.stageReward + game.conservation - game.fines));
       ui.setText(els.resultAccuracy, `${accuracy}%`);
       ui.setText(els.resultLoot, lootText);
 
@@ -160,7 +160,7 @@
       const rankText = reason === "quit"
         ? "Quit runs are not ranked."
         : rank > 0
-          ? `Ranked #${rank} on the ${stateApi.getDifficulty().label} board.`
+          ? `Ranked #${rank} on the Woodland board.`
           : "Not in the top 5 this time.";
       const title = reason === "cleared"
         ? "Bird Rush Cleared"
@@ -176,7 +176,7 @@
           : `${game.playerName} finished ${stateApi.getDifficulty().label}.`;
 
       ui.setText(els.overlayTitle, title);
-      ui.setText(els.overlayText, `${lead} ${rankText}`);
+      ui.setText(els.overlayText, `${lead} ${rankText}${game.stars ? " · " + "★".repeat(game.stars) + " · First clear +" + game.stageReward + " · Conservation Bonus +" + game.conservation : ""}`);
       els.resultDetails.hidden = false;
       els.resultDetails.open = false;
       els.resultPanel.classList.remove("hidden");
@@ -213,7 +213,7 @@
       ui.setText(
         els.overlayText,
         `${pk.match.finishNote}Normal birds ${stats.normal.player1 + stats.normal.player2}, ` +
-          `golden birds ${stats.golden.player1 + stats.golden.player2}, bomb birds ${stats.bomb.player1 + stats.bomb.player2}.`,
+          `golden birds ${stats.golden.player1 + stats.golden.player2}, protected birds ${stats.protected.player1 + stats.protected.player2}.`,
       );
       els.overlay.classList.remove("hidden");
       els.overlay.scrollTop = 0;

@@ -6,8 +6,8 @@
 
     // ---------- Leaderboard / achievements / daily ----------
     function renderLeaderboard() {
-      const entries = storage.getLeaderboard(game.difficulty);
-      ui.setText(els.leaderboardTitle, `${stateApi.getDifficulty().label} Leaderboard`);
+      const entries = storage.allHuntEntries();
+      ui.setText(els.leaderboardTitle, "Woodland Leaderboard");
       els.leaderboardList.replaceChildren();
 
       if (entries.length === 0) {
@@ -29,7 +29,7 @@
           els.leaderboardList.appendChild(item);
         });
       }
-      ui.setText(els.best, storage.getBestScore(game.difficulty));
+      ui.setText(els.best, storage.bestHunt());
     }
 
     function achievementCards() {
@@ -67,7 +67,11 @@
     function checkRunAchievements(reason) {
       if (game.runHits >= 20) unlockAchievement("sharpshooter");
       if (game.bestCombo >= 10) unlockAchievement("combo-10");
-      if (reason === "cleared") unlockAchievement(game.difficulty + "-clear");
+      if (reason === "cleared" && !game.ghost) {
+        if (!game.protectedHits) unlockAchievement("easy-clear");
+        if (game.stage === 3) unlockAchievement("normal-clear");
+        if (game.stage === 5) unlockAchievement("hard-clear");
+      }
     }
 
     function taskProgress(task) {

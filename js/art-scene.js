@@ -92,12 +92,12 @@
       line(c, x - 0.8, top, x + slant - 0.8, top + 19, "#bca782", 1.3);
     }
   }
-  function landscape(c, farm) {
+  function landscape(c, farm, stage) {
     const rand = rng(farm ? 418 : 825);
     const sky = c.createLinearGradient(0, 0, 80, 360);
-    sky.addColorStop(0, "#aac8c8");
+    sky.addColorStop(0, stage?.sky || "#aac8c8");
     sky.addColorStop(0.56, "#d6ded0");
-    sky.addColorStop(1, "#f7e4be");
+    sky.addColorStop(1, stage?.horizon || "#f7e4be");
     c.fillStyle = sky;
     c.fillRect(0, 0, W, H);
     oval(c, 559, 96, 26, 26, "rgba(252,234,185,.38)");
@@ -343,17 +343,21 @@
       }
       return layers.get(name);
     }
-    return function draw(c, farm, time, rush) {
+    return function draw(c, farm, time, rush, stage) {
       if (canvas.width !== cachedWidth || canvas.height !== cachedHeight) {
         layers.clear();
         cachedWidth = canvas.width;
         cachedHeight = canvas.height;
       }
       c.drawImage(
-        layer(farm ? "farm" : "meadow", W, H, (ctx) => {
+        layer(farm ? "farm" : "meadow" + (stage?.id || ""), W, H, (ctx) => {
           ctx.save();
           if (farm) ctx.scale(1, .74);
-          landscape(ctx, farm);
+          landscape(ctx, farm, stage);
+          if (stage?.mist) for (let i=0;i<4;i++) {
+            ctx.fillStyle="#eef2e74d"; ctx.beginPath();
+            ctx.ellipse(120+i*175,222+i%2*16,158,8+i,0,0,Math.PI*2);ctx.fill();
+          }
           ctx.restore();
           if (farm) {
             paint(ctx, "M-3 255 Q110 242 210 249 T396 246 Q590 235 723 253 V481 H-3Z", "#abb387", "#818967", 1);

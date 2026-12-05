@@ -1,6 +1,6 @@
 (function (root) {
   function createChallengeUi(context, ui) {
-    const { els, game, pk, modes } = context;
+    const { els, game, pk, modes, config, stateApi } = context;
     const protocol = root.BirdRush.challenge;
     let invite = null;
     let recording = null;
@@ -41,7 +41,7 @@
       modes.pk.leavePkRoom();
       ui.setMode(invite.mode);
       if (invite.mode === "hunting") {
-        ui.setDifficulty(invite.difficulty);
+        ui.setDifficulty(config.difficulties[invite.difficulty] ? invite.difficulty : "normal");
         modes.hunting.startHunting(invite);
       } else {
         modes.pk.startPkMatch({ ghost: invite, duration: invite.seconds,
@@ -55,7 +55,7 @@
       completed = null;
       lastGhostScore = 0;
       recording = mode === "hunting" || mode === "pk"
-        ? protocol.recorder(mode, mode === "pk" ? "standard" : game.difficulty) : null;
+        ? protocol.recorder(mode, mode === "pk" ? "standard" : game.ghost?.difficulty || "stage-" + game.stage) : null;
       els.challengeInvite.hidden = true;
       els.challengeResult.hidden = true;
       els.challengeFallback.hidden = true;
@@ -92,13 +92,13 @@
 
     function advanceChallenge(dt) {
       if (!recording) return;
-      const limit = game.ghost?.seconds || (mode === "pk" ? pk.match.duration : 90);
+      const limit = game.ghost?.seconds || (mode === "pk" ? pk.match.duration : stateApi.getDifficulty().duration);
       elapsed = recording.tick(Math.min(dt, Math.max(0, limit - elapsed)), localScore());
       if (!game.ghost) return;
       if (mode === "pk") {
         const nextScore = protocol.scoreAt(game.ghost, elapsed);
         pk.match.scores.player2 = nextScore;
-        const target = pk.match.birds.find((b) => b.alive && b.type !== "bomb" && b.x > 40 && b.x < 680);
+        const target = pk.match.birds.find((b) => b.alive && b.type !== "protected" && b.x > 40 && b.x < 680);
         if (nextScore > lastGhostScore) {
           lastGhostScore = nextScore;
           Object.assign(pk.match.rivalAim, {

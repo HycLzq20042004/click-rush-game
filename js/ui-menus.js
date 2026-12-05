@@ -1,6 +1,6 @@
 (function (root) {
   function createMenus(context, ui) {
-    const { config, stateApi, storage, audio, modes, els, difficultyButtons, game, pk } = context;
+    const { config, stateApi, storage, audio, modes, els, stageButtons, game, pk } = context;
 
     let lastMenuOpener = null;
     let pausedByMenu = false;
@@ -61,7 +61,8 @@
       coinIndex=(coinIndex+1)%4;
       const target=els.coinBalance.getBoundingClientRect();
       const from=point?document.querySelector("#game").getBoundingClientRect():els.menuContent.getBoundingClientRect();
-      const x=from.left+from.width*(point?point.x/720:.5),y=from.top+from.height*(point?point.y/480:.5);
+      const loc = point ? config.viewport(from.width,from.height).project(point.x,point.y) : {x:from.width/2,y:from.height/2};
+      const x=from.left+loc.x,y=from.top+loc.y;
       img.style.cssText="position:fixed;z-index:30;pointer-events:none;width:22px;height:22px;left:0;top:0;opacity:0";
       img.getAnimations().forEach(a=>a.cancel());
       const dx=target.left-x,dy=target.top-y;
@@ -78,15 +79,30 @@
       renderCurrentMenu();
     }
 
+    function refreshStages() {
+      const progress = storage.stageProgress();
+      for (const button of stageButtons) {
+        const id = Number(button.dataset.stage), stage = config.stages[id-1];
+        button.disabled = id > progress.unlockedStage;
+        const stars = progress.stageStars[id-1];
+        button.dataset.marker = button.disabled ? "🔒" : String(id);
+        button.textContent = stage.label + (stars ? " " + "★".repeat(stars) : "");
+        button.setAttribute("aria-label", "Stage " + id + ", " + stage.label +
+          (button.disabled ? ", locked. Clear Stage " + (id-1) : stars ? ", " + stars + " stars" : ", available"));
+        button.title = button.disabled ? "Clear Stage " + (id-1) + " to unlock" : stage.waves.length + " waves · $" + stage.fine + " fine";
+        button.classList.toggle("active", game.stage === id);
+        button.setAttribute("aria-pressed", String(game.stage === id));
+      }
+    }
+    function selectStage(id) {
+      if (game.running || id < 1 || id > storage.stageProgress().unlockedStage) return;
+      game.stage = id;
+      setDifficulty("normal");
+    }
     function setDifficulty(difficulty) {
       if (!config.difficulties[difficulty] || game.running) return;
       game.difficulty = difficulty;
-      storage.setItem(config.storageKeys.difficulty, difficulty);
-      difficultyButtons.forEach(button => {
-        const selected = button.dataset.difficulty === difficulty;
-        button.classList.toggle("active", selected);
-        button.setAttribute("aria-pressed", String(selected));
-      });
+      refreshStages();
       game.timeLeft = stateApi.getDifficulty().duration;
       game.score = 0;
       game.combo = 0;
@@ -465,8 +481,7 @@
       setSkin(storage.getItem(keys.skin) || "coral");
       const savedWeapon = storage.getItem(keys.equippedWeapon) || "starter-2";
       equipWeapon(storage.ownsWeapon(savedWeapon) ? savedWeapon : "starter-2");
-      const savedDifficulty = storage.getItem(keys.difficulty);
-      setDifficulty(config.difficulties[savedDifficulty] ? savedDifficulty : "normal");
+      selectStage(storage.stageProgress().unlockedStage);
       audio.sync();
     }
 
@@ -474,7 +489,7 @@
       equipWeapon,
       buyWeapon,
       coinFlight, sellItem,
-      setDifficulty,
+      selectStage, refreshStages, setDifficulty,
       setGender,
       setAvatar,
       setSkin,

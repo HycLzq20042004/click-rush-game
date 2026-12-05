@@ -30,18 +30,15 @@
         canvas.width = targetW;
         canvas.height = targetH;
       }
+      const box = root.BirdRush.config.viewport(rect.width,rect.height);
+      canvas.parentElement.style.setProperty("--world-width", (720*box.scale)+"px");
+      canvas.parentElement.style.setProperty("--world-height", (480*box.scale)+"px");
       draw();
     }
 
     function clientToStage(event) {
-      const rect = canvas.getBoundingClientRect();
-      const width = rect.width || game.stageRect.width || LOGICAL_WIDTH;
-      const height = rect.height || game.stageRect.height || LOGICAL_HEIGHT;
-      game.stageRect = { left: rect.left, top: rect.top, width, height };
-      return {
-        x: ((event.clientX - rect.left) / width) * LOGICAL_WIDTH,
-        y: ((event.clientY - rect.top) / height) * LOGICAL_HEIGHT,
-      };
+      const rect = game.stageRect;
+      return root.BirdRush.config.viewport(rect.width,rect.height).point(event.clientX-rect.left,event.clientY-rect.top);
     }
 
     function drawBackground(mode) {
@@ -51,20 +48,10 @@
         mode === "farm",
         reducedMotion.matches ? 0 : clock,
         mode === "pk" ? pk.match.frenzy : mode === "hunting" && game.rushWash,
+        mode === "hunting" ? stateApi.getDifficulty() : null,
       );
     }
 
-    function drawCombo() {
-      if (!game.running || game.combo < 2) return;
-      plate(182, 12, 120, game.combo >= 5 ? 48 : 32);
-      ctx.fillStyle = ink;
-      ctx.font = "bold 16px Georgia, serif";
-      ctx.fillText("Combo ×" + game.combo, 192, 33);
-      if (game.combo >= 5) {
-        ctx.font = "12px Georgia, serif";
-        ctx.fillText("Bonus " + stateApi.comboScoreMultiplier().toFixed(2) + "×", 192, 50);
-      }
-    }
 
     // Compact sprite sheet per PK species (wing cycle repeats every 2π).
     const wingFrames = 12, cell = 72, density = 1.5;
@@ -93,7 +80,7 @@
 
     function drawBird(bird, falling = false) {
       const kind =
-        bird.type === "golden" || bird.type === "bomb"
+        bird.type === "golden" || bird.type === "protected"
           ? bird.type
           : speciesByColor.get(bird.color) || (bird.maxHp > 1 ? "eagle" : "sparrow");
       const r = bird.radius;
@@ -118,13 +105,13 @@
         ctx.fillStyle = fraction <= .33 ? "#ab5940" : "#699766";
         ctx.fillRect(left, top, width * fraction, 3);
       }
-      if (!falling && game.viewMode === "pk" && (kind === "bomb" || kind === "golden")) {
+      if (!falling && game.viewMode === "pk" && (kind === "protected" || kind === "golden")) {
         ctx.font = "bold 11px Georgia, serif";
         ctx.textAlign = "center";
         ctx.strokeStyle = cream;
         ctx.lineWidth = 2.5;
         ctx.fillStyle = ink;
-        const label = kind === "bomb"
+        const label = kind === "protected"
           ? pk.match.frenzy ? "−6" : "−3"
           : pk.match.frenzy ? "+10" : "+5";
         ctx.strokeText(label, 0, r * 0.94);
@@ -387,28 +374,9 @@
 
     function drawHuntingScene() {
       drawBackground("hunting");
+      ctx.fillStyle = root.BirdRush.config.stages[game.stage-1].tint + "28"; ctx.fillRect(0,0,720,480);
       actors(game.birds);
-      if (game.running) {
-        ctx.save();
-        drawCombo();
-        plate(12, 12, 156, 32);
-        const fraction =
-          game.rushLeft > 0
-            ? game.rushLeft / huntingConfig.rushDuration
-            : game.rushEnergy / huntingConfig.rushThreshold;
-        ctx.fillStyle = ink;
-        ctx.font = "bold 14px Georgia, serif";
-        ctx.fillText(
-          game.rushLeft > 0
-            ? "RUSH ×2  ·  " + Math.ceil(game.rushLeft) + "s"
-            : "Rush   " + Math.round(fraction * 100) + "%",
-          26,
-          32,
-        );
-        line(ctx, 24, 39, 156, 39, "#ccbea2", 1.4);
-        if (fraction > 0) line(ctx, 24, 39, 24 + 132 * fraction, 39, "#b77447", 2.4);
-        ctx.restore();
-      }
+      if (game.fleeingIbis) drawBird(game.fleeingIbis);
       drawTransition();
       drawCrosshair();
     }
@@ -444,12 +412,59 @@
       if (game.running && game.paused) drawNotice("Paused", "Press P or click Resume to continue");
     }
 
+    let marginKey = "", margins;
+    function paintMargins(view, mode) {
+      const key = [canvas.width,canvas.height,mode,game.stage].join("/");
+      if (marginKey !== key) {
+        margins = document.createElement("canvas");
+        margins.width = canvas.width; margins.height = canvas.height;
+        const pen = margins.getContext("2d");
+        pen.fillStyle = "#d5d0ab"; pen.fillRect(0,0,margins.width,margins.height);
+        const tile = document.createElement("canvas");
+        tile.width = 720; tile.height = 480;
+        const t = tile.getContext("2d");
+        if (mode !== "room") scenery(t, mode === "farm", 0, false, mode === "hunting" ? stateApi.getDifficulty() : null);
+        pen.setTransform(view.scale,0,0,view.scale,view.left,view.top);
+        const xMargin = Math.ceil(view.left/view.scale), yMargin = Math.ceil(view.top/view.scale);
+        // Reflect narrow edge strips so floorboards, fence rails and paper washes meet at the seam.
+        if(mode === "room") art.cottageRoom(pen,{left:-xMargin,right:720+xMargin,top:-yMargin,bottom:480+yMargin});
+        else {
+        for(let x=0;x<xMargin;x+=48) {
+          const flip = (x/48)%2 === 0;
+          for(const right of [false,true]) {
+            pen.save();
+            pen.translate(right ? 720+x : -x,0); pen.scale(right ? 1 : -1,1);
+            if (right === flip) { pen.translate(48,0); pen.scale(-1,1); }
+            pen.drawImage(tile,right?672:0,0,48,480,0,0,48,480); pen.restore();
+          }
+        }
+        if (yMargin > 0) {
+          pen.drawImage(tile,0,0,720,1,0,-yMargin,720,yMargin);
+          pen.fillStyle=mode === "farm" ? "#abb387" : "#aab187"; pen.fillRect(0,480,720,yMargin);
+          for(let y=488;y<480+yMargin;y+=27) for(let x=(y%41);x<720;x+=47) {
+            const dx=7*Math.sin(x+y);
+            line(pen,x,y,x+dx,y-4,"#8d9a76",.9);
+            line(pen,x,y,x+dx+2,y-7,"#bdc29a",.7);
+          }
+        }
+        if (mode === "hunting") { pen.fillStyle=root.BirdRush.config.stages[game.stage-1].tint+"28"; pen.fillRect(-xMargin,-yMargin,720+2*xMargin,480+2*yMargin); }
+        }
+        marginKey=key;
+      }
+      const mirrored = mode === "pk" && pk.role === "player2";
+      ctx.setTransform(mirrored ? -1 : 1,0,0,1,mirrored ? canvas.width : 0,0);
+      ctx.drawImage(margins,0,0);
+    }
     function draw() {
       // Context restoration resets the transform even when the canvas dimensions stay the same.
-      ctx.setTransform(canvas.width / LOGICAL_WIDTH, 0, 0, canvas.height / LOGICAL_HEIGHT, 0, 0);
-      ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      const view = root.BirdRush.config.viewport(canvas.width,canvas.height);
+      const scene = document.body.dataset.scene;
+      const mode = ["home","edit","visit","map"].includes(scene) ? "room" : scene==="visitfarm" ? "farm" : game.viewMode;
+      paintMargins(view,mode);
+      ctx.setTransform(view.scale,0,0,view.scale,view.left,view.top);
+      ctx.save(); ctx.beginPath(); ctx.rect(0,0,720,480); ctx.clip();
       ctx.lineJoin = ctx.lineCap = "round";
-      if (stateApi.drawCottage?.(ctx, canvas.width, canvas.height, drawBackground)) return;
+      if (stateApi.drawCottage?.(ctx, Math.round(720*view.scale), Math.round(480*view.scale), drawBackground)) { ctx.restore(); return; }
       const modeToRender = game.activeMode !== "idle" ? game.activeMode : game.viewMode;
       if (modeToRender === "farm") {
         drawFarmScene();
@@ -471,6 +486,7 @@
       }
       drawFloatingTexts();
       drawPausedOverlay();
+      ctx.restore();
     }
 
     return {
@@ -478,7 +494,7 @@
       clientToStage,
       restoreContext() {
         stateApi.invalidateCottage?.();
-        sheets.clear();
+        sheets.clear(); marginKey = "";
         scenery = art.createScenery(canvas);
         resizeCanvas();
       },

@@ -63,12 +63,12 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 .overlay h1 { margin: 0; font: bold italic clamp(36px,5vw,62px)/1.1 Georgia,serif; letter-spacing: -.045em; }
 .overlay:not([data-result]) :is(#overlayText,[data-result-art],[data-result-summary],[data-result-menu],[data-result-wallet]) { display: none; }
 .setup-panel { width: 100%; display: grid; gap: 12px; }
-.mode-picker, .difficulty-picker, .pk-connect { display: flex; align-items: center; justify-content: center; gap: 5px; }
-.mode-button, .difficulty-button, #startButton { border-radius: 30px; }
+.mode-picker, .stage-route, .pk-connect { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.mode-button, .stage-node, #startButton { border-radius: 30px; }
 .mode-button { flex: 1; padding: 7px 4px; min-height: 40px; background: #eee7d6; color: var(--ink); font-size: 14px; }
 .mode-button.active { background: var(--teal); color: white; }
-.difficulty-button { width: 21%; font-size: 12px; padding: 3px; min-height: 28px; background: transparent; color: var(--muted); }
-.difficulty-button.active { background: #e1d6bd; color: var(--ink); }
+.stage-node { width: 21%; font-size: 12px; padding: 3px; min-height: 28px; background: transparent; color: var(--muted); }
+.stage-node.active { background: #e1d6bd; color: var(--ink); }
 #startButton { min-width: 172px; min-height: 44px; font-size: 18px; }
 .pk-connect input { width: 12ch; flex: 1; }
 .pk-connect button { padding-inline: 10px; }
@@ -698,7 +698,7 @@ button .field-illustration { width: 25px; height: 25px; margin-right: 4px; }
   .overlay-inner { gap: 7px; padding: 10px 8px; }
   .setup-panel { gap: 5px; }
   .mode-button { font-size: 12px; min-height: 35px; }
-  .difficulty-button { min-height: 30px; }
+  .stage-node { min-height: 30px; }
   .dock { grid-template-columns: repeat(5,minmax(0,1fr)); padding: 4px; }
   .dock button { min-height: 45px; gap: 0; font-size: 10px; }
   .dock img { width: 24px; height: 24px; }
@@ -794,3 +794,67 @@ body[data-scene=map] .overlay h1 { font-size:clamp(21px,3vw,38px); }
 .friend-tabs button { position: relative; }
 
 body[data-scene=visitfarm] [data-home-actions] { bottom:auto;top:14%; }
+
+[data-run-stage]{font:600 12px Georgia;color:#504a39}
+@media(max-width:700px){.hud [data-run-stage]{position:absolute;top:100%;left:2px;padding:3px 7px;background:#faf3dfdf;border-radius:5px}}
+.touch-tools {bottom:82px}
+#opponentPanel {top:70px}
+[data-scene=map] #overlay {background:#59483329;backdrop-filter:blur(3px)}
+/* The paper controls float over a continuous, uniformly scaled world. */
+.game-shell,.stage-wrap {position:fixed;inset:0;width:100vw;height:100dvh;margin:0;display:block;border:0;border-radius:0;box-shadow:none;aspect-ratio:auto}
+.hud,.dock,.controls {position:fixed;z-index:3;background:#fff8e9ef}
+.hud {top:8px;left:10px;right:10px;display:flex;gap:clamp(2px,1vw,18px);min-height:38px}
+.hud [data-fullscreen] {margin-left:auto}
+.dock,.controls {bottom:8px;left:50%;transform:translateX(-50%);width:min(860px,calc(100vw - 16px))}
+[data-home-actions] {bottom:96px}
+[data-room-title] {top:76px}
+[data-door] {left:calc(50% + var(--world-width)*.275);top:calc(50% - var(--world-height)*.33);width:calc(var(--world-width)*.16);height:calc(var(--world-height)*.38)}
+#farmTools {top:65px}
+.stage-route {align-items:stretch;border-block:1px solid #c9bc9d;padding:9px 0;background:#eeeece66}
+.stage-node {flex:1;width:auto;line-height:1.25}
+.stage-node.active {background:#476c56;color:#fff9e9}
+[data-decor-tray] {bottom:86px}
+@media(max-width:600px){.hud {left:3px;right:3px;gap:1px;padding:2px}.hud button {width:24px}.hud strong{font-size:11px}[data-home-actions],[data-decor-tray]{bottom:112px}}
+@media(max-height:460px){[data-home-actions],[data-decor-tray]{bottom:54px}.hud{top:2px}.dock,.controls{bottom:2px}.overlay-inner{max-height:calc(100dvh - 96px);overflow:auto}}
+
+@media(min-width:700px){
+  .hud {left:18px;right:18px;top:14px;background:transparent;border:0;box-shadow:none;pointer-events:none}
+  .hud>* {pointer-events:auto;background:#fff8e9ed;border:1px solid #bfaf90;border-radius:12px;padding:5px 12px}
+  .hud button {background:#fff8e9ed;border:1px solid #bfaf90}
+  .hud>[data-account-open] {padding-inline:12px;max-width:190px}
+  .dock {border-radius:20px;bottom:14px;box-shadow:0 4px 16px #52473038}
+  body[data-scene=map] .overlay-inner {padding:20px;border-radius:18px}
+  .stage-route {gap:3px;padding:14px 5px;background:linear-gradient(120deg,#e5eedb,#f4e4c6);border-radius:10px}
+  .stage-node {min-height:52px;border-radius:10px}
+}
+
+/* Keep combat actions clear of the projection and the nine farm beds. */
+body:has(.overlay.hidden) .controls {width:auto;left:auto;right:10px;transform:none;gap:4px;padding:4px 6px}
+body:has(.overlay.hidden) .controls .boss-panel {display:none}
+body:has(.overlay.hidden) .controls button {font-size:12px;min-height:32px}
+body:has(.overlay.hidden) .touch-tools {bottom:52px}
+body:has(.overlay.hidden) .touch-tools.above-plots {bottom:47%}
+@media(min-width:900px){body[data-scene=map] .overlay-inner{width:min(82vw,790px);gap:14px;padding:20px 26px}.stage-node{font-size:14px}}
+
+.hud [data-run-home]:not([hidden]) {margin-left:auto}
+.hud [data-run-home]:not([hidden])+[data-fullscreen] {margin-left:0}
+@media(max-width:699px){.hud:has([data-run-stage]:not([hidden])) [data-account-open]{display:none}}
+@media(prefers-reduced-motion:no-preference){
+  .dock {transition:opacity 160ms,translate 160ms,display 160ms allow-discrete}
+  .game-shell:has(.overlay.hidden) .dock {opacity:0;translate:0 12px;pointer-events:none}
+}
+
+body:has(#farmTools:not([hidden])) .controls .boss-panel {display:flex}
+@media(min-width:700px){body:has(#farmTools:not([hidden])) .controls {top:68px;bottom:auto;max-width:55vw}}
+@media(max-width:699px){body:has(#farmTools:not([hidden])) .controls{max-width:calc(100vw - 12px);right:6px}.hud [data-run-stage]{white-space:nowrap}}
+
+.stage-route {position:relative;isolation:isolate;align-items:flex-start;gap:1px}
+.stage-route::before {content:"";position:absolute;z-index:-1;left:9%;right:9%;top:23px;border-top:2px dashed #a39167}
+.stage-node,.stage-node.active {display:grid;justify-items:center;align-content:start;background:transparent;color:#514f3d;font:600 12px/1.2 Georgia,serif}
+.stage-node::before {content:attr(data-marker);display:grid;place-items:center;background:#f3ebd7;border:1px solid #a99874;border-radius:50%;width:24px;height:24px;margin-bottom:4px}
+.stage-node.active::before {background:#486f5a;color:#fff9e8;box-shadow:0 0 0 2px #f5e8ca,0 0 0 3px #a99c74}
+.stage-node:disabled{opacity:.75}
+@media(max-width:480px),(max-height:460px){.stage-node,.stage-node.active{font-size:10px}.stage-route{padding-block:4px}.stage-route::before{top:17px}}
+
+.controls,.controls .boss-panel,.hud,.hud > div,.hud [data-run-stage],#opponentPanel {pointer-events:none}
+.controls button,.hud button {pointer-events:auto}
