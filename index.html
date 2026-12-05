@@ -39,6 +39,7 @@
         <strong id="powerStatus">Ready</strong>
       </div>
       <div><span class="label">Wallet</span><strong id="coinBalance">0 coins</strong></div>
+      <button type="button" data-account-open aria-haspopup="dialog"><b data-player-caption>Sign In</b><small data-sync>Guest</small></button>
       <button type="button" data-mute aria-label="Mute audio">♪</button>
       <button type="button" data-open="settings" aria-label="Settings"><img src="assets/icons/settings.svg" alt=""></button>
     </section>
@@ -356,6 +357,20 @@
 
   <noscript>Bird Rush needs JavaScript enabled to run.</noscript>
 
+  <dialog data-account-dialog aria-label="Player account">
+    <form data-account-form>
+      <h2>Your player account</h2><p data-account-message aria-live="polite"></p>
+      <div data-credentials>
+        <label>Username <input name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" minlength="6" required></label>
+        <button value="login">Sign In</button> <button value="register">Create Account</button>
+      </div>
+      <button type="button" data-use-guest hidden>Bring my guest progress</button>
+      <button type="button" data-use-cloud hidden>Use my cloud save</button>
+      <button type="button" data-signout hidden>Sign Out</button>
+      <button type="button" data-account-close>Play as Guest</button>
+    </form>
+  </dialog>
   <script>window.BIRD_RUSH_CONFIG = window.BIRD_RUSH_CONFIG || {};</script>
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
@@ -379,6 +394,7 @@
   <script src="js/ui-input.js?v=2.4.0-farm1"></script>
   <script src="js/ui-challenge.js?v=2.4.0-farm1"></script>
   <script src="js/ui.js?v=2.4.0-farm1"></script>
+  <script src="js/account.js?v=2.4.0-farm1"></script>
   <script src="js/main.js?v=2.4.0-farm1"></script>
 </body>
 </html>

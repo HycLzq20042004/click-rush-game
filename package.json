@@ -5,7 +5,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node --test tests/core.test.js tests/modes.test.js tests/challenge.test.cjs",
+    "test": "node --test tests/core.test.js tests/modes.test.js tests/challenge.test.cjs tests/account.test.cjs",
     "check": "node scripts/check.cjs",
     "start": "npx --yes http-server . -p 8080 -c-1",
     "test:e2e": "node --test tests/browser.test.cjs",

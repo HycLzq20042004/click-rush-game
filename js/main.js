@@ -74,6 +74,7 @@
     stateApi, storage, audio, ui, huntingApi: modes.hunting, stopAllModes, startLoop,
   });
 
+  modes.account = BR.account.create({ storage, ui, game, pk, modes });
   ui.bindEvents();
   storage.setFailureHandler(() => {
     ui.showToast("Saving is unavailable in this browser window.", "");
@@ -90,5 +91,6 @@
   ui.showTutorialIfNeeded();
   ui.readChallenge(location.search);
 
+  modes.account.restore();
   BR.debug = { stateApi, modes, storage };
 })(window);

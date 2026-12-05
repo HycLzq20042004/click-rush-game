@@ -745,3 +745,12 @@ button .field-illustration { width: 25px; height: 25px; margin-right: 4px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.hud { grid-template-columns: repeat(4,minmax(0,1fr)) minmax(0,1.3fr) auto auto auto auto; }
+.hud [data-account-open] { width: auto; max-width: 125px; font-size: 12px; background: #f1ebdb; padding: 2px 8px; }
+[data-account-open] b, [data-account-open] small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog { width: min(430px,94vw); max-height: 86dvh; overflow: auto; padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); }
+dialog::backdrop { background: #302d235e; }
+[data-credentials] label { display: grid; gap: 3px; margin-bottom: 10px; }
+[data-account-close] { margin-top: 10px; background: var(--teal); }
+@media(max-width:600px) { .hud [data-account-open] { max-width: 52px; padding: 1px 3px; font-size: 10px; } }

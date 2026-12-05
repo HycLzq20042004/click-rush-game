@@ -45,6 +45,7 @@ for (const dependency of ["art-sprites", "art-scene", "art-catalog"]) {
 for (const asset of ["assets/favicon.png", "assets/icon-512.png", "assets/bird-rush.ico"]) {
   assert.ok(html.includes(asset) && fs.existsSync(asset), "Missing icon " + asset);
 }
+assert.ok(loaded.indexOf("js/storage.js") < loaded.indexOf("js/account.js"));
 assert.equal(loaded.at(-1), "js/main.js");
 for (const file of scripts) {
   execFileSync(process.execPath, ["--check", file]);

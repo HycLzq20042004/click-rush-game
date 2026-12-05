@@ -135,7 +135,16 @@
       return memory.has(key) ? memory.get(key) : null;
     }
 
+    const progressKeys = new Set(Object.values(storageKeys));
+    const isProgress = key => progressKeys.has(key) || key.startsWith(storageKeys.best + "-") || key.startsWith(storageKeys.leaderboard + "-");
+    let owner = readRaw("br.active-player") || "", onProgress = null;
+    function selectPlayer(id) {
+      owner = id;
+      setItem("br.active-player", id);
+    }
+    function scoped(key) { return owner && isProgress(key) ? "br.player." + owner + "." + key : key; }
     function getItem(key) {
+      key = scoped(key);
       const value = readRaw(key);
       if (value !== null) return value;
       const legacy = legacyKeyMap[key];
@@ -143,7 +152,10 @@
     }
 
     function setItem(key, value) {
+      const progress = isProgress(key);
+      key = scoped(key);
       const stringVal = String(value);
+      const changed = onProgress && progress && readRaw(key) !== stringVal;
       memory.set(key, stringVal);
       const native = getNative();
       if (native) {
@@ -160,9 +172,12 @@
           notifyFailure();
         }
       }
+      if (changed) onProgress();
     }
 
     function removeItem(key) {
+      const progress = isProgress(key);
+      key = scoped(key);
       memory.delete(key);
       const legacy = legacyKeyMap[key];
       if (legacy) memory.delete(legacy);
@@ -179,6 +194,7 @@
           notifyFailure();
         }
       }
+      if (progress && onProgress) onProgress();
     }
 
     function readJson(key, fallback, validator) {
@@ -620,6 +636,9 @@
     }
 
     return {
+      selectPlayer,
+      player: () => owner,
+      onProgress: callback => { onProgress = callback; },
       loadField,
       saveField,
       getCareer,
