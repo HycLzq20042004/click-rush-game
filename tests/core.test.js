@@ -368,11 +368,11 @@ test("ordinary hunting, farming and daily income support the first two upgrades"
   assert.equal(hunt, 32);
   assert.deepEqual(config.weaponCatalog.slice(1, 3).map(w => Math.ceil(w.price / hunt)), [1, 2]);
   const farm = config.farmConfig;
-  for (const [id, expected] of [["carrot", 27], ["golden_carrot", 54], ["shield_berry", 54]]) {
+  for (const [id, expected] of [["carrot", 1296], ["golden_carrot", 1368], ["shield_berry", 1044]]) {
     const crop = config.farmCrops[id];
-    const cycles = Math.floor(60 / crop.growTime);
+    const cycles = Math.floor(3600 / crop.growTime);
     const seedCost = config.getMarketItem(crop.seed).buyPrice;
-    const net = cycles * farm.FARM_PLOT_COUNT * (config.getMarketItem(id).sellPrice + config.economy.harvestCoins - seedCost);
+    const net = cycles * farm.FARM_PLOT_COUNT * (crop.baseYield * config.getMarketItem(id).sellPrice + config.economy.harvestCoins - seedCost);
     assert.equal(net, expected);
   }
   assert.equal(config.dailyRewardCoins + Object.values(config.taskRewards).reduce((a, b) => a + b), 26);

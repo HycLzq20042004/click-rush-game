@@ -851,8 +851,7 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   await stageClick(page, 202, 293);
   await page.evaluate(() => {
     const {modes, stateApi} = BirdRush.debug;
-    const steps = Math.ceil(BirdRush.config.specialCrops.golden_carrot.growTime / .05);
-    for (let n = 0; n <= steps; n++) {stateApi.farm.birds = []; modes.farm.updateFarm(.05);}
+    stateApi.farm.plots[0].crop.ripeAt=Date.now(); modes.farm.updateFarm(.05);
   });
   await stageClick(page, 202, 293);
   await page.click("#quitButton");
@@ -864,7 +863,7 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   assert.equal(await page.locator(".weapon-card progress").count(), 39);
   await page.click('[data-buy="mag-3"]');
   assert.equal(await page.locator("#openShopButton[data-notice]").count(), 0);
-  assert.equal(await coins(), earned - 4);
+  assert.equal(await coins(), earned + 2);
   await page.reload();
   await openOutings(page);
   await page.click('[data-mode="hunting"]');
@@ -1240,7 +1239,7 @@ browserTest("file farm: buy seeds, defend the flock, survive a lost crop and reo
   }
   const after = await page.evaluate(() => BirdRush.debug.stateApi.farm.plots.map(p => p.crop?.status));
   assert.equal(after.filter(status => status === "destroyed").length, 1);
-  assert.equal(before[after.indexOf("destroyed")], "ripe");
+  assert.equal(before[after.indexOf("destroyed")], "growing");
   await page.click("#quitButton");
   const saved = await page.evaluate(() => BirdRush.debug.storage.loadField());
   await page.reload();
@@ -1273,6 +1272,7 @@ browserTest("a dense farm raid draws 150 frames on a DPR 3 phone within the fram
     costs.sort((a,b) => a-b);
     return { count, p95: costs[142], max: costs[149], fits: document.scrollingElement.scrollHeight === innerHeight };
   });
+  console.log("Farm raid draw",JSON.stringify(sample));
   assert.ok(sample.count === 15 && sample.fits && sample.p95 < 16.7 && sample.max <= 50, JSON.stringify(sample));
 }, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true });
 
@@ -1383,4 +1383,16 @@ browserTest("Back Home leaves the Waiting Lobby and immediately unlocks the cott
   assert.equal(await page.evaluate(()=>BirdRush.debug.stateApi.pk.connected),false);
   assert.equal(await page.locator("body").getAttribute("data-scene"),"home");
   await page.click("[data-account-open]"); assert.ok(await page.isVisible("[data-account-dialog]"));
+});
+
+browserTest("guest carrots ripen while the file is closed without a raid and yield four portions",async(page)=>{
+  await page.clock.install({time:new Date("2026-10-01T12:00:00Z")});
+  await page.goto(fileUrl);await page.click("#tutorialCloseButton");await openOutings(page);await page.click('[data-mode="farm"]');
+  await stageClick(page,202,293);
+  const planted=await page.evaluate(()=>BirdRush.debug.storage.loadField().plots[0]);
+  assert.equal(planted.ripeAt-planted.plantedAt,600000);
+  await page.click("#quitButton");await page.goto("about:blank");await page.clock.setSystemTime(new Date(planted.ripeAt+1000));
+  await page.goto(fileUrl);await openOutings(page);await page.click('[data-mode="farm"]');
+  assert.equal(await page.evaluate(()=>BirdRush.debug.stateApi.farm.plots[0].crop.status),"ripe");
+  await stageClick(page,202,293);assert.equal(await page.evaluate(()=>BirdRush.debug.storage.getHuntingBag().carrot),4);
 });

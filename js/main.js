@@ -68,14 +68,14 @@
     stateApi, storage, audio, ui, pkApi: pkProxy, stopAllModes, startLoop,
   });
   modes.farm = BR.farmModule.createFarmMode({
-    stateApi, storage, audio, ui, huntingApi: modes.hunting, stopAllModes, startLoop,
+    stateApi, storage, audio, ui, huntingApi: modes.hunting, account:()=>modes.account, stopAllModes, startLoop,
   });
   modes.pk = BR.pkModule.createPkMode({
     stateApi, storage, audio, ui, huntingApi: modes.hunting, stopAllModes, startLoop,
   });
 
   modes.account = BR.account.create({ storage, ui, game, pk, modes });
-  modes.cottage = BR.cottage.create({ game, storage, ui, modes });
+  modes.cottage = BR.cottage.create({ game, storage, ui, modes, audio });
   modes.friends = BR.friends.create({ modes, ui });
   stateApi.drawCottage = modes.cottage.draw;
   stateApi.invalidateCottage = modes.cottage.invalidate;

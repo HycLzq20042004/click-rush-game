@@ -47,8 +47,11 @@
     function save() {
       if (!farm.active) return;
       storage.saveField({
-        plots: farm.plots.map(({ crop }) => crop
-          ? { cropType: crop.cropType, status: crop.status, elapsedSec: crop.elapsedSec } : { status: "empty" }),
+        plots: farm.plots.map(({ crop,index }) => {
+          if (!crop) return {index,status:"empty"};
+          const {id,cropType,elapsedSec,growTime,...saved}=crop;
+          return saved;
+        }),
         calmLeft: farm.calmLeft,
       });
     }
@@ -60,7 +63,7 @@
         ui.showToast("No seeds — buy in Market", "");
         return false;
       }
-      plot.crop = { id: farm.nextCropId++, cropType, elapsedSec: 0, growTime: variety.growTime, status: "growing" };
+      plot.crop = { ...config.fieldPlot(plot.index,cropType), id: farm.nextCropId++, cropType, elapsedSec: 0, growTime: variety.growTime, status: "growing" };
       save();
       const center = plotCenter(plot);
       stateApi.emit("soil", center.x, center.y, 7);
@@ -75,14 +78,31 @@
       const crop = plot.crop;
       if (!crop || crop.status !== "ripe") return;
 
+      if(storage.player?.()) {
+        if(cropPending.has(crop))return;
+        cropPending.add(crop);
+        deps.account().publishField({index:plot.index,harvestId:crop.harvestId,finish:saved=>{
+          crop.stolenCount=saved.stolenCount;
+          const current=storage.loadField();
+          if(current.plots[plot.index]?.harvestId===crop.harvestId){
+            current.plots[plot.index]={index:plot.index,status:"empty"};storage.saveField(current);
+          }
+          const active=farm.plots[plot.index];
+          collect(active?.crop?.harvestId===crop.harvestId?active:plot,crop);
+        }}).catch(()=>ui.showToast("Reconnect to collect this harvest.","")).finally(()=>cropPending.delete(crop));
+      } else collect(plot,crop);
+    }
+    const cropPending=new WeakSet();
+    function collect(plot,crop) {
       if (crop.cropType === "carrot") farm.harvestedCarrot += 1;
-      farm.harvest[crop.cropType] = (farm.harvest[crop.cropType] || 0) + 1;
-      storage.addLootToBag({ [crop.cropType]: 1 });
+      farm.harvest[crop.cropType] = (farm.harvest[crop.cropType] || 0) + Math.max(1,crop.baseYield-crop.stolenCount);
+      const quantity=Math.max(1,crop.baseYield-crop.stolenCount);
+      storage.addLootToBag({ [crop.cropType]: quantity });
       const name = config.getMarketItem(crop.cropType).name;
-      plot.crop = null;
+      if(plot.crop?.harvestId===crop.harvestId)plot.crop = null;
       save();
       const center = plotCenter(plot);
-      stateApi.addFloatingText(`+1 ${name}!`, center.x, center.y - 28, "#86efac");
+      stateApi.addFloatingText(`+${quantity} ${name}!`, center.x, center.y - 28, "#86efac");
       stateApi.emit("soil",center.x,center.y,8);
       farm.earnings += storage.addCoins(config.economy.harvestCoins);
       ui.refreshWallet?.();
@@ -127,6 +147,7 @@
     }
     function finishWave() {
       if (farm.repelled === farmConfig.waveSize) {
+        for(const {crop} of farm.plots) if(crop?.status==="growing") crop.ripeAt=Math.max(Date.now(),crop.ripeAt-farmConfig.waveGrowthMs);
         storage.addCoins(farmConfig.waveCoins);
         let reward = "Wave Defense Bonus · +" + farmConfig.waveCoins + " coins";
         if (Math.random() < farmConfig.seedChance) {
@@ -154,7 +175,7 @@
       farm.calmLeft = field.calmLeft;
       field.plots.forEach((saved, i) => {
         if (saved.status !== "empty") farm.plots[i].crop = { ...saved, id: farm.nextCropId++,
-          growTime: config.farmCrops[saved.cropType].growTime };
+          cropType:saved.cropId, elapsedSec:Math.max(0,(Date.now()-saved.plantedAt)/1000), growTime: config.farmCrops[saved.cropId].growTime };
       });
 
       game.activeMode = "farm";
@@ -167,6 +188,7 @@
       ui.updateHud({ refreshLoadout: true });
       audio.playSound("start");
       audio.startMusic();
+      if(storage.player?.()) deps.account().publishField().catch(()=>{});
       startLoop();
     }
 
@@ -248,6 +270,7 @@
     }
 
     function updateFarm(dt) {
+      if (typeof document !== "undefined" && document.hidden) return;
       huntingApi.updateReload(dt);
       stateApi.updateSharedEffects(dt);
       const previous = Math.floor(farm.elapsedSec);
@@ -260,7 +283,7 @@
         planted = true;
         const crop = plot.crop;
         if (crop.status === "growing") {
-          crop.elapsedSec = Math.min(crop.growTime, crop.elapsedSec + dt);
+          crop.elapsedSec = Math.min(crop.growTime, Math.max(0,crop.growTime-(crop.ripeAt-Date.now())/1000));
           if (crop.elapsedSec >= crop.growTime) { crop.status = "ripe"; save(); }
         }
       }
@@ -298,7 +321,7 @@
       farm.birds = farm.birds.filter(b => updateBird(b, dt));
       if (farm.raid && !farm.remaining && !farm.birds.some(b => !b.stray)) finishWave();
       if (previous !== Math.floor(farm.elapsedSec) || wasRaid !== farm.raid) {
-        if (planted && previous !== Math.floor(farm.elapsedSec)) save();
+        // Crop deadlines persist at planting; the calm countdown is saved when leaving.
         ui.renderFarmPanel();
         ui.updateHud();
       }

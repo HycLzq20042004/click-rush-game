@@ -64,8 +64,9 @@
 
   const farmConfig = {
     FARM_PLOT_COUNT: 9,
-    CARROT_GROW_TIME: 31,
-    CARROT_SELL_PRICE: 3,
+    waveGrowthMs: 120000,
+    CARROT_GROW_TIME: 600,
+    CARROT_SELL_PRICE: 6,
     starterSeeds: 3,
     calmSeconds: 25,
     warningSeconds: 10,
@@ -130,11 +131,11 @@
   }
 
   const specialCrops = {
-    golden_carrot: { seed: "gold_seed", name: "Golden Carrot", growTime: 32, sellPrice: 10, reloadSeconds: 15, reloadFactor: 0.5,
+    golden_carrot: { seed: "gold_seed", name: "Golden Carrot", growTime: 1800, baseYield: 5, sellPrice: 16, reloadSeconds: 15, reloadFactor: 0.5,
       get effect() { return "Fast reload for " + this.reloadSeconds + "s"; } },
-    shield_berry: { seed: "berry_seed", name: "Shield Berry", growTime: 26, sellPrice: 7, effect: "Protect one missed shot" },
+    shield_berry: { seed: "berry_seed", name: "Shield Berry", growTime: 3600, baseYield: 5, sellPrice: 24, effect: "Protect one missed shot" },
   };
-  const farmCrops = { carrot: { seed: "carrot_seed", name: "Carrot", growTime: farmConfig.CARROT_GROW_TIME }, ...specialCrops };
+  const farmCrops = { carrot: { seed: "carrot_seed", name: "Carrot", baseYield: 4, growTime: farmConfig.CARROT_GROW_TIME }, ...specialCrops };
   const marketItems = [
     { itemId: "carrot_seed", name: "Carrot Seed", type: "seed", category: "farm", buyPrice: 1, sellable: false, sellPrice: 0 },
     ...Object.entries(specialCrops).flatMap(([id, crop]) => [
@@ -285,6 +286,23 @@
     seenBadges: "bird-rush-seen-badges",
   };
 
+  function fieldPlot(index,cropId,now = Date.now()) {
+    const crop = farmCrops[cropId];
+    return {index, status:"growing", cropId, harvestId:crypto.randomUUID(), plantedAt:now,
+      ripeAt:now+crop.growTime*1000, baseYield:crop.baseYield, stolenCount:0,
+      maxSteals:Math.floor(crop.baseYield/2), stolenBy:[]};
+  }
+  function mergeThefts(plot, remote) {
+    if (!plot.harvestId || remote?.harvestId !== plot.harvestId) return plot;
+    const stolenBy = [...new Set([...plot.stolenBy,...(Array.isArray(remote.stolenBy)?remote.stolenBy:[])])];
+    return {...plot, stolenBy, stolenCount:Math.min(plot.maxSteals,Math.max(plot.stolenCount,Number(remote.stolenCount)||0,stolenBy.length))};
+  }
+  function plotLabel(p,now=Date.now()) {
+    if (!p?.ripeAt || p.status==="destroyed") return "";
+    const seconds=Math.max(0,Math.ceil((p.ripeAt-now)/1000));
+    return seconds ? Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0") :
+      "Ripe! ("+(p.baseYield-p.stolenCount)+"/"+p.baseYield+" left)";
+  }
   function getMarketItem(itemId) {
     return marketItems.find((item) => item.itemId === itemId) || null;
   }
@@ -337,7 +355,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "3.0.0-local1",
+    clientVersion: "3.0.0-local2",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,
@@ -357,7 +375,7 @@
     weaponCatalog,
     difficulties,
     flockRosters,
-    storageKeys, furniture, fitsFurniture,
+    fieldPlot, mergeThefts, plotLabel, storageKeys, furniture, fitsFurniture,
     getMarketItem,
     getWeapon,
     birdColor,

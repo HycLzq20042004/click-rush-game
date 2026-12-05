@@ -41,3 +41,16 @@ test("only the recipient can answer a pending request and both sides see accepte
   for (const id of ["a","b"]) assert.equal(relationship({...row,status:"accepted"},id),"friend");
   assert.equal(relationship({...row,status:"declined"},"b"),"");
 });
+
+test("farm clocks ripen across a closed session and theft counters stay with the same harvest",()=>{
+  const cfg=require("../js/config"),store=createStorageAdapter(),field=store.loadField();
+  const crop=cfg.fieldPlot(3,"carrot",Date.now()-600001);
+  field.plots[3]=crop;store.saveField(field);
+  assert.equal(store.loadField().plots[3].status,"ripe");
+  const remote={...crop,stolenCount:2,stolenBy:["a","b"]};
+  const merged=cfg.mergeThefts({...crop,stolenBy:["a"],stolenCount:1},remote);
+  assert.deepEqual(merged.stolenBy,["a","b"]);assert.equal(merged.baseYield-merged.stolenCount,2);
+  assert.equal(cfg.mergeThefts(crop,{...remote,harvestId:"other"}),crop);
+  const messages=require("../js/friends").pickMessage;
+  for(const code of ["not_ripe","already_stolen","nothing_left","not_friends"])assert.doesNotMatch(messages(code),/_|empty/);
+});

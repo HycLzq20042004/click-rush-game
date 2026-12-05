@@ -128,9 +128,15 @@
         storage.setItem(meta("friend"), profile.friend_code);
         remote = row;
         connected = true;
-        const dirty = storage.getItem(meta("dirty")) === "1";
+        let dirty = storage.getItem(meta("dirty")) === "1";
         conflict = dirty && storage.getItem(meta("base")) !== row.updated_at;
         if (!dirty) apply(row.save_data, false);
+        const original=storage.loadField(), merged=mergeField(original,nextProfile.farm_state);
+        if(JSON.stringify(merged)!==JSON.stringify(original)) {
+          storage.saveField(merged);
+          storage.setItem(meta("dirty"),"1");
+          dirty=true;
+        }
         if (!conflict) storage.setItem(meta("base"), row.updated_at);
         status = conflict ? "Choose save" : dirty ? "Saving…" : "Saved";
         changedPlayer();
@@ -142,10 +148,55 @@
         throw error;
       } finally { applying = false; }
     }
+    let fieldQueue=Promise.resolve();
+    function mergeField(field, cloud) {
+      const merged=field.plots.map((p,i)=>root.BirdRush.config.mergeThefts(p,cloud?.plots?.[i]));
+      const active=root.BirdRush.debug?.stateApi.farm;
+      if(active?.active) for(const {crop,index} of active.plots) {
+        if(crop && crop.harvestId===merged[index].harvestId) Object.assign(crop,{stolenCount:merged[index].stolenCount,stolenBy:merged[index].stolenBy});
+      }
+      return {...field,plots:merged};
+    }
+    function publishField(claim) {
+      const id=userId();
+      const task=async()=>{
+        if(!id || id!==userId() || !connected || conflict)throw Error("offline");
+        for(let tries=0;tries<4;tries++){
+          const row=checked(await client.from("profiles").select("farm_state").eq("id",id).single());
+          if(id!==userId())throw Error("player changed");
+          const field=mergeField(storage.loadField(),row.farm_state);
+          const plots=field.plots.slice();
+          if(claim) {
+            const old=row.farm_state?.plots?.[claim.index];
+            if(!old || old.harvestId!==claim.harvestId || plots[claim.index].harvestId!==claim.harvestId)throw Error("crop changed");
+            plots[claim.index]={index:claim.index,status:"empty"};
+          }
+          const value={plots};
+          const prior=row.farm_state?.plots;
+          const same=Array.isArray(prior) && prior.length===plots.length && plots.every((plot,i)=>
+            Object.entries(plot).every(([key,val])=>JSON.stringify(prior[i]?.[key])===JSON.stringify(val)));
+          if(!same){
+            let patch=client.from("profiles").update({farm_state:value}).eq("id",id);
+            patch=row.farm_state==null?patch.is("farm_state",null):patch.eq("farm_state",JSON.stringify(row.farm_state));
+            if(!checked(await patch.select("id").maybeSingle()))continue;
+          }
+          if(id!==userId())throw Error("player changed");
+          if(claim)claim.finish(field.plots[claim.index]);
+          else {
+            const latest=storage.loadField(), next=mergeField(latest,value);
+            if(JSON.stringify(latest)!==JSON.stringify(next))storage.saveField(next);
+          }
+          return;
+        }
+        throw Error("field changed");
+      };
+      fieldQueue=fieldQueue.catch(()=>{}).then(task);return fieldQueue;
+    }
     async function sync() {
       clearTimeout(timer); timer = null;
       if (!userId() || conflict || busy) return;
       busy = true;
+      q("[data-signout]").disabled = true;
       try {
         if (!navigator.onLine) throw Error("offline");
         await getClient();
@@ -163,6 +214,7 @@
         }
         remote = saved;
         storage.setItem(meta("base"), saved.updated_at);
+        await publishField();
         const data = storage.parseSave(local.code).envelope.data;
         const publicData = { avatar: data.settings.avatar, equipped_weapon: data.settings.equippedWeapon,
           best_score: Math.max(...Object.values(data.boards).map(b => b.best)), cottage_layout: data.cottage?.layout || [] };
@@ -173,6 +225,7 @@
       } catch { status = "Offline"; paint("Your progress is kept on this device."); }
       finally {
         busy = false;
+        q("[data-signout]").disabled = false;
         if (userId() && !conflict && (status === "Offline" || storage.getItem(meta("dirty")) === "1")) schedule(status === "Offline" ? 15000 : 700);
       }
     }
@@ -239,7 +292,7 @@
     window.addEventListener("online", () => userId() ? schedule(10) : restore());
     window.addEventListener("pagehide", () => { clearTimeout(timer); timer = null; });
     function homeReady() { if (reopenAtHome && !busy && !pk.connected) restore(); }
-    return { restore, homeReady, sync, getClient, profile: () => connected ? profile : null };
+    return { publishField, restore, homeReady, sync, getClient, profile: () => connected ? profile : null };
   }
   const api = { username, validCloud, canMerge, create };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

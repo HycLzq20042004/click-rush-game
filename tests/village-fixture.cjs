@@ -1,7 +1,7 @@
 // A shared in-memory village for isolated browser profiles. The public-service smoke uses the real SDK.
 function village() {
   const accounts = new Map(), presence = new Map();
-  const db = { profiles: [], player_saves: [], friendships: [] };
+  const db = { profiles: [], player_saves: [], friendships: [], farm_steal_logs: [] };
   async function install(context) {
     await context.exposeBinding("villageCall",async ({page}, op, args) => {
       if (op === "join" || op === "leave") {
@@ -16,11 +16,11 @@ function village() {
         return player?.password === password ? {data:{session:{user:{id:player.id,email}}}} : {error:{code:"login"}};
       }
       const {table,action,values,filters,ids,me,single} = args;
-      let data = db[table].filter(row => filters.every(([k,v]) => row[k] === v) && (!ids || ids.includes(row.id)));
+      let data = db[table].filter(row => filters.every(([k,v]) => (k==="farm_state"?JSON.stringify(row[k])===v:row[k] === v)) && (!ids || ids.includes(row.id)));
       if (table === "player_saves") data = data.filter(r => r.user_id === me);
       if (table === "friendships") data = data.filter(r => r.requester_id === me || r.addressee_id === me);
       if (action === "insert") {
-        const row = {...values};
+        const row = table==="profiles"?{farm_state:{plots:[]},...values}:{...values};
         if (table === "player_saves") row.updated_at = new Date().toISOString();
         db[table].push(row); data = [row];
       } else if (action === "update") for (const row of data) Object.assign(row,values);
@@ -49,7 +49,7 @@ function village() {
             const args={table,action:"read",filters:[],me:load()?.user.id};
             const chain={select(){return this;},insert(v){args.action="insert";args.values=v;return this;},
               update(v){args.action="update";args.values=v;return this;},delete(){args.action="delete";return this;},
-              eq(k,v){args.filters.push([k,v]);return this;},or(){return this;},in(k,ids){args.ids=ids;return this;},
+              eq(k,v){args.filters.push([k,v]);return this;},order(){return this;},limit(){return this;},or(){return this;},in(k,ids){args.ids=ids;return this;},
               single(){args.single=true;return this;},maybeSingle(){return this.single();},
               then(ok,fail){return villageCall("query",args).then(ok,fail);}};
             return chain;

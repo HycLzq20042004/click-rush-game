@@ -15,6 +15,10 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 - **Play online (GitHub Pages):** https://hyclzq20042004.github.io/click-rush-game/
 - **Run locally:** double-click `index.html` directly in any modern browser, or run `npm start` for a local HTTP server.
 
+## Farm visits and harvests
+
+Carrots grow in 10 minutes and yield four portions. Golden carrots take 30 minutes and shield berries take 60 minutes, both yielding five. Crops grow while the game is closed. Flocks attack only during farm play. Defending a whole wave brings each growing crop two minutes closer to harvest. In Friends, choose **Visit Farm** to pick one portion from a ripe crop. Each friend can pick once per planting, and the owner keeps at least half. **Farm Log** lists the ten latest visits involving a harvest. Signed-in players collect their harvest online so the final amount includes the latest visits.
+
 ## My Cottage
 
 Start at home and open the door or choose **Go Out** to visit the woods, arena, or farm. Buy furniture with coins in **Furniture**, choose **Decorate**, and tap or drag a piece onto its wall or floor grid. **Save Layout** keeps the arrangement. Guests can play offline. Signing in unlocks cloud saves, friend codes and visits. Bring guest progress into a new account using the account menu. **Friends** lets you send requests, visit a friend’s cottage and copy an arena invite.

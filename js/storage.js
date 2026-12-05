@@ -83,17 +83,29 @@
     return true;
   }
   function freshField() {
-    return { plots: Array.from({ length: config.farmConfig.FARM_PLOT_COUNT }, () => ({ status: "empty" })),
+    return { plots: Array.from({ length: config.farmConfig.FARM_PLOT_COUNT }, (_,index) => ({ index,status: "empty" })),
       calmLeft: config.farmConfig.calmSeconds };
   }
   function validPlot(plot) {
     if (shape(plot, { status: oneOf(["empty"]) })) return true;
+    if (plot?.index !== undefined) {
+      if (!Number.isInteger(plot.index) || plot.index < 0 || plot.index >= 9) return false;
+      if (plot.status==="empty") return Object.keys(plot).length===2;
+      if (!Object.hasOwn(config.farmCrops,plot.cropId)) return false;
+      const variety=config.farmCrops[plot.cropId];
+      return !!variety && ["ripe","growing","destroyed"].includes(plot.status) &&
+        typeof plot.harvestId==="string" && plot.harvestId.length<=64 && plot.harvestId.length>0 &&
+        Number.isSafeInteger(plot.plantedAt) && Number.isSafeInteger(plot.ripeAt) &&
+        plot.baseYield===variety.baseYield && plot.maxSteals===Math.floor(plot.baseYield/2) &&
+        Number.isInteger(plot.stolenCount) && plot.stolenCount>=0 && plot.stolenCount<=plot.maxSteals &&
+        Array.isArray(plot.stolenBy) && plot.stolenBy.length<=plot.maxSteals && plot.stolenBy.every(s=>typeof s==="string" && s.length<=64);
+    }
     return shape(plot, { status: oneOf(["growing", "ripe", "destroyed"]),
       cropType: oneOf(Object.keys(config.farmCrops)),
       elapsedSec: n => Number.isFinite(n) && n >= 0 && n <= config.farmCrops[plot.cropType]?.growTime });
   }
   const validField = field => shape(field, {
-    plots: plots => Array.isArray(plots) && plots.length === config.farmConfig.FARM_PLOT_COUNT && plots.every(validPlot),
+    plots: plots => Array.isArray(plots) && plots.length === config.farmConfig.FARM_PLOT_COUNT && plots.every((plot,i)=>validPlot(plot) && (plot.index===undefined || plot.index===i)),
     calmLeft: n => Number.isFinite(n) && n >= 0 && n <= config.farmConfig.calmSeconds,
   });
   function checksum(data) {
@@ -360,7 +372,22 @@
         addLootToBag({ carrot_seed: config.farmConfig.starterSeeds });
         return field;
       }
-      return readJson(storageKeys.field, freshField(), validField);
+      const field=readJson(storageKeys.field, freshField(), validField);
+      let migrated=false;
+      field.plots=field.plots.map((p,index)=>{
+        if (p.index===undefined) {
+          migrated=true;
+          if (p.status==="empty") return {index,status:"empty"};
+          const elapsed=Math.min(1,p.elapsedSec/({carrot:31,golden_carrot:32,shield_berry:26}[p.cropType]));
+          const next=config.fieldPlot(index,p.cropType,Date.now()-Math.round(config.farmCrops[p.cropType].growTime*1000*elapsed));
+          if(p.status==="ripe") next.ripeAt=Math.min(next.ripeAt,Date.now());
+          p={...next,status:p.status};
+        }
+        if(p.status==="growing" && Date.now()>=p.ripeAt)p.status="ripe";
+        return p;
+      });
+      if(migrated)saveField(field);
+      return field;
     }
     function saveField(field) {
       writeJson(storageKeys.field, field);

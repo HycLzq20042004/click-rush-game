@@ -430,7 +430,7 @@
     }
     c.restore();
   }
-  function plot(c, { x, y, width, height, plot }, progress, time, threatened) {
+  function plot(c, { x, y, width, height, plot }, progress, time, threatened, visitorLabel) {
     const crop = plot.crop;
     c.save();
     c.translate(x, y);
@@ -451,9 +451,9 @@
         root.BirdRush.art.crop(c, crop.cropType, progress, dead, Math.sin(time * 2 + offset));
         c.restore();
       }
-      const label = dead ? "Clear" : crop.status === "ripe" ? "Harvest" : progress + "%";
+      const label = dead ? "Clear" : visitorLabel || root.BirdRush.config.plotLabel(crop) || progress + "%";
       c.fillStyle = dead ? "#efd8bf" : "#f5eccf";
-      c.fillRect(width / 2 - 23, height - 17, 46, 13);
+      c.fillRect(width / 2 - 51, height - 17, 102, 13);
       c.fillStyle = "#463e31";
       c.font = "bold 11px Georgia, serif";
       c.textAlign = "center";

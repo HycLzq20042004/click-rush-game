@@ -1,9 +1,10 @@
 (function (root) {
-  function create({ game, storage, ui, modes }) {
+  function create({ game, storage, ui, modes, audio }) {
     const { config, art } = root.BirdRush, q = s => document.querySelector(s);
     const canvas = q("#game"), toolbar = q("[data-room-tools]"), tray = q("[data-decor-tray]");
     const spec = id => config.furniture.find(f => f.id === id);
     let scene = "", draft = [], selected = "", visitor = null, cache = null, animation = 0, last = 0, dragging;
+    let visitingBeds=[], alarmUntil=0, alarmX=360, alarmY=320, takenCrop="carrot", picking=false;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     function hint(text) { q("[data-decor-hint]").textContent = text; }
     function layoutValid(layout) {
@@ -13,20 +14,22 @@
     function setScene(value) {
       cancelAnimationFrame(animation);
       scene = value; document.body.dataset.scene = value;
-      toolbar.hidden = !["home","visit","edit"].includes(value);
+      toolbar.hidden = !["home","visit","visitfarm","edit"].includes(value);
       q("[data-go-out]").hidden = q("[data-decorate]").hidden = value !== "home";
-      q("[data-return-home]").hidden = value !== "visit";
+      q("[data-return-home]").hidden = !["visit","visitfarm"].includes(value);
+      q("[data-switch-visit]").hidden=q("[data-return-home]").hidden;
+      q("[data-switch-visit]").textContent=value==="visitfarm"?"Visit Cottage":"Visit Farm";
       tray.hidden = value !== "edit";
-      q("[data-room-title]").textContent = value === "visit" ? "Visiting " + visitor.username + "’s Cottage · Best " + (Number(visitor.best_score) || 0) :
+      q("[data-room-title]").textContent = value === "visitfarm" ? visitor.username+"’s Farm" : value === "visit" ? "Visiting " + visitor.username + "’s Cottage · Best " + (Number(visitor.best_score) || 0) :
         value === "edit" ? "Decorate" : "My Cottage";
       cache = null;
       ui.draw();
       function animate(now) {
-        if (scene !== "home" && scene !== "visit") return;
+        if (scene !== "home" && scene !== "visit" && scene !== "visitfarm") return;
         if (now-last >= 60 && !document.hidden) { ui.draw(); last=now; }
         animation = requestAnimationFrame(animate);
       }
-      if (!reduced.matches && (value === "home" || value === "visit")) animation = requestAnimationFrame(animate);
+      if (value==="visitfarm" || !reduced.matches && (value === "home" || value === "visit")) animation = requestAnimationFrame(animate);
     }
     function home() {
       if (game.running) return;
@@ -42,11 +45,36 @@
       q("#overlay").classList.remove("hidden");
       q('[data-mode="'+game.selectedMode+'"]').focus();
     }
-    function visit(person) {
+    function visit(person,showFarm=false) {
       if (game.running || !person || !Object.hasOwn(config.avatarOptions,person.avatar || "classic") || !layoutValid(person.cottage_layout || [])) return false;
       ui.closeMenu();
-      visitor = person; draft = person.cottage_layout || []; setScene("visit"); return true;
+      visitor = person; draft = person.cottage_layout || []; visitingBeds=Array.from({length:9},(_,index)=>{
+        const p=person.farm_state?.plots?.[index];
+        return {index,crop:p && Object.hasOwn(config.farmCrops,p.cropId)?{...p,cropType:p.cropId}:null};
+      });
+      alarmUntil=0;setScene(showFarm?"visitfarm":"visit"); return true;
     }
+    q("[data-switch-visit]").onclick=()=>modes.friends.visit(visitor.id,scene!=="visitfarm");
+    canvas.addEventListener("click",async e=>{
+      if(scene!=="visitfarm" || picking)return;
+      const rect=canvas.getBoundingClientRect(), x=(e.clientX-rect.left)*720/rect.width,y=(e.clientY-rect.top)*480/rect.height;
+      const bed=root.BirdRush.farmModule.computeFarmPlotRects(visitingBeds).find(b=>x>=b.x && x<=b.x+b.width && y>=b.y && y<=b.y+b.height);
+      if(!bed?.plot.crop)return;
+      const guest=modes.account.profile(), host=visitor;
+      picking=true;
+      try{
+        const api=await modes.account.getClient();
+        const {data,error}=await api.rpc("steal_friend_crop",{p_owner_id:host.id,p_plot_index:bed.plot.index});
+        if(error)throw error;
+        if(!data?.ok){ui.showToast(root.BirdRush.friends.pickMessage(data?.code),"");return;}
+        if(modes.account.profile()?.id!==guest.id || !Object.hasOwn(config.farmCrops,data.cropId))return;
+        storage.addLootToBag({[data.cropId]:1});
+        bed.plot.crop={...data.plot,cropType:data.cropId};
+        alarmX=bed.x+bed.width/2;alarmY=bed.y+24;takenCrop=data.cropId;
+        alarmUntil=performance.now()+2200;audio.playSound("bark");ui.draw();
+        ui.showToast("Stole 1x "+config.farmCrops[data.cropId].name+" from "+host.username+"!","");
+      }catch{ui.showToast("Could not reach the farm. Try again.","");}finally{picking=false;}
+    });
     function renderTray() {
       const choices = q("[data-room-inventory]");
       choices.replaceChildren(...storage.cottage().owned.map(id => {
@@ -90,7 +118,24 @@
     q("[data-return-home]").onclick=home; q("[data-map-home]").onclick=ui.returnHome;
     document.addEventListener("keydown",e=>{if(e.key==="Escape" && scene==="map" && q("#menuOverlay").classList.contains("hidden"))home();});
     window.addEventListener("pagehide",()=>cancelAnimationFrame(animation));
-    function draw(c, width, height) {
+    function draw(c, width, height, background) {
+      if(scene==="visitfarm"){
+        background("farm");
+        const now=Date.now(), t=reduced.matches?0:performance.now()/1000;
+        for(const bed of root.BirdRush.farmModule.computeFarmPlotRects(visitingBeds)){
+          const crop=bed.plot.crop;
+          if(crop?.status==="growing" && crop.ripeAt<=now)crop.status="ripe";
+          const ready=crop?.status==="ripe", picked=crop?.stolenBy?.includes(modes.account.profile()?.id);
+          const free=ready && !picked && crop.stolenCount<crop.maxSteals;
+          const pct=crop?Math.min(100,100*(now-crop.plantedAt)/Math.max(1,crop.ripeAt-crop.plantedAt)):0;
+          art.plot(c,bed,pct,t,free,ready?(picked?"Picked":free?"Pick one":"Protected"):null);
+        }
+        const left=Math.max(0,(alarmUntil-performance.now())/2200), dogX=left?alarmX+(360-alarmX)*Math.max(0,4*left-3):360;
+        art.farmDog(c,{x:dogX,direction:alarmX>=360?1:-1,pose:left?"chase":"sit"},t);
+        if(left){c.textAlign="center";c.font="bold 15px Georgia";c.fillStyle="#fff4db";c.fillRect(dogX-50,184,100,22);c.fillStyle="#6c3825";c.fillText("Woof! Thief!",dogX,200);c.fillText("−1",alarmX,alarmY-25-(1-left)*32);
+          if(!reduced.matches){const f=Math.min(1,(1-left)*1.8);c.save();c.translate(alarmX+(665-alarmX)*f,alarmY+(32-alarmY)*f-80*Math.sin(Math.PI*f));c.scale(.65,.65);art.crop(c,takenCrop,100,false,0);c.restore();}}
+        return true;
+      }
       if (!["home","edit","visit"].includes(scene)) return false;
       if(!cache || cache.width!==width || cache.height!==height) {
         cache=document.createElement("canvas");cache.width=width;cache.height=height;

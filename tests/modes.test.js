@@ -182,15 +182,13 @@ test("farm lifecycle: bird click priority over empty plot, dead crop replant, sa
   assert.equal("hp" in plot0.plot.crop, false);
 
   // Advance through the configured growing cycle: ripe crops stay in their beds until clicked
-  for (let i = 0; i < config.farmConfig.CARROT_GROW_TIME * 2; i += 1) {
-    farmState.birds = []; // clear spawned birds so we test pure growth/harvest
-    farm.updateFarm(0.5);
-  }
+  for(const bed of [plot0,plot1]) bed.plot.crop.ripeAt=Date.now();
+  farm.updateFarm(.05);
   assert.equal(farmState.harvestedCarrot, 0);
   for (const r of [plot0, plot1]) farm.clickFarm(r.x + 30, r.y + 30);
   assert.equal(farmState.harvestedCarrot, 2);
   farm.quitFarm();
-  assert.equal(storage.getHuntingBag().carrot, 2);
+  assert.equal(storage.getHuntingBag().carrot, 8);
 });
 
 test("pk local adjudication: deterministic matchSeed, 0 ms local scoring, and Frenzy 2x", () => {
@@ -542,8 +540,8 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
     farm.plantCrop(stateApi.farm.plots[i]);
     assert.equal(stateApi.farm.plots[i].crop.cropType, crop);
   }
-  const growTime = Math.max(...Object.values(config.specialCrops).map(crop => crop.growTime));
-  for (let i = 0; i <= Math.ceil(growTime / .05); i++) { stateApi.farm.birds = []; farm.updateFarm(0.05); }
+  for(const p of stateApi.farm.plots.slice(0,2))p.crop.ripeAt=Date.now();
+  farm.updateFarm(.05);
   for (const r of farm.farmPlotRects().slice(0, 2)) farm.clickFarm(r.x + 30, r.y + 30);
   assert.equal(storage.getCareer().harvests, 2);
   assert.ok(events.achievements.includes("first-harvest"));
@@ -553,7 +551,7 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
   game.selectedBuff = "golden_carrot";
   hunting.startHunting();
   assert.equal(stateApi.getActiveReloadDuration(), game.reloadDuration / 2);
-  assert.equal(storage.getHuntingBag().golden_carrot, undefined);
+  assert.equal(storage.getHuntingBag().golden_carrot, 4);
   for (let i = 0; i < 301; i++) hunting.updateHunting(0.05);
   assert.equal(stateApi.getActiveReloadDuration(), game.reloadDuration);
   hunting.quitHunting();
@@ -561,7 +559,7 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
   stateApi.pk.connected = true;
   pk.startPkMatch();
   assert.equal(game.shield, false);
-  assert.equal(storage.getHuntingBag().shield_berry, 1);
+  assert.equal(storage.getHuntingBag().shield_berry, 5);
   pk.quitPkMatch();
   await pk.challengeBot("easy");
   pk.startPkMatch();
@@ -572,7 +570,7 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
   assert.equal(game.shield, false);
   pk.clickPkTarget(360, 455);
   assert.equal(game.combo, 0);
-  assert.equal(storage.getHuntingBag().shield_berry, undefined);
+  assert.equal(storage.getHuntingBag().shield_berry, 4);
 });
 
 test("direct hits outrank the five-pixel gold margin and feedback stays bounded",()=>{
@@ -895,8 +893,8 @@ test("nine permanent beds, one-time supplies and purchased seeds survive quit, s
   farm.quitFarm();
   const saved = storage.loadField();
   assert.equal(saved.plots[1].status, "destroyed");
-  assert.equal(saved.plots[8].cropType, "golden_carrot");
-  assert.equal(saved.plots[8].elapsedSec, .045);
+  assert.equal(saved.plots[8].cropId, "golden_carrot");
+  assert.equal(saved.plots[8].ripeAt-saved.plots[8].plantedAt, 1800000);
   assert.equal(saved.plots[4].status, "empty");
   const target = createStubEnv();
   assert.equal(target.storage.importSave(storage.exportSave()).ok, true);
@@ -904,7 +902,7 @@ test("nine permanent beds, one-time supplies and purchased seeds survive quit, s
   target.farm.startFarmDefense();
   assert.equal(target.storage.getHuntingBag().carrot_seed, undefined);
   assert.equal(target.stateApi.farm.calmLeft, saved.calmLeft);
-  assert.equal(target.stateApi.farm.plots[8].crop.elapsedSec, .045);
+  assert.equal(target.stateApi.farm.plots[8].crop.ripeAt, saved.plots[8].ripeAt);
 });
 
 test("guard dog disperses strays, warns before the raid, and a defended wave pays only once", () => {
@@ -920,6 +918,7 @@ test("guard dog disperses strays, warns before the raid, and a defended wave pay
   assert.equal(field.dog.pose, "alert");
   assert.match(field.dog.bubble, /Big Flock in/);
   assert.equal(field.lostCrops, 0);
+  const deadline=field.plots[0].crop.ripeAt;
   while (!field.raid) farm.updateFarm(.05);
   const species = new Set(), before = storage.getCoins();
   const original = Math.random;
@@ -936,6 +935,7 @@ test("guard dog disperses strays, warns before the raid, and a defended wave pay
       }
     }
   } finally { Math.random = original; }
+  assert.equal(field.plots[0].crop.ripeAt,deadline-120000);
   assert.equal(species.size, 3);
   assert.equal(field.birdsDefeated, config.farmConfig.waveSize);
   assert.equal(field.raid, false);

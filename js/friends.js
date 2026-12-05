@@ -1,5 +1,6 @@
 (function (root) {
-  const fields = "id,username,friend_code,avatar,best_score,cottage_layout";
+  const fields = "id,username,friend_code,avatar,best_score,cottage_layout,farm_state";
+  const pickMessage=code=>({not_ripe:"This crop is still growing.",already_stolen:"You already picked this crop.",nothing_left:"The remaining harvest belongs to your friend.",not_friends:"Add this farmer as a friend first."}[code] || "This bed is empty.");
   function relationship(row, me) {
     if (!row || row.requester_id === row.addressee_id ||
         ![row.addressee_id, row.requester_id].includes(me)) return "";
@@ -11,6 +12,7 @@
     const { account, cottage } = modes;
     const query = selector => document.querySelector(selector);
     let owner = "", channel, client, panel, request = 0;
+    let logs=[];
     let rows = [], profiles = new Map(), online = new Set(), tab = "Friends List", note = "";
     const element = (type, text) => ui.element(type, "", text);
     const button = (label, action) => {
@@ -31,7 +33,7 @@
       if (id === owner) return;
       const previous = channel;
       if (previous) client.removeChannel(previous).catch(() => {});
-      owner = id; channel = null; request++; rows = []; profiles = new Map(); online = new Set(); note = ""; tab = "Friends List";
+      owner = id; channel = null; request++; rows = []; profiles = new Map(); online = new Set(); logs=[]; note = ""; tab = "Friends List";
       if (!id) return;
       account.getClient().then(api => {
         if (owner !== id) return;
@@ -64,8 +66,10 @@
         const links = checked(await api.from("friendships").select("requester_id,addressee_id,status")
           .or("requester_id.eq." + id + ",addressee_id.eq." + id));
         const ids = [...new Set(links.filter(r => relationship(r,id)).map(r => r.requester_id === id ? r.addressee_id : r.requester_id))];
-        const people = ids.length ? checked(await api.from("profiles").select("id,username,avatar,best_score").in("id", ids)) : [];
+        const people = ids.length ? checked(await api.from("profiles").select("id,username,avatar,best_score,farm_state").in("id", ids)) : [];
+        const history=checked(await api.from("farm_steal_logs").select("id,owner_id,thief_id,thief_username,crop_id,created_at").or("owner_id.eq."+id+",thief_id.eq."+id).order("created_at",{ascending:false}).limit(10));
         if (ticket !== request) return;
+        logs=history;
         rows = links; profiles = new Map(people.map(p => [p.id,p]));
       } catch { if (ticket === request) note = "Village post is unavailable. Try Refresh."; }
       if (ticket === request && visible()) paint();
@@ -100,12 +104,12 @@
           .eq("requester_id",row.requester_id).eq("addressee_id",id).eq("status","pending").select().single());
       }, accept ? "Friend added." : "Request declined.");
     }
-    async function visit(id) {
+    async function visit(id,showFarm=false) {
       const self = owner;
       try {
         const api = await account.getClient();
         const person = checked(await api.from("profiles").select(fields).eq("id",id).single());
-        if (self === owner && cottage.visit(person)) return;
+        if (self === owner && cottage.visit(person,showFarm)) return;
       } catch {}
       note = "This cottage is unavailable right now."; if (visible()) paint();
     }
@@ -139,13 +143,25 @@
       const submit = element("button","Add Friend");
       form.append(input,submit); form.onsubmit = e => { e.preventDefault(); add(input.value); };
       const tabs = element("div",""); tabs.className = "friend-tabs";
-      for (const name of ["Friends List","Requests"]) {
+      for (const name of ["Friends List","Requests","Farm Log"]) {
         const b = button(name,() => { tab = name; paint(); refresh(); });
+        if(name==="Farm Log"){
+          const recent=logs.find(l=>l.owner_id===owner),key="br."+owner+".farm-log";
+          if(recent && tab===name)root.BirdRush.storage.defaultStorage.setItem(key,recent.id);
+          else if(recent && root.BirdRush.storage.defaultStorage.getItem(key)!==recent.id)b.dataset.notice="";
+        }
         b.setAttribute("aria-pressed",String(tab === name)); tabs.append(b);
       }
       tabs.append(button("Refresh",refresh));
       const list = element("div",""); list.className = "friend-list";
-      for (const row of rows) {
+      if(tab==="Farm Log") for(const log of logs){
+        const incoming=log.owner_id===owner, other=incoming?log.thief_id:log.owner_id;
+        const name=root.BirdRush.config.farmCrops[log.crop_id]?.name || "crop";
+        const mins=Math.max(0,Math.floor((Date.now()-Date.parse(log.created_at))/60000));
+        const card=element("article",(incoming?log.thief_username+" took":"You picked")+" 1x "+name+" · "+(mins?mins+"m ago":"just now"));
+        if(profiles.has(other))card.append(button("Visit Farm",()=>visit(other,true)));list.append(card);
+      }
+      else for (const row of rows) {
         const relation = relationship(row,owner);
         if (!relation || (relation === "friend") !== (tab === "Friends List")) continue;
         const id = row.requester_id === owner ? row.addressee_id : row.requester_id;
@@ -157,20 +173,21 @@
         card.append(details);
         if (relation === "friend") {
           const badge = element("small",""); badge.dataset.friendOnline = id;
-          card.append(badge,button("Visit",() => visit(id)),button("Duel",duel));
+          if(person.farm_state?.plots?.some(p=>p && ["ripe","growing"].includes(p.status) && Date.now()>=p.ripeAt && p.stolenCount<p.maxSteals && !p.stolenBy?.includes(owner)))card.append(element("strong","Ripe!"));
+          card.append(button("Visit Farm",()=>visit(id,true)),badge,button("Visit",() => visit(id)),button("Duel",duel));
         } else if (relation === "incoming") card.append(button("Accept",() => respond(row,true)),button("Decline",() => respond(row,false)));
         list.append(card);
       }
-      if (!list.childElementCount) list.append(element("p",tab === "Requests" ? "No requests yet." : "Your friends will appear here."));
+      if (!list.childElementCount) list.append(element("p",tab==="Farm Log"?"No harvest visits yet.":tab === "Requests" ? "No requests yet." : "Your friends will appear here."));
       const msg = element("p",note); msg.setAttribute("role","status");
       panel.replaceChildren(element("strong",me.username + " · " + me.friend_code),copy,form,tabs,list,msg); paintPresence();
     }
     function open(container) { panel = container; reset(); paint(); refresh(); }
     window.addEventListener("pagehide", () => { if (channel) { client.removeChannel(channel).catch(()=>{}); channel=null; owner=""; } });
     window.addEventListener("pageshow", reset);
-    return {open,reset};
+    return {open,reset,visit};
   }
-  const api = {relationship,create};
+  const api = {relationship,pickMessage,create};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.BirdRush.friends = api;
 })(globalThis);
