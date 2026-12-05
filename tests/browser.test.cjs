@@ -875,6 +875,7 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
 
 browserTest("PK redraw replaces every pixel after a context reset on both sides", async page => {
   await page.goto(fileUrl);
+  await page.click("#tutorialCloseButton");
   await openOutings(page);
   const results = await page.evaluate(() => {
     const { modes, stateApi: { game, pk } } = BirdRush.debug;
@@ -1287,4 +1288,99 @@ browserTest("cottage guest buys a floor piece, places it on the grid and returns
   assert.deepEqual(await page.evaluate(()=>BirdRush.debug.storage.cottage().layout), [{id:"hearth-rug",x:4,y:6}]);
   await page.click("[data-door]"); assert.ok(await page.isVisible('[data-mode="pk"]'));
   await page.click("[data-map-home]"); assert.ok(await page.isVisible("[data-decorate]"));
+});
+
+browserTest("two isolated cottages merge guest progress, restore cloud saves, accept requests and visit read-only", async (a,url) => {
+  const village = require("./village-fixture.cjs")();
+  const second = await a.context().browser().newContext({viewport:{width:1440,height:900}});
+  const b = await second.newPage(), errors = [];
+  b.on("pageerror",e=>errors.push(e.message));
+  b.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
+  await village.install(a.context()); await village.install(second);
+  const capture = async (p,name) => {
+    if (process.env.BIRD_REVIEW_DIR) await p.screenshot({path:require("node:path").join(process.env.BIRD_REVIEW_DIR,name+".png")});
+  };
+  async function login(p,name,register) {
+    await p.click("[data-account-open]"); await p.fill('[name="username"]',name); await p.fill('[name="password"]',"VillageTest9");
+    await p.click(register?'[value="register"]':'[value="login"]');
+    await p.waitForFunction(n=>document.querySelector("[data-player-caption]").textContent===n,name);
+  }
+  const openFriends=p=>p.click('[data-open="friends"]');
+  try {
+    for (const p of [a,b]) { await p.goto(url); await p.click("#tutorialCloseButton"); }
+    await a.click('[data-open="tasks"]'); await a.click("#claimDailyButton"); await a.click("#menuCloseButton");
+    await login(a,"wren_test",true); await a.click("[data-use-guest]"); await a.click("[data-account-close]");
+    await a.evaluate(()=>BirdRush.debug.storage.addCoins(80));
+    await a.click('[data-open="furniture"]');
+    const arrangement=[["hearth-rug",4,6],["tea-table",6,5],["fern",8,6],["landscape",5,1],["bookcase",1,4],["lantern",7,0]];
+    for (const [id] of arrangement) await a.click('[data-furnish="'+id+'"]');
+    await a.click("#menuCloseButton"); await a.click("[data-decorate]");
+    for (const [id,x,y] of arrangement) {
+      await a.selectOption("[data-room-inventory]",id); await stageClick(a,40+(x+.5)*64,48+(y+.5)*48);
+    }
+    await capture(a,"02-decorate"); await a.click("[data-save-layout]");
+    await a.waitForFunction(()=>document.querySelector("[data-sync]").textContent.endsWith("Saved"));
+    const wren = village.db.profiles.find(p=>p.username==="wren_test");
+    assert.deepEqual(wren.cottage_layout,arrangement.map(([id,x,y])=>({id,x,y})));
+    await capture(a,"01-cottage"); await a.click("[data-go-out]"); await capture(a,"03-outings"); await a.click("[data-map-home]");
+    await login(b,"finch_test",true); await b.click("[data-account-close]");
+    await openFriends(b); await b.getByPlaceholder("Username or friend code").fill(wren.friend_code);
+    await b.getByRole("button",{name:"Add Friend",exact:true}).click();
+    await b.getByText("Request sent.",{exact:true}).waitFor();
+    await openFriends(a); await a.getByRole("button",{name:"Requests",exact:true}).click();
+    await a.getByRole("button",{name:"Accept",exact:true}).click(); await a.getByText("Friend added.",{exact:true}).waitFor();
+    await b.getByRole("button",{name:"Refresh",exact:true}).click(); await b.getByText("● Online",{exact:true}).waitFor();
+    await capture(b,"04-friends"); await b.getByRole("button",{name:"Visit",exact:true}).click();
+    await b.waitForSelector("body[data-scene=visit]"); assert.match(await b.textContent("[data-room-title]"),/wren_test/);
+    assert.equal(await b.isVisible("[data-decorate]"),false); await capture(b,"05-visit");
+    await b.click("[data-return-home]"); assert.deepEqual(await b.evaluate(()=>BirdRush.debug.storage.cottage().layout),[]);
+    await b.click("[data-account-open]"); await b.click("[data-signout]");
+    await login(b,"wren_test",false); await b.click("[data-account-close]"); await b.reload();
+    await b.waitForFunction(()=>BirdRush.debug.modes.account.profile()?.username==="wren_test");
+    assert.deepEqual(await b.evaluate(()=>BirdRush.debug.storage.cottage().layout),wren.cottage_layout);
+    await b.context().setOffline(true);
+    await b.evaluate(()=>BirdRush.debug.storage.addCoins(4));
+    assert.match(await b.textContent("[data-sync]"),/Offline/);
+    await b.context().setOffline(false);
+    await b.waitForFunction(()=>document.querySelector("[data-sync]").textContent.endsWith("Saved"));
+    const balance = await b.evaluate(()=>BirdRush.debug.storage.getCoins());
+    const saved = village.db.player_saves.find(row=>row.user_id===wren.id);
+    assert.equal(JSON.parse(Buffer.from(saved.save_data.code,"base64")).data.coins,balance);
+    assert.deepEqual(errors,[]);
+  } finally { await second.close(); }
+}, {viewport:{width:1440,height:900}});
+
+browserTest("cottage cache serves 150 animated frames per desktop and DPR 3 phone", async(page,url)=>{
+  for(const [width,height,dpr] of [[1440,900,1],[390,844,3]]){
+    const ctx=await page.context().browser().newContext({viewport:{width,height},deviceScaleFactor:dpr});
+    try {
+      const view=await ctx.newPage(); await view.goto(url); await view.click("#tutorialCloseButton");
+      const sample=await view.evaluate(async()=>{
+        const {modes}=BirdRush.debug, art=BirdRush.art;
+        let paints=0; const original=art.cottageRoom;
+        art.cottageRoom=(...args)=>{paints++;original(...args);};
+        try {
+          modes.cottage.invalidate(); modes.renderer.draw();
+          const times=[];
+          for(let i=0;i<150;i++) {
+            await new Promise(requestAnimationFrame);
+            const start=performance.now(); modes.renderer.draw(); times.push(performance.now()-start);
+          }
+          times.sort((a,b)=>a-b); return {p95:times[142],max:times[149],paints};
+        } finally {art.cottageRoom=original;}
+      });
+      console.log("Cottage draw",width+"×"+height,"DPR",dpr,JSON.stringify(sample));
+      assert.equal(sample.paints,1); assert.ok(sample.p95<12 && sample.max<=50,JSON.stringify(sample));
+    } finally {await ctx.close();}
+  }
+});
+
+browserTest("Back Home leaves the Waiting Lobby and immediately unlocks the cottage account menu", async(page,url)=>{
+  await page.context().addInitScript(require("./room-fixture.cjs"));
+  await page.goto(url+"/?room=HOME-8"); await page.click("#tutorialCloseButton"); await page.click("#connectPkButton");
+  await page.waitForFunction(()=>BirdRush.debug.stateApi.pk.connected);
+  await page.click("#menuCloseButton"); await page.click("[data-map-home]");
+  assert.equal(await page.evaluate(()=>BirdRush.debug.stateApi.pk.connected),false);
+  assert.equal(await page.locator("body").getAttribute("data-scene"),"home");
+  await page.click("[data-account-open]"); assert.ok(await page.isVisible("[data-account-dialog]"));
 });

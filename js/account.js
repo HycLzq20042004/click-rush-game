@@ -1,6 +1,7 @@
 (function (root) {
   const username = value => /^[a-z0-9_]{3,20}$/i.test(String(value).trim()) ? String(value).trim().toLowerCase() : "";
   const validCloud = (data, storage) => data?.version === 1 && typeof data.starter === "boolean" && storage.parseSave(data.code).ok;
+  const emptySave = data => data === null || (data && typeof data === "object" && !Array.isArray(data) && Object.keys(data).length === 0);
   const canMerge = (cloud, storage) => validCloud(cloud, storage) && cloud.starter;
   const friendCode = () => "BR-" + String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
   let loading;
@@ -10,12 +11,13 @@
       const source = document.getElementById("pkLibrary").content.querySelector("script");
       const script = document.createElement("script");
       const finish = () => {
+        script.onload = script.onerror = null;
         clearTimeout(timer);
         script.remove();
         loading = null;
         if (root.supabase) resolve(root.supabase); else reject(Error("unavailable"));
       };
-      const timer = setTimeout(finish, 9000);
+      const timer = setTimeout(finish, 30000);
       Object.assign(script, { src: source.src, integrity: source.integrity, crossOrigin: source.crossOrigin,
         onload: finish, onerror: finish });
       document.head.append(script);
@@ -27,6 +29,7 @@
     const dialog = q("[data-account-dialog]"), form = q("[data-account-form]");
     const sessionKey = "br.session";
     let client, profile, remote, timer, busy = false, applying = false, conflict = false, connected = false;
+    let reopenAtHome = false;
     let status = storage.player() ? "Offline" : "Guest";
     const userId = () => storage.player();
     const meta = name => "br." + userId() + "." + name;
@@ -42,9 +45,12 @@
       if (message !== undefined) q("[data-account-message]").textContent = message;
     }
     function changedPlayer() {
+      const scene = modes.cottage?.scene();
+      const invite = !document.querySelector("#challengeInvite").hidden;
       ui.restoreSettings();
       ui.initialRender();
-      modes.cottage?.home();
+      if (scene === "map") modes.cottage.outings(); else modes.cottage?.home();
+      if (invite) ui.readChallenge(location.search);
       modes.friends?.reset();
       paint();
     }
@@ -77,7 +83,7 @@
     async function loadProfile(id, name) {
       let row = checked(await client.from("profiles").select("*").eq("id", id).maybeSingle());
       for (let i = 0; !row && i < 8; i++) {
-        const result = await client.from("profiles").insert({ id, username: name, friend_code: friendCode() }).select().single();
+        const result = await client.from("profiles").insert({ id, username: name, friend_code: friendCode(), avatar: "classic", best_score: 0, equipped_weapon: "starter-2", cottage_layout: [] }).select().single();
         if (result.error?.code === "23505") {
           row = checked(await client.from("profiles").select("*").eq("id", id).maybeSingle());
         } else row = checked(result);
@@ -85,12 +91,12 @@
       if (!row) throw Error("profile");
       return row;
     }
-    function apply(cloud) {
+    function apply(cloud, refresh = true) {
       if (!validCloud(cloud, storage)) throw Error("save");
       applying = true;
       try {
         storage.importSave(cloud.code);
-        changedPlayer();
+        if (refresh) changedPlayer();
       } finally { applying = false; }
     }
     async function openPlayer(user) {
@@ -98,28 +104,42 @@
       if (!name) throw Error("name");
       const nextProfile = await loadProfile(id, name);
       let row = checked(await client.from("player_saves").select("*").eq("user_id", id).maybeSingle());
-      if (row && !validCloud(row.save_data, storage)) throw Error("save");
+      if (row && !emptySave(row.save_data) && !validCloud(row.save_data, storage)) throw Error("save");
+      if (game.running || pk.connected) { reopenAtHome = true; return; }
+      reopenAtHome = false;
+      const previous = userId();
       applying = true;
       try {
         storage.selectPlayer(id);
+        if (!row) {
+          const entry = { user_id: id, save_data: snapshot(true) };
+          const created = await client.from("player_saves").insert(entry).select().single();
+          row = created.error?.code === "23505" ? checked(await client.from("player_saves").select("*").eq("user_id",id).single()) : checked(created);
+          if (!validCloud(row.save_data, storage)) throw Error("save");
+        }
+        if (emptySave(row.save_data)) {
+          let update = client.from("player_saves").update({save_data:snapshot(true), updated_at:new Date().toISOString()}).eq("user_id",id);
+          update = row.updated_at == null ? update.is("updated_at",null) : update.eq("updated_at",row.updated_at);
+          row = checked(await update.select().maybeSingle()) || checked(await client.from("player_saves").select("*").eq("user_id",id).single());
+          if (!validCloud(row.save_data,storage)) throw Error("save");
+        }
         profile = nextProfile;
         storage.setItem(meta("name"), name);
         storage.setItem(meta("friend"), profile.friend_code);
-        if (!row) {
-          const entry = { user_id: id, save_data: snapshot(true) };
-          row = checked(await client.from("player_saves").insert(entry).select().single());
-        }
         remote = row;
         connected = true;
         const dirty = storage.getItem(meta("dirty")) === "1";
         conflict = dirty && storage.getItem(meta("base")) !== row.updated_at;
-        if (!dirty) apply(row.save_data);
-        storage.setItem(meta("base"), row.updated_at);
+        if (!dirty) apply(row.save_data, false);
+        if (!conflict) storage.setItem(meta("base"), row.updated_at);
         status = conflict ? "Choose save" : dirty ? "Saving…" : "Saved";
         changedPlayer();
         paint(conflict ? "Your other device has a newer save. Your progress here is safe." :
           row.save_data.starter ? "Your cottage is ready. You can bring your guest progress." : "Welcome home.");
         if (dirty && !conflict) schedule(50);
+      } catch (error) {
+        storage.selectPlayer(previous);
+        throw error;
       } finally { applying = false; }
     }
     async function sync() {
@@ -127,11 +147,12 @@
       if (!userId() || conflict || busy) return;
       busy = true;
       try {
+        if (!navigator.onLine) throw Error("offline");
         await getClient();
         const session = checked(await client.auth.getSession()).session;
         if (session?.user.id !== userId()) throw Error("session");
         if (!connected) await openPlayer(session.user);
-        if (conflict || storage.getItem(meta("dirty")) !== "1") return;
+        if (!connected || conflict || storage.getItem(meta("dirty")) !== "1") return;
         const local = snapshot();
         const saved = checked(await client.from("player_saves").update({ save_data: local, updated_at: new Date().toISOString() })
           .eq("user_id", userId()).eq("updated_at", remote.updated_at).select().maybeSingle());
@@ -186,7 +207,7 @@
         if (!data.session) throw Error("login");
         await openPlayer(data.session.user);
         form.elements.password.value = "";
-      } catch { paint("Could not open your account. Check your details or play as a guest."); }
+      } catch (error) { paint(error.code === "42501" ? "Your account is ready, but the village is unavailable. You can play as a guest." : "Could not open your account. Check your details or play as a guest."); }
       finally { busy = false; }
     };
     q("[data-use-guest]").onclick = () => {
@@ -214,9 +235,11 @@
         status = "Guest"; changedPlayer(); paint("Playing as guest."); dialog.close();
       }
     };
+    window.addEventListener("offline", () => { if (userId()) { status = "Offline"; paint(); } });
     window.addEventListener("online", () => userId() ? schedule(10) : restore());
     window.addEventListener("pagehide", () => { clearTimeout(timer); timer = null; });
-    return { restore, sync, getClient, profile: () => connected ? profile : null };
+    function homeReady() { if (reopenAtHome && !busy && !pk.connected) restore(); }
+    return { restore, homeReady, sync, getClient, profile: () => connected ? profile : null };
   }
   const api = { username, validCloud, canMerge, create };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

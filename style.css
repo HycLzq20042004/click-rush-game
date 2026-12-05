@@ -783,3 +783,10 @@ body[data-scene=map] .overlay h1 { font-size:clamp(21px,3vw,38px); }
 .furniture-list h3 { margin:0;font-size:14px;text-align:center; }
 .furniture-list button { min-height:26px;padding:2px 8px; }
 @media(max-width:480px),(max-height:480px) { body[data-scene=map] .overlay-inner {gap:2px;padding:3px;} .mode-picker {height:45px;padding:0;} [data-trip-buff] select { max-width:160px; } body[data-scene=map] .setup-panel {gap:3px;} }
+
+.friend-tabs, [data-menu=friends] form, .friend-list article {display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;}
+.friend-tabs [aria-pressed=true] {background:var(--teal);color:white;}
+.friend-list article {background:#f5ead3;border:1px solid var(--line);padding:6px 10px;border-radius:9px;}
+.friend-list article div {display:grid;flex:1;}
+.friend-list article img {width:42px;height:42px;object-fit:contain;}
+.friend-list [data-here=true] {color:#326a41;}

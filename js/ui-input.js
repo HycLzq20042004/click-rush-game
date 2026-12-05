@@ -195,8 +195,8 @@
       for (const button of els.overlay.querySelectorAll("[data-result-store]")) {
         on(button, "click", () => ui.openMenu(button.dataset.resultStore, button));
       }
-      on(els.overlay.querySelector("[data-result-menu]"), "click", ui.backToMenu);
-      on(els.backToMenuButton, "click", ui.backToMenu);
+      on(els.overlay.querySelector("[data-result-menu]"), "click", ui.returnHome);
+      on(els.backToMenuButton, "click", ui.returnHome);
       on(els.restartButton, "click", handleRestart);
       if (els.pauseButton) on(els.pauseButton, "click", togglePause);
       on(els.quitButton, "click", handleQuit);

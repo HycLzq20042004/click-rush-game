@@ -17,7 +17,7 @@
       q("[data-go-out]").hidden = q("[data-decorate]").hidden = value !== "home";
       q("[data-return-home]").hidden = value !== "visit";
       tray.hidden = value !== "edit";
-      q("[data-room-title]").textContent = value === "visit" ? "Visiting " + visitor.username + "’s Cottage" :
+      q("[data-room-title]").textContent = value === "visit" ? "Visiting " + visitor.username + "’s Cottage · Best " + (Number(visitor.best_score) || 0) :
         value === "edit" ? "Decorate" : "My Cottage";
       cache = null;
       ui.draw();
@@ -33,6 +33,7 @@
       visitor = null; draft = storage.cottage().layout;
       q("#overlay").classList.remove("hidden");
       setScene("home");
+      modes.account.homeReady();
     }
     function outings() {
       if (game.running) return;
@@ -42,7 +43,7 @@
       q('[data-mode="'+game.selectedMode+'"]').focus();
     }
     function visit(person) {
-      if (game.running || !person || !layoutValid(person.cottage_layout || [])) return false;
+      if (game.running || !person || !Object.hasOwn(config.avatarOptions,person.avatar || "classic") || !layoutValid(person.cottage_layout || [])) return false;
       ui.closeMenu();
       visitor = person; draft = person.cottage_layout || []; setScene("visit"); return true;
     }
@@ -86,7 +87,7 @@
     q("[data-save-layout]").onclick=()=>{if(scene==="edit" && storage.saveLayout(draft)){home();ui.showToast("Cottage saved","");}};
     q("[data-cancel-layout]").onclick=home;
     q("[data-decorate]").onclick=decorate; q("[data-go-out]").onclick=q("[data-door]").onclick=outings;
-    q("[data-return-home]").onclick=q("[data-map-home]").onclick=home;
+    q("[data-return-home]").onclick=home; q("[data-map-home]").onclick=ui.returnHome;
     document.addEventListener("keydown",e=>{if(e.key==="Escape" && scene==="map" && q("#menuOverlay").classList.contains("hidden"))home();});
     window.addEventListener("pagehide",()=>cancelAnimationFrame(animation));
     function draw(c, width, height) {

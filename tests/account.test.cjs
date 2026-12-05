@@ -33,3 +33,11 @@ test("furniture respects the wall, fixed architecture, other pieces, ownership a
   assert.equal(store.saveLayout([{id:fern.id,x:5,y:6}]),false);assert.ok(store.saveLayout(placed));
   const other=createStorageAdapter();assert.ok(other.importSave(store.exportSave()).ok);assert.deepEqual(other.cottage(),store.cottage());
 });
+test("only the recipient can answer a pending request and both sides see accepted friendships", () => {
+  const {relationship} = require("../js/friends");
+  const row = {requester_id:"a",addressee_id:"b",status:"pending"};
+  assert.equal(relationship(row,"a"),"outgoing"); assert.equal(relationship(row,"b"),"incoming");
+  assert.equal(relationship(row,"c"),"");
+  for (const id of ["a","b"]) assert.equal(relationship({...row,status:"accepted"},id),"friend");
+  assert.equal(relationship({...row,status:"declined"},"b"),"");
+});

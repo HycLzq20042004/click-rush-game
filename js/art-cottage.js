@@ -36,12 +36,22 @@
     paint(c,"M297 41Q282 51 272 45Q278 79 287 111L275 168L297 172Z","#f2dfbe");
     paint(c,"M103 113L113 111 M281 111L293 114",null,brick,3);
     paint(c,"M109 264L230 264L377 430L155 403Z","rgba(251,224,159,.28)",null);
+    // Dappled light from the sash falls across the boards. The wash is baked into the room cache.
+    paint(c,"M164 282L171 283L277 405L267 404Z M125 334L292 352L298 360L129 340Z","#b79b744d",null);
     // Paneled door and a peg rack, fixed architectural features.
     box(c,558,82,115,180,"#826247");box(c,566,90,99,164,"#b3865f");
     box(c,579,102,72,58,"#c59d75");box(c,579,173,72,67,"#ae805d");oval(c,649,164,4,4,gold);
     box(c,28,126,50,7,"#8a6447");box(c,27,194,55,7,"#8a6447");
     c.save();c.translate(49,163);c.rotate(-1.4);art.gun(c,root.BirdRush.config.weaponCatalog[0]);c.restore();
     paint(c,"M333 25Q354 48 375 27",null,"#75684c",1.2);
+    let grain = 91;
+    function noise() { grain = (Math.imul(grain,1664525)+1013904223)>>>0; return grain/4294967296; }
+    c.fillStyle="#71563917";
+    for(let i=0;i<4200;i++) { const x=noise()*720,y=noise()*480; c.fillRect(x,y,noise()*1.7+.3,.65); }
+    for(const [x,y] of [[64,278],[387,337],[585,406],[146,453]]) {
+      c.save();c.translate(x,y);paint(c,"M-16 1Q-6 -3 0 -2Q8 -3 15 1Q6 4 0 3Q-8 4 -16 1Z",null,"#97754f88",.8);
+      paint(c,"M-7 1q6 -2 13 0",null,"#9d775666",.7);c.restore();
+    }
   }
   function furniture(c,id,x,y,w,h) {
     c.save();c.translate(x+w/2,y+h*.53);c.scale(w/66,h/56);c.lineWidth=1.3;c.lineJoin=c.lineCap="round";

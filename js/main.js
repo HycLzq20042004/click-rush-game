@@ -76,6 +76,7 @@
 
   modes.account = BR.account.create({ storage, ui, game, pk, modes });
   modes.cottage = BR.cottage.create({ game, storage, ui, modes });
+  modes.friends = BR.friends.create({ modes, ui });
   stateApi.drawCottage = modes.cottage.draw;
   stateApi.invalidateCottage = modes.cottage.invalidate;
   ui.bindEvents();

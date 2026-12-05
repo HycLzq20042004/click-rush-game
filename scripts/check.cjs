@@ -46,6 +46,7 @@ for (const asset of ["assets/favicon.png", "assets/icon-512.png", "assets/bird-r
   assert.ok(html.includes(asset) && fs.existsSync(asset), "Missing icon " + asset);
 }
 assert.ok(loaded.indexOf("js/storage.js") < loaded.indexOf("js/account.js"));
+for (const module of ["cottage","friends","account"]) assert.ok(loaded.indexOf("js/" + module + ".js") < loaded.indexOf("js/main.js"));
 assert.equal(loaded.at(-1), "js/main.js");
 for (const file of scripts) {
   execFileSync(process.execPath, ["--check", file]);

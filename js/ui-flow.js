@@ -71,7 +71,7 @@
     function setMode(mode) {
       if (game.running) return;
       if (!["hunting", "pk", "farm"].includes(mode)) return;
-      if (mode !== "pk" && (pk.connectTimer !== null || pk.connectionFailed)) modes.pk.leavePkRoom();
+      if (mode !== "pk" && (pk.connected || pk.connectTimer !== null || pk.connectionFailed)) modes.pk.leavePkRoom();
       if (mode !== "pk" && (pk.ready || pk.botDifficulty || pk.countdownActive)) {
         modes.pk.cancelPkCountdown("Countdown canceled.", true);
         pk.botDifficulty = null;
@@ -124,6 +124,11 @@
       ui.renderOpponent();
       modes.cottage.home();
       ui.draw();
+    }
+
+    function returnHome() {
+      if (pk.connected || pk.botDifficulty || pk.connectTimer !== null) modes.pk.leavePkRoom();
+      backToMenu();
     }
 
     function showPkLobbyWaiting() {
@@ -221,6 +226,7 @@
       setMode,
       enterPlayView,
       backToMenu,
+      returnHome,
       showPkLobbyWaiting,
       showHuntingResults,
       showPkResults,

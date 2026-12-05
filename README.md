@@ -15,6 +15,10 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 - **Play online (GitHub Pages):** https://hyclzq20042004.github.io/click-rush-game/
 - **Run locally:** double-click `index.html` directly in any modern browser, or run `npm start` for a local HTTP server.
 
+## My Cottage
+
+Start at home and open the door or choose **Go Out** to visit the woods, arena, or farm. Buy furniture with coins in **Furniture**, choose **Decorate**, and tap or drag a piece onto its wall or floor grid. **Save Layout** keeps the arrangement. Guests can play offline. Signing in unlocks cloud saves, friend codes and visits. Bring guest progress into a new account using the account menu. **Friends** lets you send requests, visit a friend’s cottage and copy an arena invite.
+
 ## Game Modes
 
 | Mode | Goal | Core Mechanics |
@@ -128,9 +132,13 @@ npm run screenshots # Refresh the three README images
 npm start       # Optional local HTTP server on http://localhost:8080
 ```
 
+For a public village smoke test, set `BIRD_USER_A`, `BIRD_PASS_A`, `BIRD_USER_B`, and `BIRD_PASS_B` for two dedicated test players and run `npm run test:live-village`. To register a new test player on that run, also set `BIRD_CREATE_A=1` or `BIRD_CREATE_B=1`. The test buys and places a rug, reads it back on the second device, and exercises friendship and visiting. The regular browser suite runs its two-player village independently of this service.
+
 ## Self-Hosting Online PK (For Forks)
 
 Online PK uses Supabase Realtime Broadcast & Presence. Forks can point it at their own Supabase project by copying [`config.example.js`](config.example.js) to `config.local.js` (git-ignored) and loading it before `js/config.js`, or setting `window.BIRD_RUSH_CONFIG` inline.
+
+Accounts additionally use the project’s Auth service and three tables. The client reads public profile details from `profiles`, the signed-in player’s versioned progress from `player_saves`, and the two participants’ requests from `friendships`. With row-level policies in place, authenticated players need table permissions for select, insert and update, plus delete on `friendships` to decline a request. Guests use the device save.
 
 Offline play (**Hunting** and **Farm Defense**) works completely without Supabase or internet access.
 

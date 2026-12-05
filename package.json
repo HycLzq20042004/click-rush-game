@@ -1,6 +1,6 @@
 {
   "name": "click-rush-game",
-  "version": "2.4.0",
+  "version": "3.0.0-preview.1",
   "description": "Bird Rush - a zero-build browser hunting game with flock waves, farm defense, and online two-player PK.",
   "private": true,
   "license": "MIT",
@@ -9,6 +9,7 @@
     "check": "node scripts/check.cjs",
     "start": "npx --yes http-server . -p 8080 -c-1",
     "test:e2e": "node --test tests/browser.test.cjs",
+    "test:live-village": "node scripts/test-village-live.cjs",
     "screenshots": "node scripts/screenshots.cjs"
   },
   "engines": {
