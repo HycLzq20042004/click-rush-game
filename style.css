@@ -83,7 +83,10 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
 .game-shell:has(.overlay.hidden) .dock { display: none; }
 .game-shell:has(.overlay.hidden) .controls { display: flex; }
 .controls-buttons { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-.farm-seed-select { min-height: 36px; padding: 4px 8px; font-size: 13px; max-width: 154px; }
+#farmTools { position: absolute; z-index: 2; top: 2%; left: 2%; max-width: 96%; display: flex; gap: 4px; align-items: center; padding: 4px; background: #fff5e1f2; border: 1px solid #ac9674; border-radius: 7px; }
+#farmSeeds { display: flex; gap: 3px; align-items: center; font-size: 12px; }
+#farmTools button { padding: 4px 7px; min-height: 28px; font-size: clamp(10px, 1.4vw, 13px); color: #443e32; background: #f6ecd8; }
+#farmSeeds button[aria-pressed="true"] { background: #567257; color: #fff8e3; }
 .boss-panel { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .boss-icon img { width: 36px; height: 36px; object-fit: contain; }
 .boss-info { position: relative; min-width: 0; }
@@ -123,7 +126,7 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
   padding: 4px 7px; border-radius: 999px; background: var(--accent); color: #fff9ef;
 }
 .touch-tools { position: absolute; right: 8px; bottom: 8px; display: none; gap: 5px; }
-.touch-tools.above-plots { bottom: 21%; }
+.touch-tools.above-plots { bottom: 47%; }
 .touch-tools button { min-width: 44px; min-height: 44px; padding: 4px; }
 .touch-used .touch-tools:not([hidden]) { display: flex; }
 @media (pointer:coarse) { .touch-tools:not([hidden]) { display: flex; } }
@@ -633,6 +636,8 @@ canvas { display: block; width: 100%; height: 100%; border-radius: inherit; curs
   padding: 12px;
 }
 
+.item-card[data-seed-packet] { grid-template-columns: 45px minmax(0,1fr) auto; gap: 8px; padding: 8px 12px; }
+.item-card[data-seed-packet] .field-illustration { float: none; width: 44px; height: 38px; margin: 0; }
 .item-card.empty {
   opacity: 0.62;
 }
@@ -699,7 +704,7 @@ button .field-illustration { width: 25px; height: 25px; margin-right: 4px; }
   .dock img { width: 24px; height: 24px; }
   .controls { padding: 6px; }
   .controls-buttons button { font-size: 12px; padding-inline: 7px; }
-  .farm-seed-select { max-width: 104px; font-size: 11px; padding: 3px 4px; }
+  #farmTools button { min-height: 24px; padding: 3px 4px; }
   .boss-icon, .boss-skill, .boss-heading strong { display: none; }
   .tutorial-overlay { padding: 8px; }
   .menu-panel, .tutorial-panel { max-height: calc(100dvh - 16px); padding: 14px; }

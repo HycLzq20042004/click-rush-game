@@ -2,6 +2,8 @@
   function createHud(context, ui) {
     const { config, stateApi, storage, els, game, pk, farm } = context;
 
+    const timeLabel = document.querySelector("[data-time-label]");
+    const timeUnit = document.querySelector("[data-time-unit]");
     // ---------- HUD ----------
     function currentViewMode() {
       return game.activeMode !== "idle" ? game.activeMode : game.viewMode;
@@ -22,11 +24,16 @@
       const crops = Object.entries(config.specialCrops);
       game.selectedBuff = options(els.buffSelect, "No buff", crops.map(([id, crop]) =>
         [id, id, crop.name + " · " + crop.effect]), game.selectedBuff);
-      const cropEntries = crops.map(([id, crop]) => [id, crop.seed, crop.name]);
-      game.selectedCrop = options(els.cropSelect, "Carrot · free", cropEntries, game.selectedCrop) || "carrot";
-      if (els.farmActiveCrop) {
-        options(els.farmActiveCrop, "Carrot · free", cropEntries, game.selectedCrop);
-      }
+      const available = Object.entries(config.farmCrops).filter(([, crop]) => bag[crop.seed] > 0);
+      if (!available.some(([id]) => id === game.selectedCrop)) game.selectedCrop = available[0]?.[0] || "";
+      els.farmSeeds.replaceChildren(...available.map(([id, crop]) => {
+        const button = ui.element("button", "", crop.name + " ×" + bag[crop.seed]);
+        button.type = "button";
+        button.dataset.seed = id;
+        button.setAttribute("aria-pressed", String(id === game.selectedCrop));
+        return button;
+      }));
+      if (!available.length) ui.setText(els.farmSeeds, "No seeds — buy in Market");
       if (els.buffNotice) {
         const armed = config.specialCrops[game.selectedBuff];
         els.buffNotice.hidden = !armed || game.selectedMode !== "hunting";
@@ -42,7 +49,7 @@
       els.openShopButton.toggleAttribute("data-notice", !!next && coins >= next.price);
       const mode = els.overlay.dataset.result;
       const hint = els.overlay.querySelector("[data-upgrade-hint]");
-      hint.hidden = !["pk", "hunting", "farm"].includes(mode);
+      hint.hidden = !["pk", "hunting"].includes(mode);
       if (!hint.hidden) {
         hint.textContent = !next ? "Weapon collection complete." : coins >= next.price
           ? next.name + " is ready to buy in Gun Shop."
@@ -69,11 +76,13 @@
       els.opponentPanel.hidden = !(game.running && (game.activeMode === "pk" || game.ghost));
       const mode = currentViewMode();
       if (els.scoreLabel) ui.setText(els.scoreLabel, mode === "farm" ? "Birds" : "Score");
-      if (els.farmActiveCrop) els.farmActiveCrop.hidden = !(game.running && game.activeMode === "farm");
+      els.farmTools.hidden = !(game.running && game.activeMode === "farm");
+      ui.setText(timeLabel, mode === "farm" ? "Next flock" : "Time");
+      timeUnit.hidden = mode === "farm";
       if (mode === "farm") {
-        const inFarm = farm.active || farm.phase === "ended";
+        const inFarm = farm.active;
         ui.setText(els.score, inFarm ? farm.birdsDefeated : 0);
-        ui.setText(els.time, inFarm ? farm.timeLeft : config.farmConfig.FARM_ROUND_TIME);
+        ui.setText(els.time, farm.raid ? "Raid" : inFarm && farm.plots.some(p => p.crop && p.crop.status !== "destroyed") ? Math.ceil(farm.calmLeft) + "s" : "—");
         ui.setText(els.best, "—");
         ui.setText(els.combo, `x${farm.combo}`);
       } else if (mode === "pk") {
@@ -103,7 +112,8 @@
         ui.setText(els.pauseButton, game.paused ? "Resume" : "Pause");
       }
       els.quitButton.disabled = !game.running;
-      ui.setText(els.quitButton, game.activeMode === "pk" ? "Leave PK" : "Quit");
+      els.restartButton.hidden = mode === "farm";
+      ui.setText(els.quitButton, game.activeMode === "pk" ? "Leave PK" : mode === "farm" ? "Leave Farm" : "Quit");
       if (opts.refreshTasks) ui.renderTasks();
       if (opts.refreshLoadout) updateLoadoutDisplay();
     }
@@ -161,13 +171,13 @@
       els.bossIcon.className = "boss-icon sparrow";
       panelIllustration("carrot");
       ui.setText(els.bossStage, "Farm Defense");
-      ui.setText(els.bossName, "Carrot Field");
-      ui.setText(
-        els.bossSkillText,
-        `Harvested ${storage.formatLootList(farm.harvest, "0")} | Lost ${farm.lostCrops} | Birds defeated ${farm.birdsDefeated}`,
-      );
-      ui.setText(els.bossHealthText, `${farm.timeLeft}s | ${stateApi.getEquippedWeapon().name}`);
-      els.bossHealthFill.style.width = `${Math.max(0, Math.min(100, ((cfg.FARM_ROUND_TIME - farm.timeLeft) / cfg.FARM_ROUND_TIME) * 100))}%`;
+      const planted = farm.plots.some(p => p.crop && p.crop.status !== "destroyed");
+      const approaching = farm.remaining + farm.birds.filter(b => !b.stray).length;
+      ui.setText(els.bossName, farm.raid ? "Large Flock Raid" : cfg.pets[cfg.activePet].name);
+      ui.setText(els.bossSkillText, farm.raid ? "Shoot the birds before they land" : "Guard Dog · " +
+        (planted ? "Next Flock: " + Math.ceil(farm.calmLeft) + "s" : "Plant crops to grow"));
+      ui.setText(els.bossHealthText, farm.raid ? approaching + " raiders" : farm.plots.filter(p => p.crop?.status === "ripe").length + " ripe");
+      els.bossHealthFill.style.width = (farm.raid ? approaching / cfg.waveSize : planted ? 1 - farm.calmLeft / cfg.calmSeconds : 0) * 100 + "%";
     }
 
     function updatePkPanel() {

@@ -170,7 +170,7 @@ test("gun tip follows the drawn barrel and aims at the crosshair", () => {
 test("farm: crop growth uses simulated time and plots fit the logical stage", () => {
   const crop = { elapsedSec: 15, growTime: 30, status: "growing" };
   assert.equal(cropProgress(crop), 50);
-  assert.equal(cropProgress({ ...crop, status: "mature" }), 100);
+  assert.equal(cropProgress({ ...crop, status: "ripe" }), 100);
   const api = createInitialState();
   const rects = computeFarmPlotRects(api.farm.plots);
   assert.equal(rects.length, config.farmConfig.FARM_PLOT_COUNT);
@@ -227,6 +227,10 @@ test("invalid checksum, schema, bounds and pollution keys leave progress intact"
     e => { e.data.coins = -1; }, e => { delete e.data.inventory; },
     e => { e.data.settings.brightness = "Infinity"; }, e => { e.data.bag.constructor = {}; },
     e => { e.data.bag = JSON.parse('{"__proto__":{"coins":99}}'); },
+    e => { e.data.field.plots.pop(); },
+    e => { e.data.field.plots[2] = { status: "growing", cropType: "golden_carrot", elapsedSec: -1 }; },
+    e => { e.data.field.plots[5] = { status: "empty", hp: 3 }; },
+    e => { e.data.field.calmLeft = 90; },
     e => { e.data.coins = NaN; }, e => { e.version = 99; },
   ]) {
     const copy = structuredClone(envelope);
@@ -249,7 +253,7 @@ test("invite parser rejects malformed, duplicate and oversized room parameters",
   }
 });
 
-test("v1 and v2 transfers and pre-career browser saves preserve progress and known best combo", () => {
+test("v1, v2 and v3 transfers and pre-career browser saves preserve progress and known best combo", () => {
   const src = createStorageAdapter(memoryStore());
   src.saveCoins(71);
   src.saveLeaderboard("easy", [{ name: "Old", score: 42, combo: 7, difficulty: "Easy", bosses: 1, clearTime: null, date: "Nov 30" }]);
@@ -260,6 +264,11 @@ test("v1 and v2 transfers and pre-career browser saves preserve progress and kno
     return Buffer.from(JSON.stringify(envelope)).toString("base64");
   };
   const v2Envelope = JSON.parse(Buffer.from(src.exportSave(), "base64"));
+  delete v2Envelope.data.field;
+  v2Envelope.data.bag = { carrot: 4, berry_seed: 2 };
+  v2Envelope.data.inventory.push("mag-3");
+  const v3Envelope = structuredClone(v2Envelope);
+  v3Envelope.version = 3;
   delete v2Envelope.data.seenBadges;
   for (const key of ["screenShake", "audioMuted", "bgmVolume", "sfxVolume"]) delete v2Envelope.data.settings[key];
   v2Envelope.version = 2;
@@ -267,12 +276,15 @@ test("v1 and v2 transfers and pre-career browser saves preserve progress and kno
   delete v1Envelope.data.career;
   v1Envelope.version = 1;
 
-  for (const code of [packLegacy(v1Envelope), packLegacy(v2Envelope)]) {
+  for (const code of [packLegacy(v1Envelope), packLegacy(v2Envelope), packLegacy(v3Envelope)]) {
     const dst = createStorageAdapter(memoryStore());
     assert.equal(dst.importSave(code).ok, true);
     assert.equal(dst.getCareer().bestCombo, 7);
     assert.equal(dst.getCareer().shots, 0);
     assert.equal(dst.getCoins(), 71);
+    assert.ok(dst.ownsWeapon("mag-3"));
+    assert.equal(dst.loadField().plots.length, 9);
+    assert.deepEqual(dst.getHuntingBag(), { carrot: 4, berry_seed: 2, carrot_seed: 3 });
     assert.deepEqual(dst.getLeaderboard("easy"), src.getLeaderboard("easy"));
   }
   assert.equal(src.getCareer().bestCombo, 7);
@@ -355,10 +367,10 @@ test("ordinary hunting, farming and daily income support the first two upgrades"
   assert.equal(hunt, 32);
   assert.deepEqual(config.weaponCatalog.slice(1, 3).map(w => Math.ceil(w.price / hunt)), [1, 2]);
   const farm = config.farmConfig;
-  for (const [id, expected] of [["carrot", 20], ["golden_carrot", 30], ["shield_berry", 30]]) {
-    const crop = config.specialCrops[id];
-    const cycles = Math.floor(farm.FARM_ROUND_TIME / (crop?.growTime || farm.CARROT_GROW_TIME));
-    const seedCost = crop ? config.getMarketItem(crop.seed).buyPrice : 0;
+  for (const [id, expected] of [["carrot", 27], ["golden_carrot", 54], ["shield_berry", 54]]) {
+    const crop = config.farmCrops[id];
+    const cycles = Math.floor(60 / crop.growTime);
+    const seedCost = config.getMarketItem(crop.seed).buyPrice;
     const net = cycles * farm.FARM_PLOT_COUNT * (config.getMarketItem(id).sellPrice + config.economy.harvestCoins - seedCost);
     assert.equal(net, expected);
   }

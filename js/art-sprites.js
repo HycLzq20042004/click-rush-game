@@ -215,6 +215,43 @@
     if (ripe && !dead) sparkle(c, 11, -16, 2.5 + 0.7 * breeze);
     c.restore();
   }
-  const art = { ink, cream, paint, oval, sparkle, bird, feather, gun, crop, plumage };
+  function farmDog(c, dog, time) {
+    const sitting = dog.pose === "sit", alert = dog.pose === "alert", running = dog.pose === "chase";
+    const stride = Math.sin(time * (running ? 17 : 8));
+    c.save();
+    c.translate(dog.x, 254);
+    c.scale(dog.direction, 1);
+    oval(c, 0, 1, 22, 3, "#858262");
+    if (running) c.rotate(-.09);
+    c.lineCap = c.lineJoin = "round";
+    c.translate(0, sitting ? 1 : -Math.abs(stride) * (running ? 2.5 : .8));
+    c.save();
+    c.translate(-15, sitting ? -8 : -15);
+    c.rotate(Math.sin(time * (alert ? 3 : 8)) * (alert ? .08 : .28));
+    paint(c, "M2 4 Q-8 6 -17 -4 Q-21 -11 -17 -14 Q-13 -7 -10 -8 Q-6 -2 2 -2Z", "#bc8758");
+    paint(c, "M-17 -14 Q-13 -7 -10 -8 L-8 -4 Q-17 -3 -17 -14Z", cream, null);
+    c.restore();
+    for (const x of [-12, 9]) {
+      c.save(); c.translate(x, -6); c.rotate(sitting || alert ? 0 : stride * (x > 0 ? .5 : -.5));
+      paint(c, "M-3 -5 L2 -4 L2 4 Q7 4 6 7 L-2 7Z", "#e2c6a0");
+      c.restore();
+    }
+    paint(c, sitting ? "M-18 -1 Q-24 -9 -15 -17 Q-5 -18 6 -26 L14 -19 L12 -8 Q7 -1 -8 0Z"
+      : "M-17 -7 Q-23 -21 -10 -22 Q-2 -21 6 -24 L14 -20 L12 -8 Q4 -4 -7 -7Z", "#be895c");
+    paint(c, "M-13 -18 Q-2 -21 8 -22 Q5 -15 -4 -14Z", "#946e52", null);
+    paint(c, "M4 -23 L14 -29 L20 -20 Q20 -12 10 -8 L6 -10 L7 -14 L3 -16Z", cream);
+    c.translate(12, alert ? -27 : -24);
+    paint(c, "M-7 1 L-9 -14 L-1 -9 Q3 -12 7 -10 L10 -16 L12 -5 L18 -1 L21 0 Q21 6 12 6 Q5 12 -2 7Z", "#bf8c60");
+    paint(c, "M-7 -11 L-3 -6 L-6 -4Z", "#805e4c", null);
+    paint(c, "M5 -6 Q10 -7 12 -2 L19 0 L18 5 Q10 8 6 5 L3 7Z", cream, null);
+    paint(c, "M-5 -8 Q-9 -9 -10 -3 L-11 5 Q-10 10 -6 8 Q-2 4 -2 -3Z", "#906747");
+    paint(c, "M-8 -4 Q-6 -5 -6 -6 M-9 2 l1 -3", null, "#c09a74", .65);
+    oval(c, 9, -4, 1.65, 1.8, ink); oval(c, 9.4, -4.6, .55, .55, cream);
+    oval(c, 19.8, .2, 2, 1.6, ink);
+    paint(c, "M8 5 Q14 7 17 4 M-4 9 Q2 12 7 8", null, "#634b3e", .8);
+    paint(c, "M-5 7 Q1 11 7 8 L5 12 L0 16 L-2 11Z", "#698e83");
+    c.restore();
+  }
+  const art = { farmDog, ink, cream, paint, oval, sparkle, bird, feather, gun, crop, plumage };
   root.BirdRush.art = art;
 })(globalThis);

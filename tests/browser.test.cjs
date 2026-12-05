@@ -44,10 +44,9 @@ browserTest("HTTP canvas, shot, reload, pause, farm and pure-player settings", a
   await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
   await page.click('[data-mode="farm"]');
   await page.click("#startButton");
-  await stageClick(page, 115, 425);
+  await stageClick(page, 202, 293);
   assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[0].crop));
   await page.click("#quitButton");
-  await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
   await page.click("#openSettingsButton");
   assert.ok(await page.locator("[data-setting='screenShake']").isVisible());
   assert.ok(await page.locator("[data-save-code]").isVisible());
@@ -582,7 +581,8 @@ for (const [width, height] of [[1280,720], [1440,900], [320,568], [390,844], [84
       assert.ok(metrics.fits && metrics.menuFits && metrics.controlsVisible, JSON.stringify({mode, ...metrics}));
       assert.ok(metrics.centerError <= 1 && metrics.aspectError < .001);
       assert.equal(await page.isVisible("#pkRoomInput"), mode === "pk");
-      assert.equal(await page.isVisible("#cropSelect"), mode === "farm");
+      assert.equal(await page.isVisible("#farmTools"), false);
+      if (mode === "farm") assert.equal(await page.textContent("#startButton"), "Enter Farm");
       assert.equal(await page.isVisible(".difficulty-picker"), mode === "hunting");
       assert.equal(await page.isVisible("#buffSelect"), false);
       assert.equal(await page.isVisible("#opponentPanel"), false);
@@ -825,17 +825,18 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   await page.click("#menuCloseButton");
   await page.click("[data-result-menu]");
   await page.click('[data-mode="farm"]');
-  await page.selectOption("#cropSelect", "golden_carrot");
   await page.click("#startButton");
-  await stageClick(page, 115, 425);
+  await page.click('[data-seed="golden_carrot"]');
+  await stageClick(page, 202, 293);
   await page.evaluate(() => {
     const {modes, stateApi} = BirdRush.debug;
     const steps = Math.ceil(BirdRush.config.specialCrops.golden_carrot.growTime / .05);
     for (let n = 0; n <= steps; n++) {stateApi.farm.birds = []; modes.farm.updateFarm(.05);}
   });
+  await stageClick(page, 202, 293);
   await page.click("#quitButton");
   assert.equal(await coins(), earned + 12);
-  await page.click('[data-result-store="market"]');
+  await page.click("#openMarketButton");
   await page.click('[data-sell-one="golden_carrot"]');
   await page.click("[data-open-shop]");
   assert.equal(await page.locator(".weapon-card[data-affordable] [data-buy='mag-3']").count(), 1);
@@ -920,18 +921,17 @@ browserTest("mid-run Settings auto-pauses and blocks save import, while Bot rema
   await page.click("#quitButton");
   await page.click("[data-result-menu]");
 
-  // Idle Farm and PK HUD show mode-specific time (60s) and dash for Best.
+  // An empty farm has no deadline. PK keeps its match clock.
   await page.click('[data-mode="farm"]');
-  assert.equal(await page.textContent("#time"), "60");
+  assert.equal(await page.textContent("#time"), "—");
   assert.equal(await page.textContent("#best"), "—");
   await page.click("#startButton");
   await page.click("#quitButton");
-  assert.equal(await page.isVisible("[data-round-income]"), true);
-  assert.equal(await page.isVisible("[data-upgrade-hint]"), true);
-  await page.click('[data-result-store="market"]');
+  assert.equal(await page.isVisible("[data-round-income]"), false);
+  assert.equal(await page.isVisible("#startButton"), true);
+  await page.click("#openMarketButton");
   assert.doesNotMatch(await page.textContent("#menuContent"), /Total 0\s*Buy seed/);
   await page.click("#menuCloseButton");
-  await page.click("#backToMenuButton");
 
   // Bot rematch displays visible countdown notice and cancelable button on main menu.
   await page.clock.install();
@@ -963,17 +963,16 @@ browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round a
   await page.click('[data-mode="farm"]');
   assert.equal(await page.textContent("#scoreLabel"), "Birds");
   await page.click("#startButton");
-  assert.equal(await page.isVisible("#farmActiveCrop"), true);
-  await page.selectOption("#farmActiveCrop", "golden_carrot");
-  await stageClick(page, 115, 425);
+  assert.equal(await page.isVisible("#farmSeeds"), true);
+  await page.click('[data-seed="golden_carrot"]');
+  await stageClick(page, 202, 293);
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[0].crop.cropType), "golden_carrot");
   assert.match(await page.textContent("#achievementToast"), /last seed/i);
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.selectedCrop), "carrot");
-  await page.selectOption("#farmActiveCrop", "shield_berry");
-  await stageClick(page, 235, 425);
+  await page.click('[data-seed="shield_berry"]');
+  await stageClick(page, 359, 293);
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[1].crop.cropType), "shield_berry");
   await page.click("#quitButton");
-  await page.click("#backToMenuButton");
   await page.click('[data-mode="hunting"]');
   assert.equal(await page.textContent("#scoreLabel"), "Score");
 });
@@ -1144,3 +1143,105 @@ browserTest("PK host sustains 150 frames under rapid fire (<20ms hits, 0 frames 
     `unexpected broadcast events: ${hostMetrics.events.join(",")}`,
   );
 });
+
+browserTest("file farm: buy seeds, defend the flock, survive a lost crop and reopen nine saved beds", async page => {
+  await page.addInitScript(() => {
+    let seed = 81235;
+    Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  });
+  await page.goto(fileUrl);
+  await page.click("#tutorialCloseButton");
+  await page.click('[data-open="tasks"]');
+  await page.click("#claimDailyButton");
+  await page.click("#menuCloseButton");
+  await page.click('[data-mode="farm"]');
+  await page.click("#startButton");
+  await page.click('#farmTools [data-open="market"]');
+  await page.click('[data-buy-seed="gold_seed"]');
+  await page.click("#menuCloseButton");
+  assert.equal(await page.evaluate(() => BirdRush.debug.storage.getCoins()), 3);
+  await page.click('[data-seed="golden_carrot"]');
+  await stageClick(page, 202, 292);
+  for (const [x,y] of [[359,292], [359,362], [516,432]]) await stageClick(page, x, y);
+  assert.match(await page.textContent("#farmSeeds"), /No seeds — buy in Market/);
+
+  // Advance the normal simulation in small steps; use real pointer events for every shot.
+  await page.evaluate(() => cancelAnimationFrame(BirdRush.debug.stateApi.game.animationId));
+  const advance = seconds => page.evaluate(seconds => {
+    for (let i = 0; i < Math.round(seconds * 100); i++) BirdRush.debug.modes.farm.updateFarm(.01);
+    BirdRush.debug.modes.renderer.draw();
+  }, seconds);
+  const summary = () => page.evaluate(() => {
+    const { farm, game } = BirdRush.debug.stateApi;
+    return { raid: farm.raid, kills: farm.birdsDefeated, lost: farm.lostCrops, dog: farm.dog,
+      birds: farm.birds.map(b => ({ x: b.x, y: b.y, stray: b.stray, stage: b.stage })),
+      ammo: game.ammo, ready: !game.reloading, coins: BirdRush.debug.storage.getCoins() };
+  });
+  let chased = false;
+  for (let i = 0; i < 64; i++) {
+    await advance(.25);
+    const s = await summary();
+    if (s.dog.bubble === "Woof!" && s.birds.some(b => b.stray && b.stage === "flee")) chased = true;
+  }
+  assert.ok(chased);
+  assert.match((await summary()).dog.bubble, /Big Flock in/);
+  assert.equal((await summary()).lost, 0);
+  await advance(9);
+  let sawRaid = false;
+  for (let i = 0; i < 280; i++) {
+    await advance(.08);
+    const s = await summary();
+    if (sawRaid && !s.raid) break;
+    sawRaid ||= s.raid;
+    const target = s.birds.find(b => !b.stray && b.x > 20 && b.x < 700);
+    if (target && s.ready) await stageClick(page, target.x, target.y);
+  }
+  const defended = await summary();
+  assert.ok(sawRaid && !defended.raid);
+  assert.equal(defended.kills, 15);
+  assert.equal(defended.lost, 0);
+  assert.equal(defended.coins, 11);
+  await advance(25);
+  let before;
+  for (let i = 0; i < 240; i++) {
+    await advance(.05);
+    if ((await summary()).lost) break;
+    before = await page.evaluate(() => BirdRush.debug.stateApi.farm.plots.map(p => p.crop?.status));
+  }
+  const after = await page.evaluate(() => BirdRush.debug.stateApi.farm.plots.map(p => p.crop?.status));
+  assert.equal(after.filter(status => status === "destroyed").length, 1);
+  assert.equal(before[after.indexOf("destroyed")], "ripe");
+  await page.click("#quitButton");
+  const saved = await page.evaluate(() => BirdRush.debug.storage.loadField());
+  await page.reload();
+  await page.click('[data-mode="farm"]');
+  await page.click("#startButton");
+  assert.deepEqual(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots.map(p => p.crop?.status || "empty")),
+    saved.plots.map(p => p.status));
+  assert.equal(saved.plots.length, 9);
+}, { viewport: { width: 1440, height: 900 } });
+
+browserTest("a dense farm raid draws 150 frames on a DPR 3 phone within the frame budget", async (page, url) => {
+  await page.goto(url);
+  await page.click("#tutorialCloseButton");
+  await page.click('[data-mode="farm"]');
+  await page.click("#startButton");
+  await stageClick(page, 202, 292);
+  const sample = await page.evaluate(async () => {
+    const { modes, stateApi: { farm, game } } = BirdRush.debug;
+    cancelAnimationFrame(game.animationId);
+    for (let i = 0; i < 3000 && farm.birds.filter(b => !b.stray).length < 15; i++) modes.farm.updateFarm(.01);
+    const count = farm.birds.filter(b => !b.stray).length;
+    const costs = [];
+    for (let i = 0; i < 150; i++) {
+      await new Promise(requestAnimationFrame);
+      const start = performance.now();
+      modes.farm.updateFarm(1 / 144);
+      modes.renderer.draw();
+      costs.push(performance.now() - start);
+    }
+    costs.sort((a,b) => a-b);
+    return { count, p95: costs[142], max: costs[149], fits: document.scrollingElement.scrollHeight === innerHeight };
+  });
+  assert.ok(sample.count === 15 && sample.fits && sample.p95 < 16.7 && sample.max <= 50, JSON.stringify(sample));
+}, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true });

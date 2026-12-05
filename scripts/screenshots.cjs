@@ -72,11 +72,11 @@ withBrowser(async (browser) => {
   await page.evaluate(() => BirdRush.debug.storage.addLootToBag({ gold_seed: 2 }));
   await page.click("#openHuntingBagButton");
   await page.click("#menuCloseButton");
-  await page.selectOption("#cropSelect", "golden_carrot");
   await page.click("#startButton");
-  for (const x of [116, 238, 482]) await stageClick(page, x, 425);
+  await page.click('[data-seed="golden_carrot"]');
+  for (const x of [202, 359, 516]) await stageClick(page, x, 293);
   await page.clock.runFor(15600);
-  await stageClick(page, 604, 425);
+  await stageClick(page, 516, 433);
   await aim(320, 194);
   await page.clock.runFor(220);
   await capture("farm");

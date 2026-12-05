@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-pk11">
+  <link rel="stylesheet" href="style.css?v=2.4.0-farm1">
 </head>
 <body>
   <main class="game-shell">
@@ -23,8 +23,8 @@
         <strong id="score">0</strong>
       </div>
       <div>
-        <span class="label">Time</span>
-        <strong><span id="time">65</span>s</strong>
+        <span class="label" data-time-label>Time</span>
+        <strong><span id="time">65</span><span data-time-unit>s</span></strong>
       </div>
       <div>
         <span class="label">Best</span>
@@ -67,6 +67,10 @@
         <button id="touchReload" type="button" aria-label="Reload">↻</button>
         <button id="touchPause" type="button" aria-label="Pause">Ⅱ</button>
       </div>
+      <div id="farmTools" aria-label="Farm supplies" hidden>
+        <div id="farmSeeds" role="group" aria-label="Select seeds"></div>
+        <button type="button" data-open="market">Market</button>
+      </div>
       <div id="overlay" class="overlay">
         <div class="overlay-inner">
           <div data-result-art aria-hidden="true"></div>
@@ -91,7 +95,6 @@
               <button type="button" class="difficulty-button" data-difficulty="hard">Hard</button>
             </div>
             <p id="buffNotice" class="helper-text" hidden></p>
-            <label data-for="farm" hidden>Seeds <select id="cropSelect"></select></label>
             <div data-for="pk" hidden data-room-home>
               <div class="pk-connect" data-room-row>
                 <input id="pkRoomInput" maxlength="12" aria-label="Room code" placeholder="Room code" autocomplete="off">
@@ -165,7 +168,6 @@
       </section>
 
       <div class="controls-buttons">
-        <select id="farmActiveCrop" class="farm-seed-select" aria-label="Active farm seed" hidden></select>
         <button id="restartButton" type="button">Restart</button>
         <button id="pauseButton" class="ghost-button" type="button" disabled>Pause</button>
         <button id="quitButton" class="ghost-button" type="button" disabled>Quit</button>
@@ -181,7 +183,7 @@
         <ul>
           <li>Aim with the crosshair and click (or tap) to fire. Your gun reloads automatically when the magazine is empty.</li>
           <li><strong>Hunting:</strong> clear every bird in each flock. Tougher flocks need more hits; golden birds are worth extra.</li>
-          <li><strong>Farm Defense:</strong> click empty plots to plant carrots, shoot birds before they eat them, and click a lost plot to replant.</li>
+          <li><strong>Farm Defense:</strong> buy seeds in Market, tap a bed to plant or harvest, and clear broken stems. Your dog scares off strays. Shoot the big flock before it lands.</li>
           <li><strong>Two Player PK:</strong> join the same room code on two devices, press Ready, and race to outscore your opponent.</li>
           <li>Loot goes to your Hunting Bag. Sell it in the Market for coins, then buy better guns in the Gun Shop.</li>
         </ul>
@@ -358,25 +360,25 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-pk11"></script>
-  <script src="js/challenge.js?v=2.4.0-pk11"></script>
-  <script src="js/storage.js?v=2.4.0-pk11"></script>
-  <script src="js/audio.js?v=2.4.0-pk11"></script>
-  <script src="js/state.js?v=2.4.0-pk11"></script>
-  <script src="js/art-sprites.js?v=2.4.0-pk11"></script>
-  <script src="js/art-scene.js?v=2.4.0-pk11"></script>
-  <script src="js/art-catalog.js?v=2.4.0-pk11"></script>
-  <script src="js/renderer.js?v=2.4.0-pk11"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-pk11"></script>
-  <script src="js/modes/farm.js?v=2.4.0-pk11"></script>
-  <script src="js/modes/pk.js?v=2.4.0-pk11"></script>
-  <script src="js/ui-hud.js?v=2.4.0-pk11"></script>
-  <script src="js/ui-flow.js?v=2.4.0-pk11"></script>
-  <script src="js/ui-progress.js?v=2.4.0-pk11"></script>
-  <script src="js/ui-menus.js?v=2.4.0-pk11"></script>
-  <script src="js/ui-input.js?v=2.4.0-pk11"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-pk11"></script>
-  <script src="js/ui.js?v=2.4.0-pk11"></script>
-  <script src="js/main.js?v=2.4.0-pk11"></script>
+  <script src="js/config.js?v=2.4.0-farm1"></script>
+  <script src="js/challenge.js?v=2.4.0-farm1"></script>
+  <script src="js/storage.js?v=2.4.0-farm1"></script>
+  <script src="js/audio.js?v=2.4.0-farm1"></script>
+  <script src="js/state.js?v=2.4.0-farm1"></script>
+  <script src="js/art-sprites.js?v=2.4.0-farm1"></script>
+  <script src="js/art-scene.js?v=2.4.0-farm1"></script>
+  <script src="js/art-catalog.js?v=2.4.0-farm1"></script>
+  <script src="js/renderer.js?v=2.4.0-farm1"></script>
+  <script src="js/modes/hunting.js?v=2.4.0-farm1"></script>
+  <script src="js/modes/farm.js?v=2.4.0-farm1"></script>
+  <script src="js/modes/pk.js?v=2.4.0-farm1"></script>
+  <script src="js/ui-hud.js?v=2.4.0-farm1"></script>
+  <script src="js/ui-flow.js?v=2.4.0-farm1"></script>
+  <script src="js/ui-progress.js?v=2.4.0-farm1"></script>
+  <script src="js/ui-menus.js?v=2.4.0-farm1"></script>
+  <script src="js/ui-input.js?v=2.4.0-farm1"></script>
+  <script src="js/ui-challenge.js?v=2.4.0-farm1"></script>
+  <script src="js/ui.js?v=2.4.0-farm1"></script>
+  <script src="js/main.js?v=2.4.0-farm1"></script>
 </body>
 </html>

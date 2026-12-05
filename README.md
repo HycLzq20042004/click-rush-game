@@ -20,7 +20,7 @@ A zero-build HTML5 Canvas browser game featuring three playable modes (**Hunting
 | Mode | Goal | Core Mechanics |
 | :--- | :--- | :--- |
 | **Hunting** | Clear every flying bird flock before time runs out | 3 difficulties (`Easy` / `Normal` / `Hard`) with separate top-5 leaderboards (ranked by clear time, then score). Tougher flocks have up to 5 HP, plus rare Golden Birds worth extra loot. |
-| **Farm Defense** | Plant carrots and protect them from swooping birds for 60s | 5 plots, 31s carrot growth, 3 HP per crop. Click empty or lost plots to plant/replant; birds flying over plots take click priority so you can always defend crops. Harvested carrots go to your Hunting Bag. |
+| **Farm Defense** | Tend nine permanent beds and guard each harvest | Buy seeds at the Market. The farm dog scares off strays. Shoot the large flock before it lands. One landing destroys a crop. |
 | **Two Player PK** | Outscore your opponent in a 60s shared-sky match | Enter the same room code on two devices, connect, and ready up. Standardized 4-shell PK loadout for fairness. Normal `+1`, Golden `+5`, Bomb `-3`; final 10 seconds trigger **Frenzy Time (`2x`)**. |
 
 ## Screenshots
@@ -69,7 +69,9 @@ The [Supabase keepalive workflow](.github/workflows/supabase-keepalive.yml) chec
 
 Each hit adds 12 energy. Nine quick hits fill the 100-point Rush meter. After two seconds without a hit, energy begins to decay. A miss costs 40 energy. Rush lasts six seconds of play time and grants unlimited shells, double points, and shorter waits between flocks. Avoid the birds marked with a fuse and a warning symbol. Shooting one breaks the combo. Turn off Screen Shake in Settings to keep the camera still on this device. The system’s reduced-motion preference also suppresses shake.
 
-Golden kills have a 50% seed-drop chance. Every tenth combo hit also has a 35% chance when the golden-kill roll does not apply. Choose a rare seed before starting Farm Defense, then tap a plot. Each planting uses one seed, with free carrots once the selected seeds run out. A ripe crop goes straight into the Hunting Bag.
+Golden kills have a 50% seed-drop chance. Every tenth combo hit also has a 35% chance when the golden-kill roll does not apply. Choose **Enter Farm**, then select a seed from the field toolbar. Your first field comes with three carrot seeds. Further carrot seeds cost 1 coin each, and rare seeds cost 5. Tap an empty bed to plant, a ripe bed to harvest, or a broken stem to clear it. Crops and the raid countdown pause while you are away and travel with your save code.
+
+The guard dog scares off strays and calls out the final ten seconds before a raid. With a living crop in the field, 25 seconds of calm lead into a flock of 15 birds arriving in three groups. A marked bed gives you time to intercept a dive. Shoot down the entire flock for 8 coins and a 35% chance of a rare seed.
 
 | Crop | Grow time | One-round effect in Hunting or Bot PK |
 | --- | ---: | --- |
@@ -140,7 +142,7 @@ All gameplay constants live in [`js/config.js`](js/config.js):
 - **Shot shake, Rush energy and duration, and rare seed drop chances:** `huntingConfig`
 - **Flock counts, HP & movement patterns:** `flockRosters`
 - **Weapons (magazine, damage, reload time, price):** `weaponCatalog`
-- **Farm duration, plot count, carrot growth, HP & sell price (single source of truth):** `farmConfig`
+- **Farm beds, growth, raid cadence, defense rewards & guard dog (single source of truth):** `farmConfig`
 - **PK duration, Frenzy window, spawn rate, standardized magazine & bird probabilities:** `pkConfig`
 
 ## License

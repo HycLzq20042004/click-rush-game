@@ -1,5 +1,5 @@
 (function (root) {
-  const { paint, oval } = root.BirdRush.art;
+  const { paint, oval, ink } = root.BirdRush.art;
   const W = 720,
     H = 480;
   function rng(seed) {
@@ -231,7 +231,7 @@
       fence(c, rand, -6, 169, 393, -0.12);
       fence(c, rand, 519, 728, 367, 0.13);
     }
-    // Banks frame the stage. Keep its center and the farm's five hit areas open.
+    // Banks frame the stage. Keep its center and the farm beds open.
     for (const side of [0, 1]) {
       c.save();
       if (side) {
@@ -350,7 +350,28 @@
         cachedHeight = canvas.height;
       }
       c.drawImage(
-        layer(farm ? "farm" : "meadow", W, H, (ctx) => landscape(ctx, farm)),
+        layer(farm ? "farm" : "meadow", W, H, (ctx) => {
+          ctx.save();
+          if (farm) ctx.scale(1, .74);
+          landscape(ctx, farm);
+          ctx.restore();
+          if (farm) {
+            paint(ctx, "M-3 255 Q110 242 210 249 T396 246 Q590 235 723 253 V481 H-3Z", "#abb387", "#818967", 1);
+            paint(ctx, "M-2 284 Q160 248 316 256 Q540 244 722 268 L722 285 Q490 259 285 274 Q123 268 -2 300Z", "#c8ba92", null);
+            const grass = rng(1043);
+            for (let i = 0; i < 580; i++) {
+              const x = grass() * W, y = 256 + grass() * 224;
+              line(ctx, x, y, x + 2 + grass() * 4, y - 2, i % 2 ? "#909e77" : "#bec39c", .8);
+            }
+            for (let x = -15; x < W; x += 74) {
+              line(ctx, x, 245, x + 74, 244, "#806f53", 2.3);
+              line(ctx, x, 250, x + 74, 249, "#9d8462", 1.8);
+              line(ctx, x, 254, x + 1, 240, "#76694d", 3.2);
+            }
+            const plots = Array(root.BirdRush.config.farmConfig.FARM_PLOT_COUNT).fill(null);
+            for (const bed of root.BirdRush.farmModule.computeFarmPlotRects(plots)) drawBed(ctx, bed);
+          }
+        }),
         0,
         0,
         W,
@@ -379,70 +400,67 @@
       if (rush > .005) { c.save(); c.globalAlpha=Number(rush)*(.94+.06*Math.cos(time*3)); c.drawImage(layer("rush",W,H,rushWash),0,0,W,H); c.restore(); }
     };
   }
-  function plot(c, item, progress, time) {
-    const {
-      x,
-      y,
-      width: w,
-      height: h,
-      plot: { crop },
-    } = item;
+  function drawBed(c, { x, y, width, height }) {
+    const rand = rng(83 + x + y);
     c.save();
     c.translate(x, y);
-    c.fillStyle = crop ? (crop.status === "dead" ? "#a5866b" : "#806451") : "#9ba276";
-    c.strokeStyle = "#64694f";
-    c.lineWidth = 1.6;
+    c.fillStyle = "#817556";
     c.beginPath();
-    c.roundRect(0, 0, w, h, 6);
+    c.roundRect(1, 3, width, height, 7);
     c.fill();
-    c.stroke();
-    for (let i = 0; i < 5; i++) {
-      const top = 12 + i * 13;
-      line(c, 5, top, w - 5, top - 1, crop ? "#715946" : "#89946a", 2);
-      line(c, 7, top + 1.5, w - 8, top + 0.5, crop ? "#aa8b6b" : "#b1b58a", 1);
+    c.fillStyle = "#a7805d";
+    c.strokeStyle = "#685741";
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.roundRect(0, 0, width, height - 1, 6);
+    c.fill(); c.stroke();
+    for (let i = 0; i < 4; i++) {
+      const row = 11 + i * 12;
+      c.fillStyle = i % 2 ? "#937257" : "#99785b";
+      c.beginPath();
+      c.moveTo(6, row + 4);
+      c.bezierCurveTo(38, row - 4, 90, row + 3, width - 6, row - 4);
+      c.quadraticCurveTo(width - 22, row + 4, 6, row + 6);
+      c.fill();
+      line(c, 8, row + 6, width - 9, row + 1, "#bd9a72", .9);
     }
-    if (crop) {
-      for (let i = 0; i < 14; i++) {
-        const xx = 6 + ((17 * i + Math.floor(x)) % 97),
-          yy = 19 + ((i * 13) % 49);
-        line(c, xx, yy, xx + 2.5, yy - 0.8, "#b39879", 0.7);
-        line(c, xx + 1, yy + 1, xx + 4, yy, "#6e5647", 0.7);
-      }
+    for (let i = 0; i < 32; i++) {
+      const px = 7 + rand() * (width - 15), py = 5 + rand() * (height - 12);
+      line(c, px, py, px + 2, py - .7, "#84694e", .7);
     }
-    if (crop?.status === "dead")
-      paint(c, "M11 15 l9 12 -4 7 8 11 m-5 -18 8 -2 M87 24 l-5 10 7 8 -3 9 m-4 -17 -7 1", null, "#6c5849", 1.3);
-    if (!crop) {
-      for (const xx of [13, 34, 70, 93]) {
-        line(c, xx, 53, xx - 3, 47, "#687c5d", 1);
-        line(c, xx, 53, xx + 2, 49, "#738363", 1);
-      }
-    } else {
-      c.save();
-      c.translate(w / 2, h - 29);
-      root.BirdRush.art.crop(c, crop.cropType, progress, crop.status === "dead", Math.sin(time * 2 + x));
-      c.restore();
-      for (const [yy, value, color] of [
-        [6, progress / 100, "#a8bb89"],
-        [11, crop.hp / crop.maxHp, crop.hp <= 1 ? "#d89477" : "#e1bc7b"],
-      ]) {
-        line(c, 8, yy, w - 8, yy, "#544b3e", 2.8);
-        if (value > 0) line(c, 8, yy, 8 + (w - 16) * value, yy, color, 2.2);
-      }
-    }
-    const label = !crop
-      ? "Click to Plant"
-      : crop.status === "dead"
-        ? "Replant"
-        : ({ shield_berry: "Berry ", golden_carrot: "Gold " }[crop.cropType] || "") + progress + "%";
-    c.textAlign = "center";
-    c.font = "bold 11px Georgia, serif";
-    const tw = c.measureText(label).width + 12,
-      cy = crop ? h - 8 : h / 2;
-    c.fillStyle = "#f3e7c8";
-    c.fillRect((w - tw) / 2, cy - 8, tw, 14);
-    c.fillStyle = "#39392e";
-    c.fillText(label, w / 2, cy + 3);
     c.restore();
   }
+  function plot(c, { x, y, width, height, plot }, progress, time, threatened) {
+    const crop = plot.crop;
+    c.save();
+    c.translate(x, y);
+    if (threatened) {
+      c.strokeStyle = "#ad593d";
+      c.lineWidth = 2.8 + Math.sin(time * 6) * .7;
+      c.setLineDash([7, 4]);
+      c.strokeRect(3, 3, width - 6, height - 7);
+      c.setLineDash([]);
+      paint(c, "M8 18 L14 6 L20 18Z", "#f7d393");
+      paint(c, "M14 10v4 M14 16v.4", null, ink, 1.3);
+    }
+    if (crop) {
+      const dead = crop.status === "destroyed";
+      for (const offset of [-36, 0, 36]) {
+        c.save();
+        c.translate(width / 2 + offset, 32 + (offset ? 2 : -2));
+        root.BirdRush.art.crop(c, crop.cropType, progress, dead, Math.sin(time * 2 + offset));
+        c.restore();
+      }
+      const label = dead ? "Clear" : crop.status === "ripe" ? "Harvest" : progress + "%";
+      c.fillStyle = dead ? "#efd8bf" : "#f5eccf";
+      c.fillRect(width / 2 - 23, height - 17, 46, 13);
+      c.fillStyle = "#463e31";
+      c.font = "bold 11px Georgia, serif";
+      c.textAlign = "center";
+      c.fillText(label, width / 2, height - 7);
+    }
+    c.restore();
+  }
+
   Object.assign(root.BirdRush.art, { createScenery, plot, line });
 })(globalThis);

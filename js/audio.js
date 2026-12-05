@@ -64,6 +64,10 @@
         tone(from, to, duration, shape);
         noise(hz, duration);
         if (tier === 4) noise(hz * .8, duration, .043);
+      } else if (type === "bark") {
+        tone(345, 145, .11, "triangle");
+        noise(1100, .065);
+        tone(300, 130, .085, "triangle", .14);
       } else if (type === "hit") {
         const pitch = 260 * 2 ** (Math.min(12, Math.max(0, combo - 1)) / 12);
         noise(840, .04);

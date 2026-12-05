@@ -218,6 +218,14 @@
 
     function itemCard(item, quantity, market) {
       const { element } = ui;
+      if (market && item.type === "seed") {
+        const price = item.buyPrice + (item.buyPrice === 1 ? " coin" : " coins");
+        const card = element("div", "item-card", root.BirdRush.art.picture(item.itemId),
+          element("div", "", element("h3", "", item.name), element("p", "", quantity + " in bag")),
+          action("Buy · " + price, "buySeed", item.itemId, storage.getCoins() < item.buyPrice));
+        card.dataset.seedPacket = "";
+        return card;
+      }
       const summary = item.type === "seed"
         ? "Farm supply · Plant in Farm Defense"
         : item.type === "buff"
@@ -230,9 +238,7 @@
         element("div", "", root.BirdRush.art.picture(item.itemId), element("h3", "", item.name), element("p", "", summary)),
         element("div", "item-value", element("strong", "", "x" + quantity),
           element("span", "", valueText)));
-      if (market && item.type === "seed") {
-        card.append(action("Buy seed · " + item.buyPrice + " coins", "buySeed", item.itemId, storage.getCoins() < item.buyPrice));
-      } else if (market) {
+      if (market) {
         const disabled = !quantity || !item.sellable;
         card.append(element("div", "item-actions", action("Sell One", "sellOne", item.itemId, disabled),
           action("Sell stack", "sellAll", item.itemId, disabled, "ghost-button")));
@@ -250,8 +256,11 @@
       const summary = element("div", "bag-summary", element("strong", "", total));
       if (market) summary.append(action("Sell All · " + value + " coins", "sellBag", "", value === 0));
       summary.append(market ? action("Gun Shop", "openShop", "") : action("Go to Market", "openMarket", ""));
-      els.menuContent.replaceChildren(summary, element("div", "item-list",
-        ...(market ? config.marketItems : storage.getVisibleMarketItems(bag)).map(item => itemCard(item, bag[item.itemId] || 0, market))));
+      const cards = items => element("div", "item-list", ...items.map(item => itemCard(item, bag[item.itemId] || 0, market)));
+      if (market) {
+        els.menuContent.replaceChildren(summary, element("h3", "", "Seeds"), cards(config.marketItems.filter(item => item.type === "seed")),
+          element("h3", "", "Sell your harvest & loot"), cards(config.marketItems.filter(item => item.type !== "seed")));
+      } else els.menuContent.replaceChildren(summary, cards(storage.getVisibleMarketItems(bag)));
     }
 
     const menuRenderers = {

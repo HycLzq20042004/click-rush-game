@@ -161,13 +161,11 @@
         game.selectedBuff = els.buffSelect.value;
         ui.updateLoadoutDisplay();
       });
-      on(els.cropSelect, "change", () => {
-        game.selectedCrop = els.cropSelect.value || "carrot";
-        if (els.farmActiveCrop) els.farmActiveCrop.value = els.cropSelect.value;
-      });
-      on(els.farmActiveCrop, "change", () => {
-        game.selectedCrop = els.farmActiveCrop.value || "carrot";
-        if (els.cropSelect) els.cropSelect.value = els.farmActiveCrop.value;
+      on(els.farmSeeds, "click", event => {
+        const button = event.target.closest("[data-seed]");
+        if (!button) return;
+        game.selectedCrop = button.dataset.seed;
+        for (const seed of els.farmSeeds.children) seed.setAttribute("aria-pressed", String(seed === button));
       });
       on(els.touchReload, "click", () => modes.hunting.manualReload());
       on(els.touchPause, "click", togglePause);
@@ -220,7 +218,11 @@
       } else {
         on(window, "resize", () => modes.renderer.resizeCanvas());
       }
-      on(document, "visibilitychange", () => audio.handleVisibilityChange());
+      on(window, "pagehide", () => modes.farm.save());
+      on(document, "visibilitychange", () => {
+        if (document.hidden) modes.farm.save();
+        audio.handleVisibilityChange();
+      });
 
       on(els.clearLeaderboardButton, "click", () => {
         const label = stateApi.getDifficulty().label;
@@ -292,6 +294,7 @@
         } else if ("mixerMute" in d) {
           toggleMute();
         } else if ("exportSave" in d) {
+          modes.farm.save();
           copyText(storage.exportSave(), els.menuContent.querySelector("[data-save-code]"), "Save code copied");
         } else if ("importSave" in d) {
           if (game.running) {
@@ -404,6 +407,7 @@
         ui.renderCurrentMenu();
       });
       on(window, "beforeunload", () => {
+        modes.farm.save();
         controller.abort();
         observer?.disconnect();
         clearTimeout(ui.showToast.timerId);

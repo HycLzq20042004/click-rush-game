@@ -64,10 +64,10 @@
       crop(c, id, 100, false);
       return;
     }
-    if (id === "gold_seed" || id === "berry_seed") {
+    if (["carrot_seed", "gold_seed", "berry_seed"].includes(id)) {
       paint(c, "M-11 -12 L9 -14 L14 13 L-9 16Z", "#d8c49a");
       paint(c, "M-10 -8 L10 -11 M-8 11 L12 8", null, "#9d886d", 1);
-      oval(c, -1, 1, 3.4, 6, id === "gold_seed" ? "#bf934b" : "#81849c", 0.6);
+      oval(c, -1, 1, 3.4, 6, id === "gold_seed" ? "#bf934b" : id === "carrot_seed" ? "#bc7648" : "#81849c", 0.6);
       paint(c, "M-2 4 q0 -4 3 -6", null, cream, 0.9);
       return;
     }
@@ -135,6 +135,7 @@
     "shield_berry",
     "gold_seed",
     "berry_seed",
+    "carrot_seed",
     "wing",
   ];
   root.BirdRush.plates = { ids, illustration };

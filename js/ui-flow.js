@@ -1,6 +1,6 @@
 (function (root) {
   function createFlow(context, ui) {
-    const { config, stateApi, storage, modes, els, modeButtons, game, pk, farm } = context;
+    const { config, stateApi, storage, modes, els, modeButtons, game, pk } = context;
     const DEFAULT_TITLE = "Bird Rush";
 
     // ---------- Overlay / mode flow ----------
@@ -14,7 +14,7 @@
               ? `Starting in ${pk.countdownRemaining || 3}s`
               : pk.ready ? "Waiting Lobby (Ready)" : "Open Waiting Lobby"
             : "Ready for PK"
-        : mode === "farm" ? "Start Farm" : "Start";
+        : mode === "farm" ? "Enter Farm" : "Start";
       ui.setText(els.startButton, label);
     }
 
@@ -34,10 +34,6 @@
         income.textContent = "+" + coins + " coins (" + game.flockCoins + " flock · " +
           game.comboCoins + " combo · " + game.taskRewardCoins + " daily) · Loot worth " +
           storage.bagTotalValue(game.lootEarnedThisRun) + " coins at Market";
-      } else if (mode === "farm") {
-        const marketValue = storage.bagTotalValue(farm.harvest);
-        income.textContent = "+" + farm.earnings + (farm.earnings === 1 ? " harvest coin" : " harvest coins") +
-          " · Harvest worth " + marketValue + " coins at Market";
       } else if (mode === "pk") {
         const paid = pk.match.earnings;
         income.textContent = "+" + paid + (paid === 1 ? " coin" : " coins") + " from confirmed kills · Loot paid directly";
@@ -90,7 +86,6 @@
         button.classList.toggle("active", selected);
         button.setAttribute("aria-pressed", String(selected));
       });
-      if (farm.phase === "ended") stateApi.resetFarm();
       if (!pk.match.active && pk.match.phase !== "idle") stateApi.resetPkMatch(pk.match.players);
       game.viewMode = mode;
       resetOverlayToMenu();
@@ -119,7 +114,6 @@
 
     function backToMenu() {
       if (!pk.match.active) stateApi.resetPkMatch(pk.match.players);
-      if (farm.phase === "ended") stateApi.resetFarm();
       game.viewMode = game.selectedMode;
       resetOverlayToMenu();
       updateStartButtonLabel();
@@ -187,31 +181,6 @@
       ui.finishChallengeRun();
     }
 
-    function showFarmResults(reason) {
-      const totalShots = farm.runHits + farm.runMisses;
-      const accuracy = totalShots > 0 ? Math.round((farm.runHits / totalShots) * 100) : 0;
-      if (reason !== "quit") context.audio.playResult(Object.values(farm.harvest).some(count => count > 0));
-      showSettlement("farm", [
-        ["Harvested", Object.values(farm.harvest).reduce((sum, n) => sum + n, 0)],
-        ["Birds defeated", farm.birdsDefeated], ["Coins earned", "+" + farm.earnings]
-      ]);
-      const harvest = storage.formatLootList(farm.harvest, "No crops");
-      els.resultDetails.hidden = true;
-      els.resultDetails.open = false;
-      els.resultPanel.classList.add("hidden");
-      els.pkResultActions.classList.remove("hidden");
-      els.startButton.classList.add("hidden");
-      ui.setText(els.restartPkButton, "Play Again");
-      ui.setText(els.overlayTitle, reason === "quit" ? "Farm Run Ended" : "Farm Defense Complete");
-      ui.setText(
-        els.overlayText,
-        `Harvested: ${harvest}. ` +
-          `Lost crops ${farm.lostCrops}, birds defeated ${farm.birdsDefeated}, best combo x${farm.bestCombo}, accuracy ${accuracy}%.`,
-      );
-      els.overlay.classList.remove("hidden");
-      els.overlay.scrollTop = 0;
-    }
-
     function showPkResults() {
       const winner = pk.match.winner;
       const draw = !winner || winner === "Draw";
@@ -252,7 +221,6 @@
       backToMenu,
       showPkLobbyWaiting,
       showHuntingResults,
-      showFarmResults,
       showPkResults,
     };
   }

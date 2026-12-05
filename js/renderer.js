@@ -103,7 +103,7 @@
       ctx.save();
       ctx.scale(((bird.direction >= 0 ? 1 : -1) * r) / 19, r / 19);
       const flap = (held ? bird.stillFlap : bird.flap) || 0;
-      if (game.viewMode === "pk" && !bird.hitFlash) pkSprite(kind, flap);
+      if ((game.viewMode === "pk" || game.viewMode === "farm") && !bird.hitFlash) pkSprite(kind, flap);
       else art.bird(ctx, kind, flap, bird.hitFlash);
       ctx.restore();
       if (!falling && bird.hp > 0) {
@@ -352,26 +352,24 @@
 
     function drawFarmScene() {
       drawBackground("farm");
-      for (const item of farmApi.farmPlotRects())
-        art.plot(ctx, item, farmApi.cropProgress(item.plot.crop), reducedMotion.matches ? 0 : farm.elapsedSec);
+      const time = reducedMotion.matches ? 0 : farm.elapsedSec;
+      for (const item of farmApi.farmPlotRects()) {
+        const threatened = farm.birds.some(b => b.plot === item.plot.index && b.cropId === item.plot.crop?.id &&
+          (b.stage === "warning" || b.stage === "dive"));
+        art.plot(ctx, item, farmApi.cropProgress(item.plot.crop), time, threatened);
+      }
+      art.farmDog(ctx, farm.dog, time);
+      if (farm.dog.bubble) {
+        ctx.save();
+        ctx.font = "bold 12px Georgia, serif";
+        const width = ctx.measureText(farm.dog.bubble).width + 16;
+        const x = Math.max(4, Math.min(LOGICAL_WIDTH - width - 4, farm.dog.x - width / 2));
+        plate(x, 186, width, 22);
+        ctx.fillStyle = ink;
+        ctx.fillText(farm.dog.bubble, x + 9, 201);
+        ctx.restore();
+      }
       actors(farm.birds);
-      ctx.save();
-      plate(10, 10, 248, 50);
-      plate(523, 10, 187, 31);
-      ctx.fillStyle = ink;
-      ctx.font = "bold 16px Georgia, serif";
-      ctx.fillText("Farm Defense  ·  " + farm.timeLeft + "s", 24, 31);
-      const harvested = Object.values(farm.harvest).reduce((sum, n) => sum + n, 0);
-      ctx.font = "12px Georgia, serif";
-      ctx.fillText(
-        "Harvest ×" + harvested + "   |   Lost " + farm.lostCrops + "   |   Birds " + farm.birdsDefeated,
-        24,
-        49,
-      );
-      ctx.textAlign = "right";
-      ctx.font = "bold 13px Georgia, serif";
-      ctx.fillText(stateApi.getEquippedWeapon().name + "  ·  " + stateApi.getPowerStatus(), 699, 31, 163);
-      ctx.restore();
       drawCrosshair();
     }
 

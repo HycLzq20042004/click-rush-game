@@ -8,7 +8,7 @@
     const ids = [
       "challengeInvite", "challengeBrief", "acceptChallenge", "challengeResult", "challengeName",
       "shareChallenge", "replayChallenge", "challengeFallback", "ghostStatus",
-      "settingsTemplate", "buffSelect", "buffNotice", "cropSelect", "farmActiveCrop", "touchTools", "touchPause", "touchReload", "inviteButton", "inviteFallback",
+      "settingsTemplate", "buffSelect", "buffNotice", "farmTools", "farmSeeds", "touchTools", "touchPause", "touchReload", "inviteButton", "inviteFallback",
       "scoreLabel", "score", "time", "best", "combo", "powerStatus", "overlay", "overlayTitle", "overlayText",
       "startButton", "restartPkButton", "backToMenuButton", "pkResultActions", "restartButton",
       "pauseButton", "quitButton", "leaderboardList", "leaderboardTitle", "clearLeaderboardButton", "playerNameInput",

@@ -10,30 +10,21 @@
   root.BirdRush = root.BirdRush || {};
   root.BirdRush.farmModule = exportsObj;
 })(typeof globalThis !== "undefined" ? globalThis : window, function (config) {
-  const { LOGICAL_WIDTH, LOGICAL_HEIGHT, farmConfig } = config;
+  const { LOGICAL_WIDTH, farmConfig } = config;
 
   function cropProgress(crop) {
     if (!crop) return 0;
-    if (crop.status === "mature" || crop.status === "harvested") return 100;
-    return Math.min(100, Math.floor((crop.elapsedSec / crop.growTime) * 100));
+    if (crop.status === "ripe") return 100;
+    return Math.min(100, Math.floor(crop.elapsedSec / crop.growTime * 100));
   }
 
+  const beds = Array.from({ length: farmConfig.FARM_PLOT_COUNT }, (_, i) => ({
+    x: 128 + (i % 3) * 157, y: 262 + Math.floor(i / 3) * 70, width: 148, height: 61,
+  }));
+  const layouts = new WeakMap();
   function computeFarmPlotRects(plots) {
-    const gap = 10;
-    const count = farmConfig.FARM_PLOT_COUNT;
-    const plotWidth = Math.min(112, (LOGICAL_WIDTH - gap * (count + 1)) / count);
-    const plotHeight = 78;
-    const totalWidth = plotWidth * count + gap * (count - 1);
-    const startX = (LOGICAL_WIDTH - totalWidth) / 2;
-    const y = LOGICAL_HEIGHT - plotHeight - 14;
-
-    return plots.map((plot, index) => ({
-      plot,
-      x: startX + index * (plotWidth + gap),
-      y,
-      width: plotWidth,
-      height: plotHeight,
-    }));
+    if (!layouts.has(plots)) layouts.set(plots, plots.map((plot, i) => ({ ...beds[i], plot })));
+    return layouts.get(plots);
   }
 
   function createFarmMode(deps) {
@@ -44,62 +35,53 @@
       return computeFarmPlotRects(farm.plots);
     }
 
-    function plotCenter(plotId) {
-      const found = farmPlotRects().find((item) => item.plot.id === plotId);
-      if (!found) return { x: LOGICAL_WIDTH / 2, y: LOGICAL_HEIGHT - 50 };
-      return { x: found.x + found.width / 2, y: found.y + found.height / 2 };
+    function plotCenter(plot) {
+      const bed = beds[plot.index];
+      return { x: bed.x + bed.width / 2, y: bed.y + bed.height / 2 };
     }
 
-    function liveCropPlots() {
-      return farm.plots.filter(
-        (plot) => plot.crop && plot.crop.status === "growing",
-      );
+    const pet = farmConfig.pets[farmConfig.activePet];
+    function live(plot) {
+      return plot.crop?.status === "growing" || plot.crop?.status === "ripe";
     }
-
-    function plantCarrot(plot, replanted = false) {
-      if (!farm.active || farm.phase !== "playing") return false;
-      if (plot.crop && plot.crop.status !== "dead") return false;
-
-      const special = config.specialCrops[game.selectedCrop];
-      const consumed = Boolean(special && storage.consumeItem(special.seed));
-      const cropType = consumed ? game.selectedCrop : "carrot";
-      const cropName = config.getMarketItem(cropType).name;
-      const exhaustedSelected = Boolean(special && (!consumed || !(storage.getHuntingBag()[special.seed] > 0)));
-      if (exhaustedSelected) game.selectedCrop = "carrot";
-      plot.crop = {
-        id: `carrot-${farm.nextCropId++}`,
-        cropType,
-        growth: 0,
-        elapsedSec: 0,
-        growTime: config.specialCrops[cropType]?.growTime || farmConfig.CARROT_GROW_TIME,
-        hp: farmConfig.CARROT_HP,
-        maxHp: farmConfig.CARROT_HP,
-        status: "growing",
-      };
-      const center = plotCenter(plot.id);
-      stateApi.addFloatingText(replanted ? "Replanted!" : "Planted!", center.x, center.y - 26, replanted ? "#ffe066" : "#86efac");
-      stateApi.emit("soil",center.x,center.y,7);
+    function save() {
+      if (!farm.active) return;
+      storage.saveField({
+        plots: farm.plots.map(({ crop }) => crop
+          ? { cropType: crop.cropType, status: crop.status, elapsedSec: crop.elapsedSec } : { status: "empty" }),
+        calmLeft: farm.calmLeft,
+      });
+    }
+    function plantCrop(plot) {
+      if (!farm.active || plot.crop) return false;
+      const cropType = game.selectedCrop;
+      const variety = config.farmCrops[cropType];
+      if (!variety || !storage.consumeItem(variety.seed)) {
+        ui.showToast("No seeds — buy in Market", "");
+        return false;
+      }
+      plot.crop = { id: farm.nextCropId++, cropType, elapsedSec: 0, growTime: variety.growTime, status: "growing" };
+      save();
+      const center = plotCenter(plot);
+      stateApi.emit("soil", center.x, center.y, 7);
       audio.playSound("plant");
-      const toastMsg = special && !consumed
-        ? `Out of ${special.name} seeds — planted Carrot`
-        : exhaustedSelected
-          ? `${cropName} planted (last seed — switched to Carrot)`
-          : `${cropName} planted`;
-      ui.showToast(toastMsg, "");
+      const last = !storage.getHuntingBag()[variety.seed];
+      ui.showToast(variety.name + (last ? " planted · last seed" : " planted"), "");
       ui.refreshFarmOptions?.();
       return true;
     }
 
     function harvestCrop(plot) {
       const crop = plot.crop;
-      if (!crop || crop.status !== "mature") return;
-      crop.status = "harvested";
+      if (!crop || crop.status !== "ripe") return;
+
       if (crop.cropType === "carrot") farm.harvestedCarrot += 1;
       farm.harvest[crop.cropType] = (farm.harvest[crop.cropType] || 0) + 1;
       storage.addLootToBag({ [crop.cropType]: 1 });
       const name = config.getMarketItem(crop.cropType).name;
       plot.crop = null;
-      const center = plotCenter(plot.id);
+      save();
+      const center = plotCenter(plot);
       stateApi.addFloatingText(`+1 ${name}!`, center.x, center.y - 28, "#86efac");
       stateApi.emit("soil",center.x,center.y,8);
       farm.earnings += storage.addCoins(config.economy.harvestCoins);
@@ -112,49 +94,55 @@
       if (crop.cropType === "shield_berry") ui.unlockAchievement("berry-harvest");
     }
 
-    function damageCrop(plot, expectedCropId, damage = farmConfig.FARM_BIRD_DAMAGE) {
-      const crop = plot?.crop;
-      if (!crop || crop.status !== "growing") return;
-      if (expectedCropId && crop.id !== expectedCropId) return;
-      crop.hp = Math.max(0, crop.hp - damage);
-      const center = plotCenter(plot.id);
-      if (crop.hp <= 0) {
-        crop.status = "dead";
-        farm.lostCrops += 1;
-        stateApi.addFloatingText("Crop Lost!", center.x, center.y - 26, "#ff8090");
-        const lostName = config.getMarketItem(crop.cropType)?.name || "Crop";
-        ui.showToast(`${lostName} was lost — click plot to replant`, "");
-      } else {
-        stateApi.addFloatingText(`-${damage} HP`, center.x, center.y - 24, "#fde047");
-      }
+    function damageCrop(plot, expectedCropId) {
+      if (!plot || !live(plot) || plot.crop.id !== expectedCropId) return false;
+      plot.crop.status = "destroyed";
+      farm.lostCrops++;
+      const center = plotCenter(plot);
+      stateApi.emit("leaf", center.x, center.y, 7);
+      stateApi.createFeathers({ ...center, color: "#9e9360" });
+      stateApi.addFloatingText("Crop lost", center.x, center.y - 17, "#99462d");
+      audio.playSound("hazard");
+      save();
+      return true;
     }
 
-    function makeFarmBird() {
-      const targets = liveCropPlots();
-      if (targets.length === 0) return null;
-      const targetPlot = targets[Math.floor(Math.random() * targets.length)];
-      const target = plotCenter(targetPlot.id);
-      const radius = 18;
-      const direction = Math.random() > 0.5 ? 1 : -1;
-
-      return {
-        id: `farm-bird-${farm.nextBirdId++}`,
-        x: direction > 0 ? -radius : LOGICAL_WIDTH + radius,
-        y: 48 + Math.random() * (LOGICAL_HEIGHT * 0.44),
-        targetX: target.x,
-        targetY: target.y,
-        targetPlotId: targetPlot.id,
-        targetCropId: targetPlot.crop.id,
-        hp: farmConfig.FARM_BIRD_HP,
-        maxHp: farmConfig.FARM_BIRD_HP,
-        damage: farmConfig.FARM_BIRD_DAMAGE,
-        speed: farmConfig.FARM_BIRD_SPEED + Math.random() * 0.35,
-        radius,
-        direction,
-        flap: Math.random() * Math.PI * 2,
-        color: "#64748b",
-        hitFlash: 0,
-      };
+    function spawnBird(stray, index) {
+      const spec = farmConfig.raiders[stray ? 0 : index % farmConfig.raiders.length];
+      const direction = Math.random() < .5 ? -1 : 1;
+      const perchX = 60 + Math.random() * 600;
+      const perchY = 58 + Math.random() * 126;
+      farm.birds.push({ id: farm.nextBirdId++, stray, stage: "approach", age: 0, direction,
+        x: direction > 0 ? -24 : LOGICAL_WIDTH + 24, y: perchY - 20, perchX, perchY,
+        duration: 1.5 + Math.random() * 1.3, survey: 1.2 + index * .48, dive: spec.dive, radius: spec.radius, hp: spec.hp,
+        maxHp: spec.hp, color: config.birdColor(spec.species), flap: Math.random() * 6, hitFlash: 0 });
+    }
+    function launchWave() {
+      farm.raid = true;
+      farm.remaining = farmConfig.waveSize;
+      farm.repelled = 0;
+      farm.spawnCooldown = 0;
+      farm.birds.forEach(b => { b.stage = "flee"; });
+      audio.playSound("bark");
+    }
+    function finishWave() {
+      if (farm.repelled === farmConfig.waveSize) {
+        storage.addCoins(farmConfig.waveCoins);
+        let reward = "Wave Defense Bonus · +" + farmConfig.waveCoins + " coins";
+        if (Math.random() < farmConfig.seedChance) {
+          const seed = Math.random() < .5 ? "gold_seed" : "berry_seed";
+          storage.addLootToBag({ [seed]: 1 });
+          storage.recordCareer({ seeds: 1 }, ui.unlockAchievement);
+          reward += " + " + config.getMarketItem(seed).name;
+        }
+        ui.showToast(reward, "");
+        ui.refreshWallet?.();
+        ui.refreshFarmOptions?.();
+        audio.playSound("achievement");
+      }
+      farm.raid = false;
+      farm.calmLeft = farmConfig.calmSeconds;
+      save();
     }
 
     function startFarmDefense() {
@@ -162,7 +150,12 @@
       stateApi.resetFarm();
       farm.active = true;
       farm.phase = "playing";
-      farm.spawnCooldown = 0.9;
+      const field = storage.loadField();
+      farm.calmLeft = field.calmLeft;
+      field.plots.forEach((saved, i) => {
+        if (saved.status !== "empty") farm.plots[i].crop = { ...saved, id: farm.nextCropId++,
+          growTime: config.farmCrops[saved.cropType].growTime };
+      });
 
       game.activeMode = "farm";
       game.viewMode = "farm";
@@ -177,95 +170,137 @@
       startLoop();
     }
 
-    function updateFarmBirds(dt) {
-      const step60 = dt * 60;
-      const activeTargets = liveCropPlots();
+    function updateBird(bird, dt) {
+      bird.flap += dt * 13;
+      bird.hitFlash = Math.max(0, bird.hitFlash - dt * 60);
+      bird.age += dt;
+      if (bird.stage === "flee") {
+        bird.x += bird.direction * dt * 260;
+        bird.y -= dt * 100;
+        return bird.y > -35 && bird.x > -60 && bird.x < LOGICAL_WIDTH + 60;
+      }
+      if (bird.stage === "approach") {
+        const t = Math.min(1, bird.age / bird.duration);
+        const entry = bird.direction > 0 ? -24 : LOGICAL_WIDTH + 24;
+        bird.x = entry + (bird.perchX - entry) * t;
+        bird.y = bird.perchY - 20 * (1 - t) + Math.sin(t * Math.PI) * 12;
+        if (bird.stray || t < 1) return true;
+        bird.stage = "survey";
+        bird.age = 0;
+      } else if (bird.stage === "survey") {
+        bird.x = bird.perchX + Math.sin(bird.age * 1.4) * 16;
+        bird.y = bird.perchY + Math.sin(bird.age * 2) * 7;
+        if (bird.age < bird.survey) return true;
+        bird.perchX = bird.x;
+        bird.perchY = bird.y;
+        const targets = farm.plots.filter(live);
+        if (!targets.length) { bird.stage = "flee"; return true; }
+        const target = targets[Math.floor(Math.random() * targets.length)];
+        bird.plot = target.index;
+        bird.cropId = target.crop.id;
+        bird.stage = "warning";
+        bird.age = 0;
+      } else if (bird.stage === "warning") {
+        if (bird.age >= 0.95) { bird.stage = "dive"; bird.age = 0; }
+      } else if (bird.stage === "dive") {
+        const plot = farm.plots[bird.plot], bed = beds[bird.plot];
+        const t = Math.min(1, bird.age / bird.dive);
+        bird.direction = bird.perchX < bed.x + bed.width / 2 ? 1 : -1;
+        bird.x = bird.perchX + (bed.x + bed.width / 2 - bird.perchX) * t;
+        bird.y = bird.perchY + (bed.y + bed.height / 2 - bird.perchY) * t * t;
+        if (t === 1) { damageCrop(plot, bird.cropId); return false; }
+      }
+      return true;
+    }
 
-      farm.birds.forEach((bird) => {
-        // Verify original target crop still exists; if not, retarget or depart
-        const assignedPlot = farm.plots.find((p) => p.id === bird.targetPlotId);
-        const validOriginal =
-          assignedPlot?.crop &&
-          assignedPlot.crop.status === "growing" &&
-          assignedPlot.crop.id === bird.targetCropId;
-
-        if (!validOriginal) {
-          if (activeTargets.length > 0) {
-            const nextPlot = activeTargets[Math.floor(Math.random() * activeTargets.length)];
-            const center = plotCenter(nextPlot.id);
-            bird.targetPlotId = nextPlot.id;
-            bird.targetCropId = nextPlot.crop.id;
-            bird.targetX = center.x;
-            bird.targetY = center.y;
-          } else {
-            // No live crops left: fly off screen safely
-            bird.targetCropId = null;
-            bird.targetX = bird.direction > 0 ? LOGICAL_WIDTH + 60 : -60;
-            bird.targetY = 60;
-          }
+    function updateDog(dt, oldSeconds, planted) {
+      const dog = farm.dog;
+      const seconds = Math.ceil(farm.calmLeft);
+      const alert = farm.raid || (planted && seconds <= farmConfig.warningSeconds);
+      dog.barkLeft = Math.max(0, dog.barkLeft - dt);
+      const stray = farm.birds.find(b => b.stray && b.stage === "approach");
+      if (alert && stray) {
+        for (const b of farm.birds) if (b.stray) b.stage = "flee";
+        audio.playSound("bark");
+      }
+      if (!alert && stray && stray.age >= .75) {
+        dog.pose = "chase";
+        const target = Math.max(55, Math.min(665, stray.x));
+        dog.direction = target >= dog.x ? 1 : -1;
+        dog.x += dog.direction * Math.min(Math.abs(target - dog.x), pet.chaseSpeed * dt);
+        if (Math.abs(target - dog.x) < 30) {
+          farm.birds.filter(b => b.stray).forEach(b => { b.stage = "flee"; b.direction = dog.direction; });
+          dog.barkLeft = 1.3;
+          audio.playSound("bark");
         }
-
-        const dx = bird.targetX - bird.x;
-        const dy = bird.targetY - bird.y;
-        const distance = Math.max(1, Math.hypot(dx, dy));
-        bird.direction = dx >= 0 ? 1 : -1;
-        bird.x += (dx / distance) * bird.speed * step60;
-        bird.y += (dy / distance) * bird.speed * step60;
-        bird.flap += 0.24 * step60;
-        bird.hitFlash = Math.max(0, (bird.hitFlash || 0) - step60);
-
-        if (distance <= bird.radius + 8) {
-          if (bird.targetCropId) {
-            const plot = farm.plots.find((item) => item.id === bird.targetPlotId);
-            damageCrop(plot, bird.targetCropId, bird.damage);
-          }
-          bird.done = true;
-        }
-      });
-
-      farm.birds = farm.birds.filter((bird) => !bird.done);
+      } else if (alert) {
+        dog.pose = "alert";
+        if (seconds !== oldSeconds && (seconds <= 3 || seconds % 3 === 0)) audio.playSound("bark");
+      } else if (dog.barkLeft > 0) dog.pose = "chase";
+      else if (farm.elapsedSec % 9 > 6) dog.pose = "sit";
+      else {
+        dog.pose = "patrol";
+        if (dog.x <= 70 || dog.x >= 650) dog.direction = dog.x <= 70 ? 1 : -1;
+        dog.x += dog.direction * 36 * dt;
+      }
+      dog.bubble = farm.raid ? "Guard the field!" : alert ? (seconds <= 3 ? seconds + "!" : "Big Flock in " + seconds + "s!")
+        : dog.barkLeft > 0 ? "Woof!" : "";
     }
 
     function updateFarm(dt) {
       huntingApi.updateReload(dt);
       stateApi.updateSharedEffects(dt);
-
-      const prevTimeLeft = farm.timeLeft;
+      const previous = Math.floor(farm.elapsedSec);
+      const oldSeconds = Math.ceil(farm.calmLeft);
+      const wasRaid = farm.raid;
       farm.elapsedSec += dt;
-      farm.timeLeft = Math.max(0, Math.ceil(farmConfig.FARM_ROUND_TIME - farm.elapsedSec));
-
-      let panelDirty = farm.timeLeft !== prevTimeLeft;
-
-      farm.plots.forEach((plot) => {
+      let planted = false;
+      for (const plot of farm.plots) {
+        if (!live(plot)) continue;
+        planted = true;
         const crop = plot.crop;
-        if (!crop || crop.status !== "growing") return;
-        crop.elapsedSec += dt;
-        crop.growth = cropProgress(crop);
-        if (crop.growth >= 100) {
-          crop.status = "mature";
-          harvestCrop(plot);
-          panelDirty = true;
+        if (crop.status === "growing") {
+          crop.elapsedSec = Math.min(crop.growTime, crop.elapsedSec + dt);
+          if (crop.elapsedSec >= crop.growTime) { crop.status = "ripe"; save(); }
         }
-      });
-
-      farm.spawnCooldown -= dt;
-      if (farm.spawnCooldown <= 0) {
-        const bird = makeFarmBird();
-        if (bird) farm.birds.push(bird);
-        farm.spawnCooldown = farmConfig.FARM_BIRD_SPAWN_INTERVAL;
       }
-
-      const prevLost = farm.lostCrops;
-      updateFarmBirds(dt);
-      if (farm.lostCrops !== prevLost) panelDirty = true;
-
-      if (panelDirty) {
+      if (!farm.raid) {
+        if (planted) farm.calmLeft = Math.max(0, farm.calmLeft - dt);
+        if (planted && !farm.calmLeft) launchWave();
+        else {
+          farm.strayLeft -= dt;
+          if (farm.strayLeft <= 0) {
+            if ((!planted || farm.calmLeft > farmConfig.warningSeconds) && !farm.birds.some(b => b.stray)) {
+              spawnBird(true, 0);
+              if (Math.random() < .5) spawnBird(true, 1);
+            }
+            farm.strayLeft = pet.strayInterval;
+          }
+        }
+      }
+      if (farm.raid && !planted) {
+        farm.remaining = 0;
+        for (const bird of farm.birds) bird.stage = "flee";
+        finishWave();
+      }
+      if (farm.raid) {
+        farm.spawnCooldown -= dt;
+        if (farm.remaining && farm.spawnCooldown <= 0) {
+          const batch = Math.min(farm.remaining, farmConfig.batchSize);
+          for (let i = 0; i < batch; i++) {
+            spawnBird(false, farmConfig.waveSize - farm.remaining);
+            farm.remaining--;
+          }
+          farm.spawnCooldown = farmConfig.batchInterval;
+        }
+      }
+      updateDog(dt, oldSeconds, planted);
+      farm.birds = farm.birds.filter(b => updateBird(b, dt));
+      if (farm.raid && !farm.remaining && !farm.birds.some(b => !b.stray)) finishWave();
+      if (previous !== Math.floor(farm.elapsedSec) || wasRaid !== farm.raid) {
+        if (planted && previous !== Math.floor(farm.elapsedSec)) save();
         ui.renderFarmPanel();
         ui.updateHud();
-      }
-
-      if (farm.timeLeft <= 0) {
-        endFarmDefense("timeout");
       }
     }
 
@@ -294,6 +329,7 @@
 
         if (birdHit.hp <= 0) {
           farm.birdsDefeated += 1;
+          if (farm.raid && !birdHit.stray) farm.repelled++;
           farm.birds = farm.birds.filter((bird) => bird !== birdHit);
           game.fallingBirds.push({
             ...birdHit,
@@ -320,12 +356,19 @@
       );
       if (plotHit) {
         if (!plotHit.plot.crop) {
-          plantCarrot(plotHit.plot, false);
+          plantCrop(plotHit.plot);
           ui.renderFarmPanel();
           return;
         }
-        if (plotHit.plot.crop.status === "dead") {
-          plantCarrot(plotHit.plot, true);
+        if (plotHit.plot.crop.status === "destroyed") {
+          plotHit.plot.crop = null;
+          save();
+          audio.playSound("plant");
+          ui.renderFarmPanel();
+          return;
+        }
+        if (plotHit.plot.crop.status === "ripe") {
+          harvestCrop(plotHit.plot);
           ui.renderFarmPanel();
           return;
         }
@@ -346,36 +389,22 @@
       ui.updateHud();
     }
 
-    function endFarmDefense(reason = "timeout") {
-      if (!farm.active) return;
-      farm.phase = "ended";
-      farm.active = false;
-      game.running = false;
-      game.paused = false;
-      game.activeMode = "idle";
-      game.viewMode = "farm";
-      cancelAnimationFrame(game.animationId);
-      game.animationId = null;
-      audio.stopMusic();
-      ui.showFarmResults(reason);
-      ui.renderFarmPanel();
-      ui.updateHud({ refreshLoadout: true });
-    }
-
     function quitFarm() {
       if (!farm.active) return;
-      endFarmDefense("quit");
+      save();
+      stopAllModes();
+      ui.backToMenu();
     }
 
     return {
       cropProgress,
       farmPlotRects,
-      plantCarrot,
+      plantCrop,
       damageCrop,
       startFarmDefense,
       updateFarm,
       clickFarm,
-      endFarmDefense,
+      save,
       quitFarm,
     };
   }

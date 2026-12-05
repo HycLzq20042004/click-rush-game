@@ -166,9 +166,11 @@ test("farm lifecycle: bird click priority over empty plot, dead crop replant, sa
   const originalCropId = plot0.plot.crop.id;
 
   // Damage plot 0 to death -> dead crop -> clicking plot 0 clears & replants
-  farm.damageCrop(plot0.plot, originalCropId, 3);
-  assert.equal(plot0.plot.crop.status, "dead");
+  farm.damageCrop(plot0.plot, originalCropId);
+  assert.equal(plot0.plot.crop.status, "destroyed");
   assert.equal(farmState.lostCrops, 1);
+  farm.clickFarm(plot0.x + 30, plot0.y + 30);
+  assert.equal(plot0.plot.crop, null);
 
   farm.clickFarm(plot0.x + plot0.width / 2, plot0.y + plot0.height / 2);
   assert.equal(plot0.plot.crop.status, "growing");
@@ -176,13 +178,16 @@ test("farm lifecycle: bird click priority over empty plot, dead crop replant, sa
 
   // Stale attack referencing old dead crop ID must NOT damage newly replanted carrot
   farm.damageCrop(plot0.plot, originalCropId, 2);
-  assert.equal(plot0.plot.crop.hp, config.farmConfig.CARROT_HP);
+  assert.equal(plot0.plot.crop.status, "growing");
+  assert.equal("hp" in plot0.plot.crop, false);
 
-  // Advance through the configured growing cycle: auto-harvests both carrots and saves to bag on quit
+  // Advance through the configured growing cycle: ripe crops stay in their beds until clicked
   for (let i = 0; i < config.farmConfig.CARROT_GROW_TIME * 2; i += 1) {
     farmState.birds = []; // clear spawned birds so we test pure growth/harvest
     farm.updateFarm(0.5);
   }
+  assert.equal(farmState.harvestedCarrot, 0);
+  for (const r of [plot0, plot1]) farm.clickFarm(r.x + 30, r.y + 30);
   assert.equal(farmState.harvestedCarrot, 2);
   farm.quitFarm();
   assert.equal(storage.getHuntingBag().carrot, 2);
@@ -534,11 +539,12 @@ test("rare seeds yield consumable crops, Bot and hunting buffs never apply to hu
   farm.startFarmDefense();
   for (const [i, crop] of ["golden_carrot", "shield_berry"].entries()) {
     game.selectedCrop = crop;
-    farm.plantCarrot(stateApi.farm.plots[i]);
+    farm.plantCrop(stateApi.farm.plots[i]);
     assert.equal(stateApi.farm.plots[i].crop.cropType, crop);
   }
   const growTime = Math.max(...Object.values(config.specialCrops).map(crop => crop.growTime));
   for (let i = 0; i <= Math.ceil(growTime / .05); i++) { stateApi.farm.birds = []; farm.updateFarm(0.05); }
+  for (const r of farm.farmPlotRects().slice(0, 2)) farm.clickFarm(r.x + 30, r.y + 30);
   assert.equal(storage.getCareer().harvests, 2);
   assert.ok(events.achievements.includes("first-harvest"));
   assert.ok(events.achievements.includes("golden-harvest"));
@@ -866,4 +872,75 @@ test("PK Waiting Lobby state machine: join, weapon sync & whitelist, ready lock/
     if (oldWindow === undefined) delete global.window;
     else global.window = oldWindow;
   }
+});
+
+test("nine permanent beds, one-time supplies and purchased seeds survive quit, save transfer and re-entry", () => {
+  const {stateApi: { farm: field, game }, storage, farm} = createStubEnv();
+  farm.startFarmDefense();
+  const beds = farm.farmPlotRects();
+  assert.equal(beds.length, 9);
+  assert.deepEqual([new Set(beds.map(r => r.x)).size, new Set(beds.map(r => r.y)).size], [3, 3]);
+  for (const r of beds) assert.ok(r.y >= 240 && r.x + r.width <= 720 && r.y + r.height <= 480);
+  storage.saveCoins(8);
+  assert.equal(storage.buySeed("gold_seed"), true);
+  assert.equal(storage.getCoins(), 3);
+  assert.equal(storage.getHuntingBag().carrot_seed, 3);
+  for (const plot of field.plots.slice(0, 3)) assert.ok(farm.plantCrop(plot));
+  assert.equal(farm.plantCrop(field.plots[3]), false);
+  assert.equal(storage.getHuntingBag().carrot_seed, undefined);
+  game.selectedCrop = "golden_carrot";
+  assert.ok(farm.plantCrop(field.plots[8]));
+  farm.updateFarm(.045);
+  farm.damageCrop(field.plots[1], field.plots[1].crop.id);
+  farm.quitFarm();
+  const saved = storage.loadField();
+  assert.equal(saved.plots[1].status, "destroyed");
+  assert.equal(saved.plots[8].cropType, "golden_carrot");
+  assert.equal(saved.plots[8].elapsedSec, .045);
+  assert.equal(saved.plots[4].status, "empty");
+  const target = createStubEnv();
+  assert.equal(target.storage.importSave(storage.exportSave()).ok, true);
+  assert.deepEqual(target.storage.loadField(), saved);
+  target.farm.startFarmDefense();
+  assert.equal(target.storage.getHuntingBag().carrot_seed, undefined);
+  assert.equal(target.stateApi.farm.calmLeft, saved.calmLeft);
+  assert.equal(target.stateApi.farm.plots[8].crop.elapsedSec, .045);
+});
+
+test("guard dog disperses strays, warns before the raid, and a defended wave pays only once", () => {
+  const {farm, stateApi: {farm: field, game}, storage, events} = createStubEnv();
+  farm.startFarmDefense();
+  const poses = new Set();
+  for (let i = 0; i < 1350; i++) { farm.updateFarm(.05); poses.add(field.dog.pose); }
+  assert.equal(field.calmLeft, config.farmConfig.calmSeconds);
+  assert.ok(field.active && poses.has("sit") && poses.has("patrol") && poses.has("chase"));
+  assert.ok(events.sounds.includes("bark"));
+  farm.plantCrop(field.plots[0]);
+  for (let i = 0; i < 340; i++) farm.updateFarm(.05);
+  assert.equal(field.dog.pose, "alert");
+  assert.match(field.dog.bubble, /Big Flock in/);
+  assert.equal(field.lostCrops, 0);
+  while (!field.raid) farm.updateFarm(.05);
+  const species = new Set(), before = storage.getCoins();
+  const original = Math.random;
+  try {
+    Math.random = () => .2;
+    for (let i = 0; field.raid && i < 320; i++) {
+      farm.updateFarm(.05);
+      for (const b of field.birds.slice()) {
+        if (b.stray) continue;
+        species.add(b.color);
+        game.ammo = 12;
+        game.weaponDamage = 3;
+        farm.clickFarm(b.x, b.y);
+      }
+    }
+  } finally { Math.random = original; }
+  assert.equal(species.size, 3);
+  assert.equal(field.birdsDefeated, config.farmConfig.waveSize);
+  assert.equal(field.raid, false);
+  assert.equal(storage.getCoins(), before + config.farmConfig.waveCoins);
+  assert.equal(storage.getHuntingBag().gold_seed, 1);
+  farm.updateFarm(.05);
+  assert.equal(storage.getCoins(), before + config.farmConfig.waveCoins);
 });

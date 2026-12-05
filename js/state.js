@@ -77,7 +77,12 @@
       active: false,
       phase: "idle",
       elapsedSec: 0,
-      timeLeft: farmConfig.FARM_ROUND_TIME,
+      calmLeft: farmConfig.calmSeconds,
+      raid: false,
+      remaining: 0,
+      repelled: 0,
+      strayLeft: 3,
+      dog: { x: 275, direction: 1, pose: "patrol", bubble: "", barkLeft: 0 },
       plots: Array.from({ length: farmConfig.FARM_PLOT_COUNT }, (_, index) => ({
         id: `plot-${index + 1}`,
         index,

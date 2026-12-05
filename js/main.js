@@ -29,6 +29,7 @@
     game.paused = false;
     game.activeMode = "idle";
     game.ghost = null;
+    if (farm.active) modes.farm.save();
     if (farm.active || farm.phase !== "idle") stateApi.resetFarm();
     if (pk.match.active || pk.match.phase !== "idle") stateApi.resetPkMatch(pk.match.players);
     stateApi.resetSharedEffects();
@@ -77,6 +78,7 @@
   storage.setFailureHandler(() => {
     ui.showToast("Saving is unavailable in this browser window.", "");
   });
+  storage.loadField();
   ui.restoreSettings();
   ui.initialRender();
   modes.renderer.resizeCanvas();

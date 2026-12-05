@@ -63,15 +63,24 @@
   };
 
   const farmConfig = {
-    FARM_ROUND_TIME: 60,
-    FARM_PLOT_COUNT: 5,
+    FARM_PLOT_COUNT: 9,
     CARROT_GROW_TIME: 31,
-    CARROT_HP: 3,
     CARROT_SELL_PRICE: 3,
-    FARM_BIRD_HP: 1,
-    FARM_BIRD_SPAWN_INTERVAL: 2.4,
-    FARM_BIRD_SPEED: 1.45,
-    FARM_BIRD_DAMAGE: 1,
+    starterSeeds: 3,
+    calmSeconds: 25,
+    warningSeconds: 10,
+    waveSize: 15,
+    batchSize: 5,
+    batchInterval: 1.25,
+    waveCoins: 8,
+    seedChance: 0.35,
+    raiders: [
+      { species: "sparrow", hp: 1, radius: 16, dive: 2.1 },
+      { species: "jay", hp: 1, radius: 14, dive: 1.8 },
+      { species: "eagle", hp: 3, radius: 23, dive: 2.4 },
+    ],
+    activePet: "farm_dog",
+    pets: { farm_dog: { name: "Farm Dog", strayInterval: 6, chaseSpeed: 210 } },
   };
 
   const genderOptions = {
@@ -125,7 +134,9 @@
       get effect() { return "Fast reload for " + this.reloadSeconds + "s"; } },
     shield_berry: { seed: "berry_seed", name: "Shield Berry", growTime: 26, sellPrice: 7, effect: "Protect one missed shot" },
   };
+  const farmCrops = { carrot: { seed: "carrot_seed", name: "Carrot", growTime: farmConfig.CARROT_GROW_TIME }, ...specialCrops };
   const marketItems = [
+    { itemId: "carrot_seed", name: "Carrot Seed", type: "seed", category: "farm", buyPrice: 1, sellable: false, sellPrice: 0 },
     ...Object.entries(specialCrops).flatMap(([id, crop]) => [
       { itemId: crop.seed, name: crop.name + " Seed", type: "seed", category: "farm", buyPrice: 5, sellable: false, sellPrice: 0 },
       { itemId: id, name: crop.name, type: "buff", category: "crop", sellable: true, sellPrice: crop.sellPrice },
@@ -243,6 +254,7 @@
     tutorialSeen: "bird-rush-tutorial-seen",
     coins: "bird-rush-coins",
     dailyState: "bird-rush-daily-state",
+    field: "bird-rush-field",
     huntingBag: "bird-rush-hunting-bag",
     inventory: "bird-rush-inventory",
     equippedWeapon: "bird-rush-equipped-weapon",
@@ -305,7 +317,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-pk11",
+    clientVersion: "2.4.0-farm1",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,
@@ -321,6 +333,7 @@
     comboReward,
     marketItems,
     specialCrops,
+    farmCrops,
     weaponCatalog,
     difficulties,
     flockRosters,

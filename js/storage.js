@@ -71,6 +71,20 @@
   const v2Schema = { ...saveSchema, career: validCareer };
   const currentSchema = { ...makeSaveSchema(settingsV3), career: validCareer, seenBadges: listOf(achievementIds) };
 
+  function freshField() {
+    return { plots: Array.from({ length: config.farmConfig.FARM_PLOT_COUNT }, () => ({ status: "empty" })),
+      calmLeft: config.farmConfig.calmSeconds };
+  }
+  function validPlot(plot) {
+    if (shape(plot, { status: oneOf(["empty"]) })) return true;
+    return shape(plot, { status: oneOf(["growing", "ripe", "destroyed"]),
+      cropType: oneOf(Object.keys(config.farmCrops)),
+      elapsedSec: n => Number.isFinite(n) && n >= 0 && n <= config.farmCrops[plot.cropType]?.growTime });
+  }
+  const validField = field => shape(field, {
+    plots: plots => Array.isArray(plots) && plots.length === config.farmConfig.FARM_PLOT_COUNT && plots.every(validPlot),
+    calmLeft: n => Number.isFinite(n) && n >= 0 && n <= config.farmConfig.calmSeconds,
+  });
   function checksum(data) {
     let hash = 2166136261;
     for (const byte of new TextEncoder().encode(JSON.stringify(data))) hash = Math.imul(hash ^ byte, 16777619);
@@ -312,6 +326,19 @@
       return bag;
     }
 
+    function loadField() {
+      if (getItem(storageKeys.field) === null) {
+        const field = freshField();
+        saveField(field);
+        addLootToBag({ carrot_seed: config.farmConfig.starterSeeds });
+        return field;
+      }
+      return readJson(storageKeys.field, freshField(), validField);
+    }
+    function saveField(field) {
+      writeJson(storageKeys.field, field);
+    }
+
     function bagTotalValue(bag = getHuntingBag()) {
       return Object.entries(bag).reduce((total, [itemId, quantity]) => {
         const item = getMarketItem(itemId);
@@ -537,7 +564,7 @@
     function exportSave() {
       const inventory = getOwnedWeaponIds();
       const data = {
-        career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory,
+        field: loadField(), career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory,
         achievements: getUnlockedAchievements(), seenBadges: getSeenBadges(), daily: getDailyState(),
         settings: cleanExportSettings(inventory),
         boards: Object.fromEntries(difficulties.map(d => [d, {
@@ -545,7 +572,7 @@
           entries: cleanBoardEntries(d, getLeaderboard(d)),
         }])),
       };
-      const bytes = new TextEncoder().encode(JSON.stringify({ version: 3, checksum: checksum(data), data }));
+      const bytes = new TextEncoder().encode(JSON.stringify({ version: 4, checksum: checksum(data), data }));
       return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
     }
 
@@ -559,8 +586,9 @@
           if (["__proto__", "constructor", "prototype"].includes(k)) throw Error();
           return v;
         });
-        const schema = envelope?.version === 1 ? saveSchema : envelope?.version === 2 ? v2Schema : currentSchema;
-        if (!shape(envelope, { version: oneOf([1, 2, 3]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
+        const schema = envelope?.version === 1 ? saveSchema : envelope?.version === 2 ? v2Schema :
+          envelope?.version === 3 ? currentSchema : { ...currentSchema, field: validField };
+        if (!shape(envelope, { version: oneOf([1, 2, 3, 4]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
         const data = envelope.data;
         if (checksum(data) !== envelope.checksum || !data.inventory.includes("starter-2") ||
             !data.inventory.includes(data.settings.equippedWeapon)) throw Error();
@@ -575,7 +603,8 @@
       if (!parsed.ok) return parsed;
       const { data } = parsed.envelope;
       saveCoins(data.coins);
-      saveHuntingBag(data.bag);
+      saveField(data.field || freshField());
+      saveHuntingBag(data.field ? data.bag : { ...data.bag, carrot_seed: data.bag.carrot_seed ?? config.farmConfig.starterSeeds });
       saveOwnedWeaponIds(data.inventory);
       saveUnlockedAchievements(data.achievements);
       saveSeenBadges(data.seenBadges || data.achievements);
@@ -591,6 +620,8 @@
     }
 
     return {
+      loadField,
+      saveField,
       getCareer,
       recordCareer,
       consumeItem,
