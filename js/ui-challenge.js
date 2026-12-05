@@ -133,6 +133,7 @@
       }
       els.challengeName.value = completed.name;
       els.challengeResult.hidden = false;
+      els.challengeResult.open = Boolean(game.ghost);
       els.ghostStatus.hidden = true;
       els.replayChallenge.hidden = !game.ghost;
       ui.setText(els.shareChallenge, game.ghost ? "Send counter-challenge" : "Copy challenge link");

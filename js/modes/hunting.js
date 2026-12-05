@@ -484,7 +484,7 @@
       }
 
       game.comboCoins = reason === "quit" ? 0 : storage.addCoins(config.comboReward(game.bestCombo));
-      game.taskRewardCoins = ui.claimCompletedTasks();
+      game.taskRewardCoins += ui.claimCompletedTasks();
       ui.checkRunAchievements(reason);
       ui.renderLeaderboard();
       ui.showHuntingResults(rank, reason);

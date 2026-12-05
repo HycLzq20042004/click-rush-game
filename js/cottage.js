@@ -164,20 +164,7 @@
       }
       return true;
     }
-    function shop(container) {
-      const list=ui.element("div","furniture-list");
-      for(const item of config.furniture){
-        const tile=document.createElement("canvas");tile.width=120;tile.height=78;tile.setAttribute("aria-hidden","true");
-        art.furniture(tile.getContext("2d"),item.id,10,6,100,65);
-        const owned=storage.cottage().owned.includes(item.id);
-        const button=ui.element("button","",owned?"Owned":"Buy · "+item.price);button.disabled=owned||storage.getCoins()<item.price;
-        button.dataset.furnish=item.id;
-        button.onclick=()=>{if(storage.buyFurniture(item.id)){ui.refreshWallet();ui.showToast(item.name+" added","");shop(container);}};
-        list.append(ui.element("article","",tile,ui.element("h3","",item.name),ui.element("small","",item.zone==="wall"?"Wall":"Floor"),button));
-      }
-      container.replaceChildren(list);
-    }
-    return { home, outings, visit, shop, draw, playing:()=>setScene(""), scene:()=>scene, invalidate:()=>{cache=null;} };
+    return { home, outings, visit, draw, playing:()=>setScene(""), scene:()=>scene, invalidate:()=>{cache=null;} };
   }
   root.BirdRush.cottage={create};
 })(globalThis);

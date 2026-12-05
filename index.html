@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=3.1.0-stages1">
+  <link rel="stylesheet" href="style.css?v=3.2.0-journal1">
 </head>
 <body>
   <main class="game-shell">
@@ -88,15 +88,16 @@
         <div class="overlay-inner">
           <div data-result-art aria-hidden="true"></div>
           <h1 id="overlayTitle">Outings</h1>
-          <button type="button" data-map-home>Back Home</button>
+          <button type="button" data-map-home aria-label="Back Home">×</button>
           <p id="overlayText"></p>
           <section data-result-summary aria-label="Round results"></section>
-          <div id="challengeResult" hidden>
+          <details id="challengeResult" hidden>
+            <summary>Challenge a friend</summary>
             <label>Challenge nickname <input id="challengeName" maxlength="16" autocomplete="off"></label>
             <button id="shareChallenge" type="button">Copy challenge link</button>
             <button id="replayChallenge" type="button" hidden>Race again</button>
             <input id="challengeFallback" aria-label="Challenge link to copy" readonly hidden>
-          </div>
+          </details>
           <div class="setup-panel" aria-label="Game setup">
             <div class="mode-picker" aria-label="Game mode">
               <button type="button" data-mode="hunting" class="mode-button active">Woodland Hunt</button>
@@ -110,6 +111,7 @@
               <button type="button" class="stage-node" data-stage="4"></button>
               <button type="button" class="stage-node" data-stage="5"></button>
             </div>
+            <strong data-for="hunting" data-route-caption></strong>
             <label data-for="hunting" data-trip-buff>Hunting buff <select aria-label="Outing buff"></select></label>
             <p id="buffNotice" class="helper-text" hidden></p>
             <div data-for="pk" hidden data-room-home>
@@ -123,6 +125,7 @@
           </div>
           <details id="resultDetails" class="result-details" hidden>
             <summary>Run details</summary>
+            <p data-round-income hidden></p>
             <div id="resultPanel" class="result-panel" aria-label="round result">
               <div><span class="label">Player</span><strong id="resultPlayer">Player</strong></div>
               <div><span class="label">Score</span><strong id="resultScore">0</strong></div>
@@ -136,13 +139,13 @@
             </div>
           </details>
           <div data-result-wallet>
-            <p data-round-income hidden></p>
             <p data-upgrade-hint hidden></p>
-            <span>Wallet · <strong data-result-balance></strong></span>
+            <span hidden>Wallet · <strong data-result-balance></strong></span>
             <button type="button" data-result-store="market">Sell loot</button>
             <button type="button" data-result-store="shop">Gun Shop</button>
           </div>
           <div class="result-actions">
+            <button type="button" data-next-stage hidden>Next Stage</button>
             <button id="startButton" type="button">Start</button>
             <button type="button" data-result-menu class="ghost-button">Back Home</button>
           </div>
@@ -195,14 +198,12 @@
 
     <div id="tutorialOverlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-label="how to play">
       <div class="tutorial-panel">
-        <span class="label" data-art="hunting">First Hunt</span>
-        <h2>Bird Rush Basics</h2>
+        <h2>Field Guide</h2>
         <ul>
-          <li>Aim with the crosshair and click (or tap) to fire. Your gun reloads automatically when the magazine is empty.</li>
-          <li><strong>Hunting:</strong> clear every bird in each flock. Tougher flocks need more hits; golden birds are worth extra.</li>
-          <li><strong>Farm Defense:</strong> buy seeds in Market, tap a bed to plant or harvest, and clear broken stems. Your dog scares off strays. Shoot the big flock before it lands.</li>
-          <li><strong>Two Player PK:</strong> join the same room code on two devices, press Ready, and race to outscore your opponent.</li>
-          <li>Loot goes to your Hunting Bag. Sell it in the Market for coins, then buy better guns in the Gun Shop.</li>
+          <li><strong>Hunt</strong> Tap to shoot. Spare the birds with leaf badges.</li>
+          <li><strong>Farm</strong> Plant seeds, guard the beds, then harvest.</li>
+          <li><strong>Duel</strong> Share a room code. Both players press Ready.</li>
+          <li><strong>Market</strong> Sell your haul for seeds and gear.</li>
         </ul>
         <button id="tutorialCloseButton" type="button">Got It</button>
       </div>
@@ -215,16 +216,17 @@
             <span id="menuEyebrow" class="label">Loadout</span>
             <h2 id="menuTitle">Shop</h2>
           </div>
+          <div id="menuCoinBalance" class="menu-coins">0 coins</div>
           <button id="menuCloseButton" class="ghost-button" type="button" aria-label="Close">×</button>
         </div>
-        <div id="menuCoinBalance" class="menu-coins">0 coins</div>
         <div class="menu-scroll">
           <section data-pane="settings" hidden>
-            <label class="field">Player name <input id="playerNameInput" maxlength="14" placeholder="Player" autocomplete="off"></label>
+
           </section>
           <section data-pane="bag" class="loadout" hidden>
             <button type="button" id="openHuntingBagButton" data-open="hunting-bag" aria-haspopup="dialog" title="Hunting Bag"><img src="assets/icons/hunting-bag.svg" alt=""><span>Hunting Bag</span></button>
             <button type="button" data-open="leaderboard" aria-haspopup="dialog" title="Leaderboard"><img src="assets/icons/leaderboard.svg" alt=""><span>Leaderboard</span></button>
+            <label class="field">Player name <input id="playerNameInput" maxlength="14" placeholder="Player" autocomplete="off"></label>
             <strong id="selectedWeaponName"></strong>
             <span id="appearanceSummary"></span>
             <button type="button" data-open="appearance" id="openAppearanceButton">Appearance</button>
@@ -246,8 +248,8 @@
                   <strong id="pkLobbyRoomCode">Room —</strong>
                 </div>
                 <div class="pk-lobby-bar-actions">
-                  <button id="inviteButton" class="ghost-button" type="button" disabled>Copy Invite Link</button>
-                  <button id="leavePkButton" class="ghost-button" type="button">Leave Room</button>
+                  <button id="inviteButton" class="ghost-button" type="button" disabled aria-label="Copy invite link">Copy invite</button>
+                  <button id="leavePkButton" class="ghost-button" type="button">Leave</button>
                 </div>
               </div>
               <input id="inviteFallback" aria-label="Invite link to copy" readonly hidden>
@@ -270,7 +272,7 @@
                     </div>
                   </div>
                   <div class="pk-card-actions">
-                    <button id="lobbyGearButton" class="ghost-button" type="button" aria-expanded="false">Change Weapon</button>
+                    <button id="lobbyGearButton" class="ghost-button" type="button" aria-expanded="false">Switch Weapon</button>
                     <button id="lobbyAppearanceButton" class="ghost-button" type="button">Appearance</button>
                   </div>
                   <p id="lobbyGearHint" class="pk-gear-hint" hidden>Cancel Ready to change gear</p>
@@ -313,7 +315,7 @@
                 <p id="challengeBrief"></p>
                 <button id="acceptChallenge" data-art="ghost" type="button">Play Ghost challenge</button>
               </div>
-              <p class="helper-dark">Open a challenge link to race a Ghost. Share your own from a finished hunt or PK match.</p>
+              <p class="helper-dark">Ghost races start from a challenge link.</p>
             </div>
           </section>
           <section data-pane="leaderboard" hidden class="leaderboard" aria-label="local leaderboard">
@@ -348,28 +350,28 @@
   <template id="settingsTemplate">
     <div class="settings-list">
       <section data-sound-mixer aria-label="Audio mixer">
-        <header><h3>Audio</h3><button type="button" class="ghost-button" data-mixer-mute>Mute all</button></header>
+        <header><h3>Sound</h3><button type="button" class="ghost-button" data-mixer-mute>Mute all</button></header>
         <div data-audio-channel="bgm">
           <div data-channel-heading><strong>Background music</strong><label><input type="checkbox" data-setting="music" aria-label="Enable Background music"> On</label></div>
           <label data-channel-level><input aria-label="Background music volume" type="range" min="0" max="100" step="1" data-volume="bgm"><output data-level="bgm"></output></label>
         </div>
         <div data-audio-channel="sfx">
-          <div data-channel-heading><strong>Shot &amp; hit effects</strong><label><input type="checkbox" data-setting="hitSound" aria-label="Enable Shot &amp; hit effects"> On</label></div>
+          <div data-channel-heading><strong>Sound effects</strong><label><input type="checkbox" data-setting="hitSound" aria-label="Enable Shot &amp; hit effects"> On</label></div>
           <label data-channel-level><input aria-label="Shot &amp; hit effects volume" type="range" min="0" max="100" step="1" data-volume="sfx"><output data-level="sfx"></output></label>
           <button type="button" class="ghost-button" data-preview-hit>Test hit sound</button>
         </div>
       </section>
       <label class="setting-row">
-        <span><strong>Screen Shake</strong><small>Camera movement on shots.</small></span>
+        <span><strong>Screen Shake</strong><small></small></span>
         <input type="checkbox" data-setting="screenShake">
       </label>
-      <div class="setting-group">
-        <label>Transfer save<textarea data-save-code rows="3" maxlength="100000" placeholder="Paste a save code"></textarea></label>
+      <details class="setting-group" data-save-fold><summary>Save Code</summary>
+        <label>Save code<textarea data-save-code rows="3" maxlength="100000" placeholder="Paste a save code"></textarea></label>
         <div class="save-actions">
           <button type="button" data-export-save>Export &amp; copy</button>
           <button type="button" data-import-save>Import save</button>
         </div>
-      </div>
+      </details>
     </div>
   </template>
 
@@ -377,45 +379,46 @@
 
   <dialog data-account-dialog aria-label="Player account">
     <form data-account-form>
-      <h2>Your player account</h2><p data-account-message aria-live="polite"></p>
+      <h2>Account</h2><p data-account-message aria-live="polite"></p>
       <div data-credentials>
+        <nav class="friend-tabs" aria-label="Account action"><button type="button" data-auth-mode="login" aria-pressed="true">Sign In</button><button type="button" data-auth-mode="register" aria-pressed="false">Create Account</button></nav>
         <label>Username <input name="username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" required></label>
         <label>Password <input name="password" type="password" autocomplete="current-password" minlength="6" required></label>
-        <button value="login">Sign In</button> <button value="register">Create Account</button>
+        <button data-auth-submit value="login">Sign In</button>
       </div>
       <button type="button" data-use-guest hidden>Bring my guest progress</button>
       <button type="button" data-use-cloud hidden>Use my cloud save</button>
       <button type="button" data-signout hidden>Sign Out</button>
-      <button type="button" data-account-close>Play as Guest</button>
+      <button type="button" class="ghost-button" data-account-close>Play as Guest</button>
     </form>
   </dialog>
   <script>window.BIRD_RUSH_CONFIG = window.BIRD_RUSH_CONFIG || {};</script>
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=3.1.0-stages1"></script>
-  <script src="js/challenge.js?v=3.1.0-stages1"></script>
-  <script src="js/storage.js?v=3.1.0-stages1"></script>
-  <script src="js/audio.js?v=3.1.0-stages1"></script>
-  <script src="js/state.js?v=3.1.0-stages1"></script>
-  <script src="js/art-sprites.js?v=3.1.0-stages1"></script>
-  <script src="js/art-scene.js?v=3.1.0-stages1"></script>
-  <script src="js/art-catalog.js?v=3.1.0-stages1"></script>
-  <script src="js/art-cottage.js?v=3.1.0-stages1"></script>
-  <script src="js/renderer.js?v=3.1.0-stages1"></script>
-  <script src="js/modes/hunting.js?v=3.1.0-stages1"></script>
-  <script src="js/modes/farm.js?v=3.1.0-stages1"></script>
-  <script src="js/modes/pk.js?v=3.1.0-stages1"></script>
-  <script src="js/ui-hud.js?v=3.1.0-stages1"></script>
-  <script src="js/ui-flow.js?v=3.1.0-stages1"></script>
-  <script src="js/ui-progress.js?v=3.1.0-stages1"></script>
-  <script src="js/ui-menus.js?v=3.1.0-stages1"></script>
-  <script src="js/ui-input.js?v=3.1.0-stages1"></script>
-  <script src="js/ui-challenge.js?v=3.1.0-stages1"></script>
-  <script src="js/ui.js?v=3.1.0-stages1"></script>
-  <script src="js/cottage.js?v=3.1.0-stages1"></script>
-  <script src="js/account.js?v=3.1.0-stages1"></script>
-  <script src="js/friends.js?v=3.1.0-stages1"></script>
-  <script src="js/main.js?v=3.1.0-stages1"></script>
+  <script src="js/config.js?v=3.2.0-journal1"></script>
+  <script src="js/challenge.js?v=3.2.0-journal1"></script>
+  <script src="js/storage.js?v=3.2.0-journal1"></script>
+  <script src="js/audio.js?v=3.2.0-journal1"></script>
+  <script src="js/state.js?v=3.2.0-journal1"></script>
+  <script src="js/art-sprites.js?v=3.2.0-journal1"></script>
+  <script src="js/art-scene.js?v=3.2.0-journal1"></script>
+  <script src="js/art-catalog.js?v=3.2.0-journal1"></script>
+  <script src="js/art-cottage.js?v=3.2.0-journal1"></script>
+  <script src="js/renderer.js?v=3.2.0-journal1"></script>
+  <script src="js/modes/hunting.js?v=3.2.0-journal1"></script>
+  <script src="js/modes/farm.js?v=3.2.0-journal1"></script>
+  <script src="js/modes/pk.js?v=3.2.0-journal1"></script>
+  <script src="js/ui-hud.js?v=3.2.0-journal1"></script>
+  <script src="js/ui-flow.js?v=3.2.0-journal1"></script>
+  <script src="js/ui-progress.js?v=3.2.0-journal1"></script>
+  <script src="js/ui-menus.js?v=3.2.0-journal1"></script>
+  <script src="js/ui-input.js?v=3.2.0-journal1"></script>
+  <script src="js/ui-challenge.js?v=3.2.0-journal1"></script>
+  <script src="js/ui.js?v=3.2.0-journal1"></script>
+  <script src="js/cottage.js?v=3.2.0-journal1"></script>
+  <script src="js/account.js?v=3.2.0-journal1"></script>
+  <script src="js/friends.js?v=3.2.0-journal1"></script>
+  <script src="js/main.js?v=3.2.0-journal1"></script>
 </body>
 </html>

@@ -269,7 +269,7 @@
       els.pkGhostSection.hidden = inRoom;
       if (els.menuOverlay && !els.menuOverlay.classList.contains("hidden") && els.menuOverlay.dataset.menu === "online") {
         ui.setText(els.menuEyebrow, inRoom ? `Room ${pk.roomCode}` : "Multiplayer");
-        ui.setText(els.menuTitle, inRoom ? "PK Waiting Lobby" : "Online PK / Ghost");
+        ui.setText(els.menuTitle, inRoom ? "Room " + pk.roomCode : "Arena Duel");
       }
       if (!inRoom) {
         els.pkLobbyWeaponDrawer.hidden = true;

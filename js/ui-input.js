@@ -180,6 +180,7 @@
         url.searchParams.set("v", config.clientVersion);
         copyText(url.href, els.inviteFallback, "Invite link copied");
       });
+      on(els.overlay.querySelector("[data-next-stage]"),"click",()=>{ui.selectStage(game.stage+1);modes.hunting.startHunting();});
       on(els.startButton, "click", handleStartButton);
       on(els.restartPkButton, "click", () => {
         if (game.viewMode === "farm") {

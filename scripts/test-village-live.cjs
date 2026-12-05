@@ -18,6 +18,7 @@ withBrowser(async (browser,url) => {
     });
     await page.goto(url); await page.click("#tutorialCloseButton"); await page.click("[data-account-open]");
     await page.fill('[name="username"]',name); await page.fill('[name="password"]',pass);
+    if(process.env["BIRD_CREATE_" + key] === "1") await page.click('[data-auth-mode="register"]');
     await page.click(process.env["BIRD_CREATE_" + key] === "1" ? '[value="register"]' : '[value="login"]');
     await page.waitForFunction(()=> !document.querySelector("[data-credentials]").hidden ?
       /unavailable|Could not/.test(document.querySelector("[data-account-message]").textContent) : true, null, {timeout:45000});
@@ -58,14 +59,14 @@ withBrowser(async (browser,url) => {
   await guest.waitForFunction(()=>document.querySelector(".friend-list article") || document.querySelector(".friend-list p"));
   const existing=await guest.evaluate(async id=>{const api=await BirdRush.debug.modes.account.getClient();const r=await api.from("friendships").select("*").eq("status","accepted");return r.data?.some(x=>x.requester_id===id||x.addressee_id===id);},hostProfile.id);
   if (!existing) {
-    await guest.getByPlaceholder("Username or friend code").fill(hostProfile.friend_code);
-    await guest.getByRole("button",{name:"Add Friend",exact:true}).click();
+    await guest.getByPlaceholder("Username or Code").fill(hostProfile.friend_code);
+    await guest.getByRole("button",{name:"Add",exact:true}).click();
     await guest.getByRole("status").filter({hasText:/Request sent|connection/}).waitFor();
     await host.click('[data-open="friends"]'); await host.getByRole("button",{name:"Requests",exact:true}).click();
     await host.locator(".friend-list article").filter({hasText:process.env.BIRD_USER_B.toLowerCase()}).getByText("Accept",{exact:true}).click();
     await host.getByText("Friend added.",{exact:true}).waitFor(); await guest.getByRole("button",{name:"Refresh",exact:true}).click();
   }
-  await card.getByText("Visit",{exact:true}).click(); await guest.waitForSelector("body[data-scene=visit]");
+  await card.getByText("Cottage",{exact:true}).click(); await guest.waitForSelector("body[data-scene=visit]");
   assert.ok((await guest.textContent("[data-room-title]")).includes(hostProfile.username)); assert.equal(await guest.isVisible("[data-decorate]"),false);
   if(await host.isVisible("#menuCloseButton"))await host.click("#menuCloseButton");
   if (!await host.evaluate(()=>BirdRush.debug.storage.getHuntingBag().carrot_seed)) { await host.click("#openMarketButton"); await host.click('[data-buy-seed="carrot_seed"]'); await host.click("#menuCloseButton"); }

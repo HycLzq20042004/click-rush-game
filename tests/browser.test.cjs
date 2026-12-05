@@ -54,6 +54,7 @@ browserTest("HTTP canvas, shot, reload, pause, farm and pure-player settings", a
   await page.click("#quitButton");
   await page.click("#openSettingsButton");
   assert.ok(await page.locator("[data-setting='screenShake']").isVisible());
+  await page.click("[data-save-fold] summary");
   assert.ok(await page.locator("[data-save-code]").isVisible());
   assert.equal(await page.locator("[data-pk-url], [data-pk-key], .pk-server-settings").count(), 0);
 });
@@ -138,6 +139,7 @@ browserTest("invite prefill, offline Bot countdown, full match and rematch", asy
   await page.clock.runFor(62000);
   assert.ok(await page.locator("#restartPkButton").isVisible());
   assert.ok(Number(await page.textContent("#pkPlayerTwoScore")) > 0);
+  await page.click("#challengeResult summary");
   await page.click("#shareChallenge");
   const shared = new URL(await page.inputValue("#challengeFallback"));
   const recorded = require("../js/challenge").fromSearch(shared.search);
@@ -153,15 +155,17 @@ browserTest("save transfer UI rejects corruption and restores an exported player
   await page.goto(url);
   await page.click("#tutorialCloseButton");
   await page.click("#openSettingsButton");
-  await page.fill("#playerNameInput", "燕子");
-  await page.locator("#playerNameInput").blur();
+  await page.click("#menuCloseButton"); await page.click("#openBagButton");
+  await page.fill("#playerNameInput", "燕子");await page.locator("#playerNameInput").blur();
+  await page.click("#menuCloseButton");await page.click("#openSettingsButton");await page.click("[data-save-fold] summary");
   await page.click("[data-export-save]");
   const code = await page.inputValue("[data-save-code]");
   assert.ok(code.length > 50);
   await page.click("#menuCloseButton");
   await page.click("#openSettingsButton");
-  await page.fill("#playerNameInput", "Changed");
-  await page.locator("#playerNameInput").blur();
+  await page.click("#menuCloseButton"); await page.click("#openBagButton");
+  await page.fill("#playerNameInput", "Changed");await page.locator("#playerNameInput").blur();
+  await page.click("#menuCloseButton");await page.click("#openSettingsButton");await page.click("[data-save-fold] summary");
   page.on("dialog", dialog => dialog.accept());
   await page.fill("[data-save-code]", "bad");
   await page.click("[data-import-save]");
@@ -246,6 +250,7 @@ browserTest("finished hunt shares a Ghost race, the recipient chases the score a
   await stageClick(sender, 300, 160);
   await sender.clock.runFor(67000);
   assert.ok(await sender.isVisible("#challengeResult"));
+  await sender.click("#challengeResult summary");
   await sender.fill("#challengeName", "晚风🐦");
   await sender.click("#shareChallenge");
   const link = await sender.inputValue("#challengeFallback");
@@ -631,7 +636,7 @@ browserTest("Dock dialogs, reward notices, scroll ownership and focus return", a
       const scrolled = await page.locator(".menu-scroll").evaluate(el => {
         el.scrollTop = el.scrollHeight; return el.scrollTop > 0;
       });
-      assert.ok(scrolled);
+      assert.ok(scrolled || await page.locator(".menu-scroll").evaluate(el=>el.scrollHeight<=el.clientHeight+1));
       assert.deepEqual(await page.locator(".menu-heading").boundingBox(), before);
       assert.equal(await page.evaluate(() => document.scrollingElement.scrollTop), 0);
     }
@@ -846,11 +851,14 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   assert.match(await page.textContent("[data-round-income]"), /Loot worth 16/);
   assert.match(await page.textContent("[data-upgrade-hint]"), /15 more coins for Pocket 3/);
   await page.click('[data-result-store="market"]');
-  assert.match(await page.textContent("[data-sell-bag]"), /Sell All · 16 coins/);
+  await page.click('[data-market-tab="loot"]');
+  assert.equal(await page.textContent("[data-sell-bag]"), "Sell All");
+  assert.match(await page.textContent(".bag-summary"), /Total value: 16 coins/);
   await page.click("[data-sell-bag]");
   assert.equal(await page.locator("[data-sell-bag]").isDisabled(), true);
   assert.equal(await page.locator("#openShopButton[data-notice]").count(), 1);
   assert.equal(await coins(), earned + 16);
+  await page.click('[data-market-tab="seeds"]');
   await page.click('[data-buy-seed="gold_seed"]');
   assert.equal(await coins(), earned + 11);
   await page.click("#menuCloseButton");
@@ -867,10 +875,13 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   await page.click("#quitButton");
   assert.equal(await coins(), earned + 12);
   await page.click("#openMarketButton");
+  await page.click('[data-market-tab="loot"]');
+  await page.locator('.item-actions:has([data-sell-one="golden_carrot"]) summary').click();
   await page.click('[data-sell-one="golden_carrot"]');
   await page.click("[data-open-shop]");
-  assert.equal(await page.locator(".weapon-card[data-affordable] [data-buy='mag-3']").count(), 1);
-  assert.equal(await page.locator(".weapon-card progress").count(), 39);
+  await page.click('[data-item="mag-3"]');
+  assert.ok(await page.isEnabled('[data-buy="mag-3"]'));
+  assert.equal(await page.locator(".weapon-heading progress").count(), 3);
   await page.click('[data-buy="mag-3"]');
   assert.equal(await page.locator("#openShopButton[data-notice]").count(), 0);
   assert.equal(await coins(), earned + 2);
@@ -991,7 +1002,7 @@ browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round a
   await openOutings(page);
   await page.click("#startButton");
   await page.click("#quitButton");
-  assert.equal(await page.locator("[data-result-summary] > div").count(), 4);
+  assert.equal(await page.locator("[data-result-summary] > div").count(), 3);
   assert.equal(await page.locator("#resultDetails").evaluate((el) => !el.hidden && !el.open), true);
   await page.click("#resultDetails summary");
   assert.equal(await page.isVisible("#resultPanel"), true);
@@ -1313,6 +1324,7 @@ browserTest("two isolated cottages merge guest progress, restore cloud saves, ac
   };
   async function login(p,name,register) {
     await p.click("[data-account-open]"); await p.fill('[name="username"]',name); await p.fill('[name="password"]',"VillageTest9");
+    if(register) await p.click('[data-auth-mode="register"]');
     await p.click(register?'[value="register"]':'[value="login"]');
     await p.waitForFunction(n=>document.querySelector("[data-player-caption]").textContent===n,name);
   }
@@ -1324,7 +1336,7 @@ browserTest("two isolated cottages merge guest progress, restore cloud saves, ac
     await a.evaluate(()=>BirdRush.debug.storage.addCoins(80));
     await a.click('[data-open="furniture"]');
     const arrangement=[["hearth-rug",4,6],["tea-table",6,5],["fern",8,6],["landscape",5,1],["bookcase",1,4],["lantern",7,0]];
-    for (const [id] of arrangement) await a.click('[data-furnish="'+id+'"]');
+    for (const [id] of arrangement) {await a.click('[data-item="'+id+'"]');await a.click('[data-furnish="'+id+'"]');}
     await a.click("#menuCloseButton"); await a.click("[data-decorate]");
     for (const [id,x,y] of arrangement) {
       await a.selectOption("[data-room-inventory]",id); await stageClick(a,40+(x+.5)*64,48+(y+.5)*48);
@@ -1335,13 +1347,13 @@ browserTest("two isolated cottages merge guest progress, restore cloud saves, ac
     assert.deepEqual(wren.cottage_layout,arrangement.map(([id,x,y])=>({id,x,y})));
     await capture(a,"01-cottage"); await a.click("[data-go-out]"); await capture(a,"03-outings"); await a.click("[data-map-home]");
     await login(b,"finch_test",true); await b.click("[data-account-close]");
-    await openFriends(b); await b.getByPlaceholder("Username or friend code").fill(wren.friend_code);
-    await b.getByRole("button",{name:"Add Friend",exact:true}).click();
+    await openFriends(b); await b.getByPlaceholder("Username or Code").fill(wren.friend_code);
+    await b.getByRole("button",{name:"Add",exact:true}).click();
     await b.getByText("Request sent.",{exact:true}).waitFor();
     await openFriends(a); await a.getByRole("button",{name:"Requests",exact:true}).click();
     await a.getByRole("button",{name:"Accept",exact:true}).click(); await a.getByText("Friend added.",{exact:true}).waitFor();
     await b.getByRole("button",{name:"Refresh",exact:true}).click(); await b.getByText("● Online",{exact:true}).waitFor();
-    await capture(b,"04-friends"); await b.getByRole("button",{name:"Visit",exact:true}).click();
+    await capture(b,"04-friends"); await b.getByRole("button",{name:"Cottage",exact:true}).click();
     await b.waitForSelector("body[data-scene=visit]"); assert.match(await b.textContent("[data-room-title]"),/wren_test/);
     assert.equal(await b.isVisible("[data-decorate]"),false); await capture(b,"05-visit");
     await b.click("[data-return-home]"); assert.deepEqual(await b.evaluate(()=>BirdRush.debug.storage.cottage().layout),[]);
@@ -1433,7 +1445,10 @@ browserTest("Woodland route fines an ibis, unlocks the next stop and restores st
     });
     await stageClick(page,360,170);
   }
-  assert.match(await page.textContent("#overlayText"),/Conservation Bonus \+0/);
+  assert.match(await page.textContent("#overlayText"),/★/);
+  assert.match(await page.textContent("[data-round-income]"),/0 conservation/);
+  await page.click("[data-next-stage]");
+  assert.equal(await page.evaluate(()=>BirdRush.debug.stateApi.game.stage),2);
   await page.reload(); await openOutings(page);
   assert.equal(await page.locator(".stage-node:enabled").count(),2);
   assert.match(await route.first().textContent(),/★/);
@@ -1464,3 +1479,80 @@ browserTest("fullscreen hunting draws 150 frames at desktop and phone pixel dens
     } finally {await ctx.close();}
   }
 });
+
+for(const [width,height] of [[1440,900],[1280,720]]) browserTest("Every journal sheet fits "+width+" × "+height,async(page,url)=>{
+  const village=require("./village-fixture.cjs")();await village.install(page.context());
+  await page.goto(url);
+  async function inspect(name,selector=".menu-panel"){
+    const sheet=page.locator(selector);
+    await sheet.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
+    const defects=await sheet.evaluate(el=>{
+      const r=el.getBoundingClientRect(), root=document.scrollingElement, errors=[];
+      if(root.scrollHeight>root.clientHeight || root.scrollWidth>root.clientWidth)errors.push("page scroll");
+      if(r.top<15.9 || r.left<15.9 || r.bottom>innerHeight-15.9 || r.right>innerWidth-15.9 ||
+        Math.abs(r.left+r.width/2-innerWidth/2)>2 || Math.abs(r.top+r.height/2-innerHeight/2)>2)errors.push("sheet bounds "+JSON.stringify(r));
+      if(el.scrollWidth>el.clientWidth+1)errors.push("horizontal overflow");
+      if(/[\u3400-\u9fff]|\b(?:supabase|jsonb|jwt|rls|http)\b/i.test(el.innerText))errors.push("player copy");
+      function visibleBounds(rect, parent) {
+        let {left,top,right,bottom} = rect;
+        for(let node=parent; node && el.contains(node); node=node.parentElement) {
+          const style=getComputedStyle(node), box=node.getBoundingClientRect();
+          if(/auto|scroll|hidden|clip/.test(style.overflowX)){left=Math.max(left,box.left);right=Math.min(right,box.right);}
+          if(/auto|scroll|hidden|clip/.test(style.overflowY)){top=Math.max(top,box.top);bottom=Math.min(bottom,box.bottom);}
+        }
+        return right>left && bottom>top ? {left,right,top,bottom} : null;
+      }
+      function overlaps(a,b){return Math.min(a.right,b.right)-Math.max(a.left,b.left)>2 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2;}
+      const controls=[...el.querySelectorAll("button,input,select,textarea,summary")].map(e=>[e,visibleBounds(e.getBoundingClientRect(),e.parentElement)]).filter(([,b])=>b);
+      for(const [i,[e,b]] of controls.entries()){
+        if(e.scrollWidth>e.clientWidth+2 && e.tagName==="BUTTON") errors.push("clipped "+e.textContent);
+        for(const [other,c] of controls.slice(i+1))if(!e.contains(other) && !other.contains(e) && overlaps(b,c))errors.push("overlapping controls "+e.textContent+" / "+other.textContent);
+      }
+      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT), painted=[];
+      while(walker.nextNode()){
+        const node=walker.currentNode, parent=node.parentElement;
+        if(!node.textContent.trim() || !parent.checkVisibility({checkVisibilityCSS:true}) || parent.closest("select,textarea"))continue;
+        const range=document.createRange();range.selectNodeContents(node);
+        for(const line of range.getClientRects()){
+          const box=visibleBounds(line,parent);if(!box)continue;
+          if(box.right-box.left>4 && line.width-(box.right-box.left)>3)errors.push("cropped text "+node.textContent.trim());
+          for(const previous of painted)if(overlaps(previous.box,box))errors.push("overlapping text "+previous.text+" / "+node.textContent.trim());
+          painted.push({box,text:node.textContent.trim()});
+        }
+      }
+      return errors;
+    });
+    assert.deepEqual(defects,[],name+" "+JSON.stringify(defects));
+    if(width===1440 && process.env.BIRD_MODAL_DIR) await page.screenshot({path:require("node:path").join(process.env.BIRD_MODAL_DIR,name+".jpg"),quality:82});
+  }
+  async function menu(name){await page.click('.dock [data-open="'+name+'"]');}
+  async function close(){await page.click("#menuCloseButton");}
+  await inspect("field-guide",".tutorial-panel");await page.click("#tutorialCloseButton");
+  await page.click("[data-account-open]");await inspect("account","[data-account-dialog]");
+  await page.click('[data-auth-mode="register"]');await page.fill('[name="username"]',"journal_wren");await page.fill('[name="password"]',"paper-forest");await page.click('[value="register"]');await page.waitForFunction(()=>!!BirdRush.debug.modes.account.profile());await page.click("[data-account-close]");
+  const owner = village.db.profiles[0].id, neighbor = "lark";
+  village.db.profiles.push({id:neighbor,username:"Lark",friend_code:"BR-4829",avatar:"classic",best_score:320});
+  village.db.friendships.push({requester_id:neighbor,addressee_id:owner,status:"accepted"});
+  village.db.farm_steal_logs.push({id:"visit",owner_id:owner,thief_id:neighbor,thief_username:"Lark",crop_id:"carrot",created_at:new Date(Date.now()-300000).toISOString()});
+  await page.evaluate(()=>{const {storage}=BirdRush.debug;storage.saveCoins(125);storage.addLeaderboardEntry("woodland",{name:"Wren",score:320,at:Date.now()});storage.addLootToBag({golden_carrot:2,carrot:3});});
+  for(const name of ["shop","furniture","market","bag","friends","achievements","tasks","settings"]){
+    if(name==="tasks") await page.evaluate(()=>{BirdRush.debug.stateApi.game.huntHits=20;});
+    await menu(name);
+    if(name==="friends") await page.locator(".friend-list article").first().waitFor();
+    if(name==="shop") await page.locator(".weapon-card").nth(1).click();
+    await inspect(name);
+    if(name==="tasks"){
+      const balance=await page.evaluate(()=>BirdRush.debug.storage.getCoins());
+      await page.locator(".task-progress button:enabled").click();
+      assert.equal(await page.evaluate(()=>BirdRush.debug.storage.getCoins()-BirdRush.config.taskRewards["hits-20"]),balance);
+      assert.equal(await page.locator(".task-progress button:enabled").count(),0);
+    }
+    if(name==="market"){await page.click('[data-market-tab="loot"]');await inspect("sell-loot");}
+    if(name==="friends"){await page.getByRole("button",{name:"Farm Log",exact:true}).click();await inspect("farm-log");}
+    if(name==="bag"){await page.click("#openAppearanceButton");await inspect("appearance");await close();await menu("bag");await page.click("#openHuntingBagButton");await inspect("hunting-bag");await close();await menu("bag");await page.click('[data-pane="bag"] [data-open="leaderboard"]');await inspect("leaderboard");}
+    await close();
+  }
+  await openOutings(page);await inspect("outings",".overlay-inner");
+  await page.click("#startButton");await page.evaluate(()=>{const {modes,stateApi:{game}}=BirdRush.debug;game.score=420;game.runHits=12;modes.hunting.endHunting("cleared");});await inspect("settlement",".overlay-inner");
+  await page.click("[data-result-menu]");await page.evaluate(require("./room-fixture.cjs"));await menu("online");await inspect("arena");await close();await openOutings(page);await page.click('[data-mode="pk"]');await page.fill("#pkRoomInput","PAPER");await page.click("#connectPkButton");await page.waitForSelector("#pkWaitingLobby");await inspect("lobby");
+},{viewport:{width,height}});

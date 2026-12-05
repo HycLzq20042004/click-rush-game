@@ -197,7 +197,7 @@
     const dailyTasks = [
       {
         id: "hits-20",
-        title: "Steady Hunter",
+        title: "Hit 20 Birds",
         description: "Hit 20 birds in one run.",
         target: 20,
         reward: config.taskRewards["hits-20"],
@@ -205,7 +205,7 @@
       },
       {
         id: "combo-10",
-        title: "Keep The Streak",
+        title: "Reach ×10 Combo",
         description: "Reach a 10-hit combo.",
         target: 10,
         reward: config.taskRewards["combo-10"],
@@ -213,7 +213,7 @@
       },
       {
         id: "flocks-2",
-        title: "Flock Cleaner",
+        title: "Clear 2 Flocks",
         description: "Clear 2 flocks in one run.",
         target: 2,
         reward: config.taskRewards["flocks-2"],

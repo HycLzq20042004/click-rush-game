@@ -81,12 +81,17 @@
 
     function refreshStages() {
       const progress = storage.stageProgress();
+      const stage = config.stages[game.stage - 1];
+      document.querySelector("[data-route-caption]").textContent = `${stage.label} · ${stage.waves.length} waves · Fine ◉ ${stage.fine}`;
+
+      const ripe = storage.loadField().plots.filter(plot => plot.status === "ripe" || (plot.status === "growing" && plot.ripeAt <= Date.now())).length;
+      document.querySelector('[data-mode="farm"]').dataset.ripe = ripe ? ripe + " ripe" : "";
       for (const button of stageButtons) {
         const id = Number(button.dataset.stage), stage = config.stages[id-1];
         button.disabled = id > progress.unlockedStage;
         const stars = progress.stageStars[id-1];
-        button.dataset.marker = button.disabled ? "🔒" : String(id);
-        button.textContent = stage.label + (stars ? " " + "★".repeat(stars) : "");
+        button.dataset.marker = String(id) + (button.disabled ? " · 🔒" : "");
+        button.textContent = "★".repeat(stars) + "☆".repeat(3-stars);
         button.setAttribute("aria-label", "Stage " + id + ", " + stage.label +
           (button.disabled ? ", locked. Clear Stage " + (id-1) : stars ? ", " + stars + " stars" : ", available"));
         button.title = button.disabled ? "Clear Stage " + (id-1) + " to unlock" : stage.waves.length + " waves · $" + stage.fine + " fine";
@@ -103,6 +108,7 @@
       if (!config.difficulties[difficulty] || game.running) return;
       game.difficulty = difficulty;
       refreshStages();
+      ui.updateStartButtonLabel();
       game.timeLeft = stateApi.getDifficulty().duration;
       game.score = 0;
       game.combo = 0;
@@ -207,48 +213,56 @@
       return ui.element("div", "weapon-stat", ui.element("span", "", label), meter, ui.element("strong", "", value));
     }
 
-    function weaponCard(weapon, shop = false) {
-      const { element } = ui;
-      const owned = storage.ownsWeapon(weapon.id);
-      const equipped = game.weaponId === weapon.id;
-      if (shop) {
-        const affordable = !owned && storage.getCoins() >= weapon.price;
-        const card = element("article", "weapon-card" + (equipped ? " equipped" : ""),
-          element("div", "weapon-heading", root.BirdRush.art.picture(weapon.id),
-            element("div", "", element("h3", "", weapon.name), element("small", "", weapon.role))),
-          element("div", "weapon-stats",
-            statBar("Damage", String(weapon.damage), weapon.damage / maxDamage),
-            statBar("Ammo", String(weapon.magazine), weapon.magazine / maxAmmo),
-            statBar("Reload", weapon.reloadSec.toFixed(2) + " s", fastestReload / weapon.reloadSec)),
-          action(equipped ? "Equipped" : owned ? "Equip" : "Buy · " + weapon.price + " coins",
-            owned ? "equip" : "buy", weapon.id, equipped || (!owned && !affordable)));
-        card.toggleAttribute("data-affordable", affordable);
-        return card;
+    const selectedItems = {};
+    let marketTab = "seeds";
+    function catalogue(name) {
+      const {element} = ui, furniture = name === "furniture", bag = name === "bag";
+      const items = furniture ? config.furniture : bag ? storage.getOwnedWeaponIds().map(config.getWeapon) : config.weaponCatalog;
+      const owned = id => furniture ? storage.cottage().owned.includes(id) : storage.ownsWeapon(id);
+      const current = items.find(i => i.id === (selectedItems[name] || game.weaponId)) || items[0];
+      function illustration(item) {
+        if (!furniture) return root.BirdRush.art.picture(item.id);
+        const tile = document.createElement("canvas"); tile.width=240; tile.height=160;
+        root.BirdRush.art.furniture(tile.getContext("2d"),item.id,20,12,200,136);
+        return tile;
       }
-      const specs = `${weapon.magazine} shells | ${weapon.damage} damage | ${weapon.reloadSec.toFixed(2)}s reload`;
-      return element("div", "weapon-card" + (equipped ? " equipped" : ""),
-        element("div", "", root.BirdRush.art.picture(weapon.id), element("h3", "", weapon.name), element("p", "", specs + (owned ? " | Owned" : ` | ${weapon.price} coins`))),
-        action(equipped ? "Equipped" : owned ? "Equip" : `Buy ${weapon.price}`, owned ? "equip" : "buy",
-          weapon.id, equipped, owned && !equipped ? "" : "ghost-button"));
+      const grid = element("div","weapon-list");
+      for(const item of items) {
+        const equipped = !furniture && item.id === game.weaponId;
+        const button = element("button","weapon-card",illustration(item),element("small","",owned(item.id) ? "Owned" : "◉ "+item.price));
+        button.type="button";button.dataset.item=item.id;button.dataset.stamp=equipped ? "★" : owned(item.id) ? "✓" : item.price>storage.getCoins() ? "🔒" : "";
+        button.setAttribute("aria-label",item.name);button.setAttribute("aria-pressed",String(item===current));
+        button.onclick = () => {
+          selectedItems[name] = item.id;
+          if (bag && !equipped) equipWeapon(item.id);
+          else catalogue(name);
+          gridFocus(item.id);
+        };
+        grid.append(button);
+      }
+      function gridFocus(id) { els.menuContent.querySelector('[data-item="'+id+'"]')?.focus({preventScroll:true}); }
+      const equipped = !furniture && game.weaponId===current.id;
+      const primary = action(equipped?"Equipped":owned(current.id)?(furniture?"Owned":"Equip"):"Buy · ◉ "+current.price,
+        furniture?"furnish":owned(current.id)?"equip":"buy",current.id,equipped || (owned(current.id)?furniture:current.price>storage.getCoins()));
+      if(furniture) primary.onclick=()=>{if(storage.buyFurniture(current.id)){ui.refreshWallet();ui.showToast(current.name+" added","");catalogue(name);}};
+      const details=element("section","weapon-heading",illustration(current),element("h3","",current.name),
+        element("small","",furniture?current.zone+" · "+current.w+" × "+current.h:current.role));
+      if(!furniture) details.append(element("div","weapon-stats",statBar("Damage",String(current.damage),current.damage/maxDamage),
+        statBar("Ammo",String(current.magazine),current.magazine/maxAmmo),statBar("Reload",current.reloadSec+" s",fastestReload/current.reloadSec)));
+      details.append(primary);
+      els.menuContent.replaceChildren(element("div","catalogue",grid,details));
     }
-
     function itemCard(item, quantity, market) {
       const { element } = ui;
       if (market && item.type === "seed") {
         const price = item.buyPrice + (item.buyPrice === 1 ? " coin" : " coins");
         const card = element("div", "item-card", root.BirdRush.art.picture(item.itemId),
-          element("div", "", element("h3", "", item.name), element("p", "", quantity + " in bag")),
+          element("div", "", element("h3", "", item.name), element("p", "", "×"+quantity+" · "+Object.values(config.farmCrops).find(c=>c.seed===item.itemId).growTime/60+"m")),
           action("Buy · " + price, "buySeed", item.itemId, storage.getCoins() < item.buyPrice));
         card.dataset.seedPacket = "";
         return card;
       }
-      const summary = item.type === "seed"
-        ? "Farm supply · Plant in Farm Defense"
-        : item.type === "buff"
-          ? `Farm crop / Buff · ${item.sellPrice} coins each`
-          : item.type === "bird"
-            ? `Hunting loot · ${item.sellPrice} coins each`
-            : `Farm crop · ${item.sellPrice} coins each`;
+      const summary = item.sellable ? "◉ " + item.sellPrice : "Seed";
       const valueText = item.sellable ? "Total " + item.sellPrice * quantity : item.buyPrice + " coins each";
       const card = element("div", "item-card" + (quantity ? "" : " empty"),
         element("div", "", root.BirdRush.art.picture(item.itemId), element("h3", "", item.name), element("p", "", summary)),
@@ -256,8 +270,9 @@
           element("span", "", valueText)));
       if (market) {
         const disabled = !quantity || !item.sellable;
-        card.append(element("div", "item-actions", action("Sell One", "sellOne", item.itemId, disabled),
-          action("Sell stack", "sellAll", item.itemId, disabled, "ghost-button")));
+        const options = element("details", "item-actions", element("summary", "", "Trade"),
+          action("Sell One", "sellOne", item.itemId, disabled), action("Sell stack", "sellAll", item.itemId, disabled, "ghost-button"));
+        card.append(options);
       }
       return card;
     }
@@ -270,35 +285,39 @@
       ui.setText(els.menuEyebrow, market ? "Trading" : "Loot");
       ui.setText(els.menuTitle, market ? "Market" : "Hunting Bag");
       const summary = element("div", "bag-summary", element("strong", "", total));
-      if (market) summary.append(action("Sell All · " + value + " coins", "sellBag", "", value === 0));
+      if (market) summary.append(action("Sell All", "sellBag", "", value === 0));
       summary.append(market ? action("Gun Shop", "openShop", "") : action("Go to Market", "openMarket", ""));
       const cards = items => element("div", "item-list", ...items.map(item => itemCard(item, bag[item.itemId] || 0, market)));
       if (market) {
-        els.menuContent.replaceChildren(summary, element("h3", "", "Seeds"), cards(config.marketItems.filter(item => item.type === "seed")),
-          element("h3", "", "Sell your harvest & loot"), cards(config.marketItems.filter(item => item.type !== "seed")));
+        const tabs=element("nav","friend-tabs");
+        for(const [key,title] of [["seeds","Buy Seeds"],["loot","Sell Loot"]]) {
+          const tab=action(title,"marketTab",key); tab.setAttribute("aria-pressed",String(marketTab===key));
+          tab.onclick=()=>{marketTab=key;inventoryView(true);};tabs.append(tab);
+        }
+        const items=config.marketItems.filter(item=>marketTab==="seeds"?item.type==="seed":item.sellable && bag[item.itemId]>0);
+        els.menuContent.replaceChildren(tabs,items.length?cards(items):element("p","", "Empty bag"));
+        if(marketTab==="loot") els.menuContent.append(summary);
       } else els.menuContent.replaceChildren(summary, cards(storage.getVisibleMarketItems(bag)));
     }
 
     const menuRenderers = {
-      furniture() { journal("Furniture", "Cottage workshop"); modes.cottage.shop(els.menuContent); },
+      furniture() { journal("Furniture", "Cottage workshop"); catalogue("furniture"); },
       friends() { journal("Friends", "Village post"); if (modes.friends) modes.friends.open(els.menuContent); },
       leaderboard() { journal("Leaderboard", "Field records"); },
       tasks() { journal("Daily Tasks", "Field journal"); ui.renderDailyReward(); ui.renderTasks(); },
       online() {
-        journal(pk.connected ? "PK Waiting Lobby" : "Online PK / Ghost", pk.connected ? `Room ${pk.roomCode}` : "Multiplayer");
+        journal(pk.connected ? "Room " + pk.roomCode : "Arena Duel", pk.connected ? `Room ${pk.roomCode}` : "Multiplayer");
         ui.renderOpponent();
       },
       shop() {
         ui.setText(els.menuEyebrow, "Coins");
         ui.setText(els.menuTitle, "Gun Shop");
-        els.menuContent.replaceChildren(ui.element("p", "helper-dark", "Compare your upgrades. A longer Reload bar means a faster reload."),
-          ui.element("div", "weapon-list", ...config.weaponCatalog.map(weapon => weaponCard(weapon, true))));
+        catalogue("shop");
       },
       bag() {
         ui.setText(els.menuEyebrow, "Inventory");
         ui.setText(els.menuTitle, "Weapon Backpack");
-        els.menuContent.replaceChildren(ui.element("div", "weapon-list",
-          ...storage.getOwnedWeaponIds().map(id => weaponCard(config.getWeapon(id)))));
+        catalogue("bag");
       },
       "hunting-bag": () => inventoryView(false),
       market: () => inventoryView(true),
@@ -306,13 +325,13 @@
         storage.saveSeenBadges(storage.getUnlockedAchievements());
         ui.renderAchievements();
         ui.setText(els.menuEyebrow, "Lifetime");
-        ui.setText(els.menuTitle, "Career & Achievements");
+        ui.setText(els.menuTitle, "Achievements");
         const stats = storage.getCareer();
         const accuracy = stats.shots ? Math.round(100 * stats.hits / stats.shots) : 0;
         const fields = [["Shots", stats.shots], ["Hits", stats.hits], ["Accuracy", accuracy + "%"],
           ["Best combo", stats.bestCombo], ["Birds down", stats.kills], ["Harvests", stats.harvests], ["PK wins", stats.pkWins]];
-        els.menuContent.replaceChildren(ui.element("dl", "career-grid", ...fields.map(([label, value]) =>
-          ui.element("div", "", ui.element("dt", "", label), ui.element("dd", "", String(value))))),
+        els.menuContent.replaceChildren(ui.element("details", "", ui.element("summary", "", "Career stats"), ui.element("dl", "career-grid", ...fields.map(([label, value]) =>
+          ui.element("div", "", ui.element("dt", "", label), ui.element("dd", "", String(value)))))),
           ui.element("div", "achievement-list", ...ui.achievementCards()));
       },
       appearance() {
@@ -379,6 +398,7 @@
 
     function openMenu(name, opener) {
       if (name !== "appearance") returnToLobby = false;
+      if(name==="market") marketTab=opener?.dataset.resultStore ? "loot" : "seeds";
       const opening = els.menuOverlay.classList.contains("hidden");
       if (opening) {
         lastMenuOpener = opener || document.querySelector('.dock [data-open="online"]');
