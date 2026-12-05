@@ -240,10 +240,16 @@
         game.selectedBuff = event.target.value; ui.updateLoadoutDisplay();
       });
       on(document.querySelector("[data-run-home]"), "click", () => { handleQuit(); ui.returnHome(); });
-      on(document.querySelector("[data-fullscreen]"), "click", async () => {
+      const fullscreen = document.querySelector("[data-fullscreen]");
+      on(document, "fullscreenchange", () => {
+        const active = Boolean(document.fullscreenElement);
+        fullscreen.title = active ? "Exit fullscreen" : "Enter fullscreen";
+        fullscreen.setAttribute("aria-label", fullscreen.title);
+      });
+      on(fullscreen, "click", async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen();
-          else await document.documentElement.requestFullscreen();
+          else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
         } catch { ui.showToast("Fullscreen unavailable", ""); }
       });
       stageButtons.forEach((button) => on(button, "click", () => ui.selectStage(Number(button.dataset.stage))));

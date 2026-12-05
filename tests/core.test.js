@@ -157,6 +157,21 @@ test("bird motion is frame-rate independent (60Hz vs 144Hz)", () => {
   assert.ok(Math.abs(a.x - b.x) < 3, `60Hz x=${a.x.toFixed(2)} vs 144Hz x=${b.x.toFixed(2)}`);
 });
 
+test("hunting birds cross the former field edges and wrap only outside the visible viewport", () => {
+  const api = createInitialState();
+  const bounds = config.viewport(2040, 1124).bounds;
+  api.game.huntBounds = bounds;
+  for (const dir of [-1, 1]) {
+    const bird = { x: dir > 0 ? 745 : -25, startY: 140, radius: 18, direction: dir, speed: 1, phase: 0, flap: 0 };
+    const previous = bird.x;
+    api.applyBirdMotion(bird, "steady", 0, 1);
+    assert.equal(bird.x, previous + dir);
+    bird.x = dir > 0 ? bounds.right + 40 : bounds.left - 40;
+    api.applyBirdMotion(bird, "steady", 0, 1);
+    assert.ok(dir > 0 ? bird.x < bounds.left - bird.radius : bird.x > bounds.right + bird.radius);
+  }
+});
+
 test("gun tip follows the drawn barrel and aims at the crosshair", () => {
   const api = createInitialState();
   api.game.crosshair = { x: 600, y: 80, visible: true, kick: 0 };

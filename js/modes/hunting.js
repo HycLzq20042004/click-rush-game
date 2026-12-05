@@ -63,11 +63,11 @@
               : flock.skill === "dive"
                 ? 0.45
                 : 0;
-        const initialY = 44 + Math.random() * (LOGICAL_HEIGHT * 0.58);
+        const initialY = game.huntBounds.top + 44 + Math.random() * (LOGICAL_HEIGHT * 0.58 - game.huntBounds.top);
 
         return {
           id: `${game.flockIndex}-${index}-${Date.now()}`,
-          x: direction > 0 ? -radius - Math.random() * LOGICAL_WIDTH : LOGICAL_WIDTH + radius + Math.random() * LOGICAL_WIDTH,
+          x: direction > 0 ? game.huntBounds.left - 2 * radius - Math.random() * LOGICAL_WIDTH : game.huntBounds.right + 2 * radius + Math.random() * LOGICAL_WIDTH,
           y: initialY,
           startY: initialY,
           flight: difficulty.mixedFlight && index % 3 === 0 ? "dive" : flock.skill,
@@ -88,7 +88,7 @@
       if (Math.random() < (difficulty.protectedChance ?? .55)) {
         const template = game.birds[0];
         game.birds.push({ ...template, id: template.id + "-hazard", type: "protected", hp: huntingConfig.hazardHp, maxHp: huntingConfig.hazardHp,
-          y: 85, startY: 85, x: template.direction > 0 ? -25 : LOGICAL_WIDTH + 25, color: "#c7b399" });
+          y: 85, startY: 85, x: template.direction > 0 ? game.huntBounds.left - 2 * template.radius : game.huntBounds.right + 2 * template.radius, color: "#c7b399" });
       }
       ui.renderFlockPanel();
       ui.updateHud({ refreshTasks: true });

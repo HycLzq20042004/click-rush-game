@@ -257,7 +257,9 @@
   function viewport(width, height) {
     const scale = Math.min(width / LOGICAL_WIDTH, height / LOGICAL_HEIGHT);
     const left = (width - LOGICAL_WIDTH * scale) / 2, top = (height - LOGICAL_HEIGHT * scale) / 2;
-    return { scale, left, top, point: (x,y) => ({ x: (x-left)/scale, y: (y-top)/scale }),
+    const bounds = { left: -left / scale, top: -top / scale, right: (width-left) / scale,
+      bottom: (height-top) / scale, width: width / scale, height: height / scale };
+    return { scale, left, top, bounds, point: (x,y) => ({ x: (x-left)/scale, y: (y-top)/scale }),
       project: (x,y) => ({ x: left+x*scale, y: top+y*scale }) };
   }
   const furniture = [
@@ -378,7 +380,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "3.2.0-journal1",
+    clientVersion: "3.2.0-journal2",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,

@@ -169,6 +169,7 @@
       clearTime: null,
       animationId: null,
       lastFrameTime: 0,
+      huntBounds: config.viewport(LOGICAL_WIDTH, LOGICAL_HEIGHT).bounds,
       stageRect: { left: 0, top: 0, width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT },
     };
 
@@ -436,12 +437,15 @@
       bird.y = bird.startY + vertical * bird.radius * 0.85;
       bird.flap += (0.22 + bird.speed * 0.02) * step60;
 
-      if (bird.direction > 0 && bird.x > LOGICAL_WIDTH + bird.radius) {
-        bird.x = -bird.radius;
-      } else if (bird.direction < 0 && bird.x < -bird.radius) {
-        bird.x = LOGICAL_WIDTH + bird.radius;
+      const { left, right, top } = game.huntBounds;
+      // Allow the complete silhouette and health bar to leave the screen before wrapping.
+      const clearance = 2 * bird.radius;
+      if (bird.direction > 0 && bird.x > right + clearance) {
+        bird.x = left - clearance;
+      } else if (bird.direction < 0 && bird.x < left - clearance) {
+        bird.x = right + clearance;
       }
-      bird.y = Math.max(28, Math.min(LOGICAL_HEIGHT * 0.74, bird.y));
+      bird.y = Math.max(top + 28, Math.min(LOGICAL_HEIGHT * 0.74, bird.y));
       bird.hitFlash = Math.max(0, (bird.hitFlash || 0) - step60);
     }
 

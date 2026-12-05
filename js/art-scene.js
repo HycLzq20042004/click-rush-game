@@ -343,14 +343,19 @@
       }
       return layers.get(name);
     }
-    return function draw(c, farm, time, rush, stage) {
+    return function draw(c, farm, time, rush, stage, bounds) {
       if (canvas.width !== cachedWidth || canvas.height !== cachedHeight) {
         layers.clear();
         cachedWidth = canvas.width;
         cachedHeight = canvas.height;
       }
+      // One continuous landscape covers the viewport. Actors and beds keep their input coordinates.
+      const cover = Math.max(bounds.width / W, bounds.height / H);
       c.drawImage(
         layer(farm ? "farm" : "meadow" + (stage?.id || ""), W, H, (ctx) => {
+          // Rasterize the visible crop at the backing canvas resolution, including on tall phones.
+          const scale = Math.max(canvas.width / W, canvas.height / H);
+          ctx.setTransform(scale, 0, 0, scale, (canvas.width-W*scale)/2, (canvas.height-H*scale)/2);
           ctx.save();
           if (farm) ctx.scale(1, .74);
           landscape(ctx, farm, stage);
@@ -372,15 +377,14 @@
               line(ctx, x, 250, x + 74, 249, "#9d8462", 1.8);
               line(ctx, x, 254, x + 1, 240, "#76694d", 3.2);
             }
-            const plots = Array(root.BirdRush.config.farmConfig.FARM_PLOT_COUNT).fill(null);
-            for (const bed of root.BirdRush.farmModule.computeFarmPlotRects(plots)) drawBed(ctx, bed);
           }
         }),
-        0,
-        0,
-        W,
-        H,
+        bounds.left, bounds.top, bounds.width, bounds.height,
       );
+      c.save();
+      c.translate(W / 2, H / 2);
+      c.scale(cover, cover);
+      c.translate(-W / 2, -H / 2);
       const clouds = layer("cloud", 150, 44, cloud);
       for (const [x, y, scale] of [
         [74, 75, 1],
@@ -401,7 +405,15 @@
         paint(c, "M0 17 Q-1 0 -9 -10 M0 14 Q3 -1 8 -6 M-1 7 Q-6 -1 -11 0", null, "#667c60", 1.2);
         c.restore();
       }
-      if (rush > .005) { c.save(); c.globalAlpha=Number(rush)*(.94+.06*Math.cos(time*3)); c.drawImage(layer("rush",W,H,rushWash),0,0,W,H); c.restore(); }
+      c.restore();
+      if (farm) {
+        const beds = layer("beds", W, H, ctx => {
+          const plots = Array(root.BirdRush.config.farmConfig.FARM_PLOT_COUNT).fill(null);
+          for (const bed of root.BirdRush.farmModule.computeFarmPlotRects(plots)) drawBed(ctx, bed);
+        });
+        c.drawImage(beds, 0, 0, W, H);
+      }
+      if (rush > .005) { c.save(); c.globalAlpha=Number(rush)*(.94+.06*Math.cos(time*3)); c.drawImage(layer("rush",W,H,rushWash),bounds.left,bounds.top,bounds.width,bounds.height); c.restore(); }
     };
   }
   function drawBed(c, { x, y, width, height }) {

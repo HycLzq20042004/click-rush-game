@@ -120,7 +120,7 @@
     q("[data-return-home]").onclick=home; q("[data-map-home]").onclick=ui.returnHome;
     document.addEventListener("keydown",e=>{if(e.key==="Escape" && scene==="map" && q("#menuOverlay").classList.contains("hidden"))home();});
     window.addEventListener("pagehide",()=>cancelAnimationFrame(animation));
-    function draw(c, width, height, background) {
+    function draw(c, width, height, background, view) {
       if(scene==="visitfarm"){
         background("farm");
         const now=Date.now(), t=reduced.matches?0:performance.now()/1000;
@@ -141,12 +141,15 @@
       if (!["home","edit","visit","map"].includes(scene)) return false;
       if(!cache || cache.width!==width || cache.height!==height) {
         cache=document.createElement("canvas");cache.width=width;cache.height=height;
-        const pen=cache.getContext("2d");pen.scale(width/720,height/480);art.cottageRoom(pen);
+        const pen=cache.getContext("2d");
+        pen.setTransform(view.scale,0,0,view.scale,view.left,view.top);
+        art.cottageRoom(pen,view.bounds);
         for(const entry of [...draft].sort((a,b)=>a.y-b.y)){
           const f=spec(entry.id);art.furniture(pen,f.id,40+64*entry.x,48+48*entry.y,64*f.w,48*f.h);
         }
       }
-      c.drawImage(cache,0,0,720,480);
+      const { left, top, width: worldWidth, height: worldHeight } = view.bounds;
+      c.drawImage(cache,left,top,worldWidth,worldHeight);
       if(scene==="edit"){
         const item=spec(selected);
         for(let y=0;y<8;y++)for(let x=0;x<10;x++){

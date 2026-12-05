@@ -1456,6 +1456,54 @@ browserTest("Woodland route fines an ibis, unlocks the next stop and restores st
   assert.equal(await page.evaluate(()=>BirdRush.debug.stateApi.game.stage),2);
 },{viewport:{width:1920,height:1080}});
 
+browserTest("file hunt paints a continuous landscape and both edge targets remain visible and hittable", async page => {
+  await page.goto(fileUrl);
+  await page.click("#tutorialCloseButton");
+  await page.getByRole("button", {name:"Enter fullscreen"}).click();
+  await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
+  await page.getByRole("button", {name:"Exit fullscreen"}).click();
+  await page.waitForFunction(() => !document.fullscreenElement);
+  await openOutings(page);
+  await page.click("#startButton");
+  const pixels = await page.evaluate(() => {
+    const { stateApi:{game}, modes } = BirdRush.debug;
+    const canvas = document.querySelector("#game"), ctx = canvas.getContext("2d");
+    const view = BirdRush.config.viewport(canvas.width,canvas.height);
+    cancelAnimationFrame(game.animationId);
+    game.transition = null;
+    const bird = { ...game.birds[0], type:"normal", radius:18, hp:1, maxHp:1, flap:0, direction:-1, y:170, startY:170 };
+    game.birds = [];
+    modes.renderer.draw();
+    // A single full-bleed landscape must also cover the old border with the same sky wash.
+    const sky = x => {
+      const p = view.project(x,37);
+      return ctx.getImageData(Math.round(p.x),Math.round(p.y),1,1).data;
+    };
+    const jumps = [0,720].map(x => {
+      const a = sky(x-2), b = sky(x+2);
+      return Math.max(...[0,1,2].map(i => Math.abs(a[i]-b[i])));
+    });
+    const sites = [-12,732];
+    const sample = (x,y) => {
+      const p = view.project(x,y);
+      return ctx.getImageData(Math.round(p.x)-2,Math.round(p.y)-2,4,4).data;
+    };
+    const before = sites.map(x => [sample(x,170),sample(x,170-18*1.4-2)]);
+    game.birds = sites.map((x,i) => ({...bird,x,id:"edge-"+i}));
+    modes.renderer.draw();
+    const painted = sites.map((x,i) => [170,170-18*1.4-2].map((y,j) =>
+      sample(x,y).some((channel,k) => Math.abs(channel-before[i][j][k])>12)));
+    return { jumps, painted };
+  });
+  assert.ok(pixels.jumps.every(j => j < 8), JSON.stringify(pixels.jumps));
+  assert.deepEqual(pixels.painted, [[true,true],[true,true]], "bird and health bar beyond each former seam");
+  for (const x of [-12,732]) {
+    const previous = await page.evaluate(() => BirdRush.debug.stateApi.game.score);
+    await stageClick(page,x,170);
+    assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.game.score)>previous);
+  }
+}, {viewport:{width:2040,height:1124}, reducedMotion:"reduce"});
+
 browserTest("fullscreen hunting draws 150 frames at desktop and phone pixel densities",async(page,url)=>{
   for(const [width,height,dpr] of [[1920,1080,1],[390,844,3]]) {
     const ctx=await page.context().browser().newContext({viewport:{width,height},deviceScaleFactor:dpr});
