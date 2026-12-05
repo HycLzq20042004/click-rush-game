@@ -264,6 +264,8 @@
     }
 
     const menuRenderers = {
+      furniture() { journal("Furniture", "Cottage workshop"); modes.cottage.shop(els.menuContent); },
+      friends() { journal("Friends", "Village post"); if (modes.friends) modes.friends.open(els.menuContent); },
       leaderboard() { journal("Leaderboard", "Field records"); },
       tasks() { journal("Daily Tasks", "Field journal"); ui.renderDailyReward(); ui.renderTasks(); },
       online() {
@@ -372,6 +374,7 @@
           ui.draw();
         }
       }
+      if (name === "online" && !game.running && modes.cottage?.scene() === "home") modes.cottage.outings();
       if (name === "online" && game.selectedMode !== "pk") ui.setMode("pk");
       backgroundInert(true);
       els.menuOverlay.classList.remove("hidden");

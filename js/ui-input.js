@@ -231,7 +231,13 @@
         ui.renderLeaderboard();
       });
       on(els.claimDailyButton, "click", ui.claimDailyReward);
-      modeButtons.forEach((button) => on(button, "click", () => ui.setMode(button.dataset.mode)));
+      modeButtons.forEach(button => on(button, "click", () => {
+        ui.setMode(button.dataset.mode);
+        if (button.dataset.mode === "farm") modes.farm.startFarmDefense();
+      }));
+      on(document.querySelector("[data-trip-buff] select"), "change", event => {
+        game.selectedBuff = event.target.value; ui.updateLoadoutDisplay();
+      });
       difficultyButtons.forEach((button) => on(button, "click", () => ui.setDifficulty(button.dataset.difficulty)));
 
       function joinRoom() {

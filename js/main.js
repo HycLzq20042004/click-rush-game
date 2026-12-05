@@ -75,6 +75,9 @@
   });
 
   modes.account = BR.account.create({ storage, ui, game, pk, modes });
+  modes.cottage = BR.cottage.create({ game, storage, ui, modes });
+  stateApi.drawCottage = modes.cottage.draw;
+  stateApi.invalidateCottage = modes.cottage.invalidate;
   ui.bindEvents();
   storage.setFailureHandler(() => {
     ui.showToast("Saving is unavailable in this browser window.", "");
@@ -84,7 +87,9 @@
   ui.initialRender();
   modes.renderer.resizeCanvas();
   const room = BR.pkModule.roomFromSearch(location.search);
+  modes.cottage.home();
   if (room) {
+    modes.cottage.outings();
     ui.setMode("pk");
     ui.setRoomInputValue(room);
   }

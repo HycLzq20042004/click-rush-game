@@ -264,6 +264,7 @@ test("v1, v2 and v3 transfers and pre-career browser saves preserve progress and
     return Buffer.from(JSON.stringify(envelope)).toString("base64");
   };
   const v2Envelope = JSON.parse(Buffer.from(src.exportSave(), "base64"));
+  delete v2Envelope.data.cottage;
   delete v2Envelope.data.field;
   v2Envelope.data.bag = { carrot: 4, berry_seed: 2 };
   v2Envelope.data.inventory.push("mag-3");

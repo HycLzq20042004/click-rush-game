@@ -237,7 +237,27 @@
     ],
   };
 
+  const furniture = [
+    ["hearth-rug", "Braided Hearth Rug", "floor", 2, 1, 5], ["fern", "Potted Fern", "floor", 1, 1, 8],
+    ["dog-bed", "Hound's Basket", "floor", 2, 1, 12], ["tea-table", "Tea Table", "floor", 2, 1, 16],
+    ["bench", "Oak Bench", "floor", 2, 1, 18], ["bookcase", "Bookcase", "floor", 2, 2, 26],
+    ["hearth", "Stone Fireplace", "floor", 2, 2, 38], ["stool", "Milking Stool", "floor", 1, 1, 7],
+    ["landscape", "Mountain Study", "wall", 2, 1, 10], ["lantern", "Brass Lantern", "wall", 1, 1, 9],
+    ["trophies", "Trophy Shelf", "wall", 2, 1, 22], ["clock", "Cottage Clock", "wall", 1, 1, 13],
+    ["quilt", "Patchwork Hanging", "wall", 2, 2, 20], ["herbs", "Drying Herbs", "wall", 1, 1, 6],
+  ].map(([id, name, zone, w, h, price]) => ({ id, name, zone, w, h, price }));
+  function fitsFurniture(item, x, y, layout) {
+    if (!item || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x + item.w > 10 ||
+        y < (item.zone === "wall" ? 0 : 4) || y + item.h > (item.zone === "wall" ? 4 : 8)) return false;
+    const overlaps = (a,b,w,h) => x < a+w && a < x+item.w && y < b+h && b < y+item.h;
+    if (overlaps(1,0,3,3) || overlaps(8,1,2,4)) return false;
+    return !layout.some(other => {
+      const spec = furniture.find(f => f.id === other.id);
+      return other.id !== item.id && spec && overlaps(other.x,other.y,spec.w,spec.h);
+    });
+  }
   const storageKeys = {
+    cottage: "bird-rush-cottage",
     best: "click-rush-best",
     leaderboard: "click-rush-leaderboard",
     playerName: "click-rush-player-name",
@@ -317,7 +337,7 @@
   return {
     LOGICAL_WIDTH,
     LOGICAL_HEIGHT,
-    clientVersion: "2.4.0-farm1",
+    clientVersion: "3.0.0-local1",
     defaultSupabaseConfig,
     supabaseConfig,
     huntingConfig,
@@ -337,7 +357,7 @@
     weaponCatalog,
     difficulties,
     flockRosters,
-    storageKeys,
+    storageKeys, furniture, fitsFurniture,
     getMarketItem,
     getWeapon,
     birdColor,

@@ -38,7 +38,7 @@ const loaded = [...html.matchAll(/<script src="(js\/[^"?]+)\?v=([^"]+)"/g)].map(
   return match[1];
 });
 assert.deepEqual([...loaded].sort(), [...scripts].sort());
-for (const dependency of ["art-sprites", "art-scene", "art-catalog"]) {
+for (const dependency of ["art-sprites", "art-scene", "art-catalog", "art-cottage"]) {
   assert.ok(loaded.indexOf("js/art-sprites.js") <= loaded.indexOf("js/" + dependency + ".js"));
   assert.ok(loaded.indexOf("js/" + dependency + ".js") < loaded.indexOf("js/renderer.js"));
 }

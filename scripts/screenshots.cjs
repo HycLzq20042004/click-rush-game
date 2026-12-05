@@ -58,6 +58,7 @@ withBrowser(async (browser) => {
 
   await page.goto(fileUrl);
   await page.click("#tutorialCloseButton");
+  await page.click("[data-go-out]");
   await page.click("#startButton");
   await page.clock.runFor(2400);
   const target = await composedFrame("hunting");
@@ -67,12 +68,10 @@ withBrowser(async (browser) => {
 
   await page.click("#quitButton");
   await page.click("[data-result-menu]");
-  await page.click('[data-mode="farm"]');
+  await page.click("[data-go-out]");
   // Seed inventory belongs only to this throwaway browser profile.
   await page.evaluate(() => BirdRush.debug.storage.addLootToBag({ gold_seed: 2 }));
-  await page.click("#openHuntingBagButton");
-  await page.click("#menuCloseButton");
-  await page.click("#startButton");
+  await page.click('[data-mode="farm"]');
   await page.click('[data-seed="golden_carrot"]');
   for (const x of [202, 359, 516]) await stageClick(page, x, 293);
   await page.clock.runFor(15600);

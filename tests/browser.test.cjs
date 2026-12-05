@@ -2,6 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { withBrowser, fileUrl, stageClick } = require("../scripts/browser.cjs");
 
+async function openOutings(page) {
+  if (await page.locator("[data-go-out]").isVisible()) await page.click("[data-go-out]");
+}
+
 function browserTest(name, fn, options = {}) {
   test(name, () => withBrowser(async (browser, url) => {
     const context = await browser.newContext(options);
@@ -31,6 +35,7 @@ browserTest("HTTP canvas, shot, reload, pause, farm and pure-player settings", a
     const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
     return canvas.width > 300 && canvas.height > 200 && new Set(new Uint32Array(pixels.data.buffer)).size > 32;
   }));
+  await openOutings(page);
   await page.click("#startButton");
   await stageClick(page, 360, 190);
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.ammo), 1);
@@ -42,8 +47,8 @@ browserTest("HTTP canvas, shot, reload, pause, farm and pure-player settings", a
   assert.equal(await page.textContent("#pauseButton"), "Pause");
   await page.click("#quitButton");
   await page.locator("[data-result-menu]:visible, #backToMenuButton:visible").first().click();
+  await openOutings(page);
   await page.click('[data-mode="farm"]');
-  await page.click("#startButton");
   await stageClick(page, 202, 293);
   assert.ok(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[0].crop));
   await page.click("#quitButton");
@@ -60,6 +65,7 @@ browserTest("screen shake respects Settings across reloads and the device's redu
   const toggle = page.locator('[data-setting="screenShake"]');
   await toggle.uncheck();
   await page.reload();
+  await openOutings(page);
   await page.click("#openSettingsButton");
   assert.equal(await toggle.isChecked(), false);
 
@@ -88,6 +94,7 @@ browserTest("screen shake respects Settings across reloads and the device's redu
 browserTest("file URL loads classic scripts and starts a hunt", async page => {
   await page.goto(fileUrl);
   await page.click("#tutorialCloseButton");
+  await openOutings(page);
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.activeMode), "hunting");
 });
@@ -96,6 +103,7 @@ browserTest("touch controls, portrait and landscape logical coordinates", async 
   await page.goto(url);
   await page.tap("#tutorialCloseButton");
   assert.equal(await page.locator("#touchReload").isVisible(), false);
+  await openOutings(page);
   await page.tap("#startButton");
   for (const [width, height] of [[390, 844], [844, 390]]) {
     await page.setViewportSize({ width, height });
@@ -170,6 +178,7 @@ browserTest("select a farm buff, trigger Rush with pointer shots, inspect career
   await page.click("#openBagButton");
   await page.selectOption("#buffSelect", "golden_carrot");
   await page.click("#menuCloseButton");
+  await openOutings(page);
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.fastReloadLeft > 0), true);
   await page.evaluate(() => {
@@ -226,6 +235,7 @@ browserTest("finished hunt shares a Ghost race, the recipient chases the score a
   await sender.goto(url);
   await sender.click("#tutorialCloseButton");
   await sender.clock.install();
+  await openOutings(sender);
   await sender.click("#startButton");
   await sender.evaluate(() => {
     const game = BirdRush.debug.stateApi.game;
@@ -457,6 +467,7 @@ browserTest("offline illustration plates and stage backgrounds survive mode and 
     }));
     await page.click("#menuCloseButton");
   }
+  await openOutings(page);
   // Warm each plate, then count expensive gradient creation on genuine Canvas contexts.
   const counts = await page.evaluate(() => {
     const { modes, stateApi } = BirdRush.debug;
@@ -548,6 +559,7 @@ browserTest("all six supplied music files decode and settlement phrases play ove
     await page.waitForFunction(() => musicSlots.length === 6 && musicSlots.every(m => m.duration > .25));
     assert.ok(await page.evaluate(() => musicSlots.slice(4).every(m => !m.loop && m.duration >= 3 && m.duration <= 4)));
     for (const [index, reason] of [[4, "cleared"], [5, "timeout"]]) {
+      await openOutings(page);
       await page.click("#startButton");
       await page.evaluate(r => BirdRush.debug.modes.hunting.endHunting(r), reason);
       await page.waitForFunction(i => !musicSlots[i].paused && musicSlots[i].currentTime > 0, index);
@@ -559,8 +571,12 @@ for (const [width, height] of [[1280,720], [1440,900], [320,568], [390,844], [84
   browserTest(`HUD, stage and Dock fit ${width} × ${height} in all three modes`, async (page, url) => {
     await page.goto(url);
     await page.click("#tutorialCloseButton");
+    assert.ok(await page.isVisible("[data-go-out]"));
+    assert.ok(await page.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight));
     for (const mode of ["hunting", "farm", "pk"]) {
+      await openOutings(page);
       await page.click('[data-mode="' + mode + '"]');
+      if (mode === "farm") { assert.equal(await page.isVisible("#farmTools"), true); await page.click("#quitButton"); await openOutings(page); }
       const metrics = await page.evaluate(() => {
         const root = document.scrollingElement;
         const stage = document.querySelector("canvas").getBoundingClientRect();
@@ -626,7 +642,9 @@ browserTest("Dock dialogs, reward notices, scroll ownership and focus return", a
     assert.equal(await page.isVisible("#menuOverlay"), false);
     assert.ok(await opener.evaluate(el => el === document.activeElement));
   }
+  await openOutings(page);
   await page.click('[data-mode="hunting"]');
+  await openOutings(page);
   await page.click("#startButton");
   assert.equal(await page.isVisible(".dock"), false);
   assert.ok(await page.isVisible(".controls"));
@@ -661,6 +679,7 @@ browserTest("music crossfades and a vacant Rush slot keeps the hunting loop", as
   await page.goto(url);
   await page.click("#tutorialCloseButton");
   await page.waitForFunction(() => !musicSlots[0].paused && musicSlots[0].volume > .7);
+  await openOutings(page);
   await page.click("#startButton");
   await page.waitForFunction(() => musicSlots[0].volume > 0 && musicSlots[1].volume > 0);
   await page.waitForFunction(() => musicSlots[0].paused && musicSlots[1].volume > .7);
@@ -759,6 +778,7 @@ browserTest("settings mixer changes real music volume independently of hit previ
 browserTest("living birds show proportional health in hunting, farm and guest PK", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
+  await openOutings(page);
   await page.click("#startButton");
   const readings = await page.evaluate(() => {
     const {stateApi, modes} = BirdRush.debug;
@@ -800,6 +820,7 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   await page.click('[data-open="tasks"]');
   await page.click("#claimDailyButton");
   await page.click("#menuCloseButton");
+  await openOutings(page);
   await page.click("#startButton");
   await page.evaluate(() => {
     const {game} = BirdRush.debug.stateApi;
@@ -824,8 +845,8 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   assert.equal(await coins(), earned + 11);
   await page.click("#menuCloseButton");
   await page.click("[data-result-menu]");
+  await openOutings(page);
   await page.click('[data-mode="farm"]');
-  await page.click("#startButton");
   await page.click('[data-seed="golden_carrot"]');
   await stageClick(page, 202, 293);
   await page.evaluate(() => {
@@ -845,13 +866,16 @@ browserTest("round loot funds seeds, a crop harvest and a persistent weapon upgr
   assert.equal(await page.locator("#openShopButton[data-notice]").count(), 0);
   assert.equal(await coins(), earned - 4);
   await page.reload();
+  await openOutings(page);
   await page.click('[data-mode="hunting"]');
+  await openOutings(page);
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.maxAmmo), 3);
 });
 
 browserTest("PK redraw replaces every pixel after a context reset on both sides", async page => {
   await page.goto(fileUrl);
+  await openOutings(page);
   const results = await page.evaluate(() => {
     const { modes, stateApi: { game, pk } } = BirdRush.debug;
     game.viewMode = "pk";
@@ -912,6 +936,7 @@ browserTest("cached original URL picks up new HTML and preserves room links on r
 browserTest("mid-run Settings auto-pauses and blocks save import, while Bot rematch shows visible countdown", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
+  await openOutings(page);
   await page.click("#startButton");
   await page.click('.hud [data-open="settings"]');
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.game.paused), true);
@@ -922,19 +947,20 @@ browserTest("mid-run Settings auto-pauses and blocks save import, while Bot rema
   await page.click("[data-result-menu]");
 
   // An empty farm has no deadline. PK keeps its match clock.
+  await openOutings(page);
   await page.click('[data-mode="farm"]');
   assert.equal(await page.textContent("#time"), "—");
   assert.equal(await page.textContent("#best"), "—");
-  await page.click("#startButton");
   await page.click("#quitButton");
   assert.equal(await page.isVisible("[data-round-income]"), false);
-  assert.equal(await page.isVisible("#startButton"), true);
+  assert.equal(await page.isVisible("[data-go-out]"), true);
   await page.click("#openMarketButton");
   assert.doesNotMatch(await page.textContent("#menuContent"), /Total 0\s*Buy seed/);
   await page.click("#menuCloseButton");
 
   // Bot rematch displays visible countdown notice and cancelable button on main menu.
   await page.clock.install();
+  await openOutings(page);
   await page.click('[data-mode="pk"]');
   assert.equal(await page.textContent("#time"), "60");
   await page.click("[data-bot-entry]");
@@ -943,6 +969,7 @@ browserTest("mid-run Settings auto-pauses and blocks save import, while Bot rema
   assert.equal(await page.isVisible("#pkLobbyNotice"), true);
   assert.match(await page.textContent("#pkLobbyNotice"), /Starting vs Bot/);
   assert.match(await page.textContent("#startButton"), /Cancel Bot/);
+  await openOutings(page);
   await page.click("#startButton");
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.pk.countdownActive), false);
 });
@@ -950,6 +977,7 @@ browserTest("mid-run Settings auto-pauses and blocks save import, while Bot rema
 browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round and shows Birds HUD label", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
+  await openOutings(page);
   await page.click("#startButton");
   await page.click("#quitButton");
   assert.equal(await page.locator("[data-result-summary] > div").count(), 4);
@@ -960,9 +988,9 @@ browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round a
 
   // Supply one Golden Seed and one Shield Berry Seed; switch mid-round and verify depletion fallback notice.
   await page.evaluate(() => BirdRush.debug.storage.addLootToBag({ gold_seed: 1, berry_seed: 1 }));
+  await openOutings(page);
   await page.click('[data-mode="farm"]');
   assert.equal(await page.textContent("#scoreLabel"), "Birds");
-  await page.click("#startButton");
   assert.equal(await page.isVisible("#farmSeeds"), true);
   await page.click('[data-seed="golden_carrot"]');
   await stageClick(page, 202, 293);
@@ -973,6 +1001,7 @@ browserTest("Hunting settlement folds breakdown, Farm switches seeds mid-round a
   await stageClick(page, 359, 293);
   assert.equal(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots[1].crop.cropType), "shield_berry");
   await page.click("#quitButton");
+  await openOutings(page);
   await page.click('[data-mode="hunting"]');
   assert.equal(await page.textContent("#scoreLabel"), "Score");
 });
@@ -1154,8 +1183,8 @@ browserTest("file farm: buy seeds, defend the flock, survive a lost crop and reo
   await page.click('[data-open="tasks"]');
   await page.click("#claimDailyButton");
   await page.click("#menuCloseButton");
+  await openOutings(page);
   await page.click('[data-mode="farm"]');
-  await page.click("#startButton");
   await page.click('#farmTools [data-open="market"]');
   await page.click('[data-buy-seed="gold_seed"]');
   await page.click("#menuCloseButton");
@@ -1214,8 +1243,8 @@ browserTest("file farm: buy seeds, defend the flock, survive a lost crop and reo
   await page.click("#quitButton");
   const saved = await page.evaluate(() => BirdRush.debug.storage.loadField());
   await page.reload();
+  await openOutings(page);
   await page.click('[data-mode="farm"]');
-  await page.click("#startButton");
   assert.deepEqual(await page.evaluate(() => BirdRush.debug.stateApi.farm.plots.map(p => p.crop?.status || "empty")),
     saved.plots.map(p => p.status));
   assert.equal(saved.plots.length, 9);
@@ -1224,8 +1253,8 @@ browserTest("file farm: buy seeds, defend the flock, survive a lost crop and reo
 browserTest("a dense farm raid draws 150 frames on a DPR 3 phone within the frame budget", async (page, url) => {
   await page.goto(url);
   await page.click("#tutorialCloseButton");
+  await openOutings(page);
   await page.click('[data-mode="farm"]');
-  await page.click("#startButton");
   await stageClick(page, 202, 292);
   const sample = await page.evaluate(async () => {
     const { modes, stateApi: { farm, game } } = BirdRush.debug;
@@ -1245,3 +1274,17 @@ browserTest("a dense farm raid draws 150 frames on a DPR 3 phone within the fram
   });
   assert.ok(sample.count === 15 && sample.fits && sample.p95 < 16.7 && sample.max <= 50, JSON.stringify(sample));
 }, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true });
+
+browserTest("cottage guest buys a floor piece, places it on the grid and returns to the saved room", async (page,url) => {
+  await page.goto(url); await page.click("#tutorialCloseButton");
+  await page.click('[data-open="tasks"]'); await page.click("#claimDailyButton"); await page.click("#menuCloseButton");
+  await page.click('[data-open="furniture"]'); await page.click('[data-furnish="hearth-rug"]'); await page.click("#menuCloseButton");
+  await page.click("[data-decorate]");
+  await stageClick(page,328,105);
+  assert.match(await page.textContent("[data-decor-hint]"), /clear floor/);
+  await stageClick(page,328,360); await page.click("[data-save-layout]"); await page.reload();
+  assert.equal(await page.textContent("[data-room-title]"), "My Cottage");
+  assert.deepEqual(await page.evaluate(()=>BirdRush.debug.storage.cottage().layout), [{id:"hearth-rug",x:4,y:6}]);
+  await page.click("[data-door]"); assert.ok(await page.isVisible('[data-mode="pk"]'));
+  await page.click("[data-map-home]"); assert.ok(await page.isVisible("[data-decorate]"));
+});

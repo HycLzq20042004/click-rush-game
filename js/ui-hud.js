@@ -24,6 +24,9 @@
       const crops = Object.entries(config.specialCrops);
       game.selectedBuff = options(els.buffSelect, "No buff", crops.map(([id, crop]) =>
         [id, id, crop.name + " · " + crop.effect]), game.selectedBuff);
+      const tripBuff = document.querySelector("[data-trip-buff] select");
+      tripBuff.replaceChildren(...Array.from(els.buffSelect.options, option => option.cloneNode(true)));
+      tripBuff.value = game.selectedBuff;
       const available = Object.entries(config.farmCrops).filter(([, crop]) => bag[crop.seed] > 0);
       if (!available.some(([id]) => id === game.selectedCrop)) game.selectedCrop = available[0]?.[0] || "";
       els.farmSeeds.replaceChildren(...available.map(([id, crop]) => {

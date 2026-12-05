@@ -71,6 +71,17 @@
   const v2Schema = { ...saveSchema, career: validCareer };
   const currentSchema = { ...makeSaveSchema(settingsV3), career: validCareer, seenBadges: listOf(achievementIds) };
 
+  const furnitureIds = config.furniture.map(f => f.id);
+  function validCottage(value) {
+    if (!shape(value, { owned: listOf(furnitureIds), layout: Array.isArray }) || value.layout.length > value.owned.length) return false;
+    const seen = [];
+    for (const entry of value.layout) {
+      if (!shape(entry, { id: oneOf(value.owned), x: uint, y: uint }) || seen.some(other => other.id === entry.id) ||
+          !config.fitsFurniture(config.furniture.find(f => f.id === entry.id), entry.x, entry.y, seen)) return false;
+      seen.push(entry);
+    }
+    return true;
+  }
   function freshField() {
     return { plots: Array.from({ length: config.farmConfig.FARM_PLOT_COUNT }, () => ({ status: "empty" })),
       calmLeft: config.farmConfig.calmSeconds };
@@ -577,10 +588,25 @@
       return result;
     }
 
+    function cottage() { return readJson(storageKeys.cottage, { owned: [], layout: [] }, validCottage); }
+    function buyFurniture(id) {
+      const item = config.furniture.find(f => f.id === id), room = cottage();
+      if (!item || room.owned.includes(id) || getCoins() < item.price) return false;
+      saveCoins(getCoins() - item.price);
+      room.owned.push(id);
+      writeJson(storageKeys.cottage, room);
+      return true;
+    }
+    function saveLayout(layout) {
+      const room = { owned: cottage().owned, layout };
+      if (!validCottage(room)) return false;
+      writeJson(storageKeys.cottage, room);
+      return true;
+    }
     function exportSave() {
       const inventory = getOwnedWeaponIds();
       const data = {
-        field: loadField(), career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory,
+        cottage: cottage(), field: loadField(), career: getCareer(), coins: getCoins(), bag: getHuntingBag(), inventory,
         achievements: getUnlockedAchievements(), seenBadges: getSeenBadges(), daily: getDailyState(),
         settings: cleanExportSettings(inventory),
         boards: Object.fromEntries(difficulties.map(d => [d, {
@@ -588,7 +614,7 @@
           entries: cleanBoardEntries(d, getLeaderboard(d)),
         }])),
       };
-      const bytes = new TextEncoder().encode(JSON.stringify({ version: 4, checksum: checksum(data), data }));
+      const bytes = new TextEncoder().encode(JSON.stringify({ version: 5, checksum: checksum(data), data }));
       return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
     }
 
@@ -603,8 +629,9 @@
           return v;
         });
         const schema = envelope?.version === 1 ? saveSchema : envelope?.version === 2 ? v2Schema :
-          envelope?.version === 3 ? currentSchema : { ...currentSchema, field: validField };
-        if (!shape(envelope, { version: oneOf([1, 2, 3, 4]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
+          envelope?.version === 3 ? currentSchema : envelope?.version === 4 ? { ...currentSchema, field: validField } :
+          { ...currentSchema, field: validField, cottage: validCottage };
+        if (!shape(envelope, { version: oneOf([1, 2, 3, 4, 5]), checksum: v => shortText(v, 8), data: v => shape(v, schema) })) throw Error();
         const data = envelope.data;
         if (checksum(data) !== envelope.checksum || !data.inventory.includes("starter-2") ||
             !data.inventory.includes(data.settings.equippedWeapon)) throw Error();
@@ -619,6 +646,7 @@
       if (!parsed.ok) return parsed;
       const { data } = parsed.envelope;
       saveCoins(data.coins);
+      writeJson(storageKeys.cottage, data.cottage || { owned: [], layout: [] });
       saveField(data.field || freshField());
       saveHuntingBag(data.field ? data.bag : { ...data.bag, carrot_seed: data.bag.carrot_seed ?? config.farmConfig.starterSeeds });
       saveOwnedWeaponIds(data.inventory);
@@ -636,6 +664,7 @@
     }
 
     return {
+      cottage, buyFurniture, saveLayout,
       selectPlayer,
       player: () => owner,
       onProgress: callback => { onProgress = callback; },

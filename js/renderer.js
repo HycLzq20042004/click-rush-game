@@ -449,6 +449,7 @@
       ctx.setTransform(canvas.width / LOGICAL_WIDTH, 0, 0, canvas.height / LOGICAL_HEIGHT, 0, 0);
       ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
       ctx.lineJoin = ctx.lineCap = "round";
+      if (stateApi.drawCottage?.(ctx, canvas.width, canvas.height)) return;
       const modeToRender = game.activeMode !== "idle" ? game.activeMode : game.viewMode;
       if (modeToRender === "farm") {
         drawFarmScene();
@@ -476,6 +477,7 @@
       resizeCanvas,
       clientToStage,
       restoreContext() {
+        stateApi.invalidateCottage?.();
         sheets.clear();
         scenery = art.createScenery(canvas);
         resizeCanvas();

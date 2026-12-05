@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/bird-rush.ico" sizes="any">
   <link rel="icon" type="image/png" href="assets/favicon.png" sizes="64x64">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <link rel="stylesheet" href="style.css?v=2.4.0-farm1">
+  <link rel="stylesheet" href="style.css?v=3.0.0-local1">
 </head>
 <body>
   <main class="game-shell">
@@ -46,6 +46,15 @@
 
     <section class="stage-wrap">
       <canvas id="game" width="720" height="480" aria-label="Bird Rush game area"></canvas>
+      <div data-room-tools hidden>
+        <h1 data-room-title>My Cottage</h1>
+        <button type="button" data-door aria-label="Open the cottage door"></button>
+        <div data-home-actions><button type="button" data-decorate>Decorate</button><button type="button" data-go-out>Go Out ↗</button>
+          <button type="button" data-return-home hidden>Return Home</button></div>
+        <div data-decor-tray hidden><label>Furniture <select data-room-inventory></select></label>
+          <button data-store-piece>Pack Away</button><button data-save-layout>Save Layout</button><button data-cancel-layout>Cancel</button>
+          <small data-decor-hint></small></div>
+      </div>
       <section id="opponentPanel" class="opponent-panel" aria-label="Match score" hidden>
         <div class="opponent-grid">
           <div class="vs-side vs-self">
@@ -75,7 +84,8 @@
       <div id="overlay" class="overlay">
         <div class="overlay-inner">
           <div data-result-art aria-hidden="true"></div>
-          <h1 id="overlayTitle">Bird Rush</h1>
+          <h1 id="overlayTitle">Outings</h1>
+          <button type="button" data-map-home>Back Home</button>
           <p id="overlayText"></p>
           <section data-result-summary aria-label="Round results"></section>
           <div id="challengeResult" hidden>
@@ -86,15 +96,16 @@
           </div>
           <div class="setup-panel" aria-label="Game setup">
             <div class="mode-picker" aria-label="Game mode">
-              <button type="button" data-mode="hunting" class="mode-button active">Hunting</button>
-              <button type="button" data-mode="pk" class="mode-button">Two Player PK</button>
-              <button type="button" data-mode="farm" class="mode-button">Farm Defense</button>
+              <button type="button" data-mode="hunting" class="mode-button active">Woodland Hunt</button>
+              <button type="button" data-mode="pk" class="mode-button">Arena Duel</button>
+              <button type="button" data-mode="farm" class="mode-button">My Farm</button>
             </div>
             <div data-for="hunting" class="difficulty-picker" aria-label="Difficulty">
               <button type="button" class="difficulty-button" data-difficulty="easy">Easy</button>
               <button type="button" class="difficulty-button active" data-difficulty="normal">Normal</button>
               <button type="button" class="difficulty-button" data-difficulty="hard">Hard</button>
             </div>
+            <label data-for="hunting" data-trip-buff>Hunting buff <select aria-label="Outing buff"></select></label>
             <p id="buffNotice" class="helper-text" hidden></p>
             <div data-for="pk" hidden data-room-home>
               <div class="pk-connect" data-room-row>
@@ -128,11 +139,11 @@
           </div>
           <div class="result-actions">
             <button id="startButton" type="button">Start</button>
-            <button type="button" data-result-menu class="ghost-button">Back to Menu</button>
+            <button type="button" data-result-menu class="ghost-button">Back Home</button>
           </div>
           <div id="pkResultActions" class="pk-result-actions hidden">
             <button id="restartPkButton" type="button">Restart PK</button>
-            <button id="backToMenuButton" class="ghost-button" type="button">Back to Menu</button>
+            <button id="backToMenuButton" class="ghost-button" type="button">Back Home</button>
           </div>
         </div>
       </div>
@@ -141,9 +152,9 @@
     <nav class="dock" aria-label="Field tools">
       <button type="button" id="openShopButton" data-open="shop" aria-haspopup="dialog" title="Gun Shop"><img src="assets/icons/gun-shop.svg" alt=""><span>Gun Shop</span></button>
       <button type="button" id="openBagButton" data-open="bag" aria-haspopup="dialog" title="Backpack"><img src="assets/icons/backpack.svg" alt=""><span>Backpack</span></button>
-      <button type="button" id="openHuntingBagButton" data-open="hunting-bag" aria-haspopup="dialog" title="Hunting Bag"><img src="assets/icons/hunting-bag.svg" alt=""><span>Hunting Bag</span></button>
+      <button type="button" data-open="furniture" aria-haspopup="dialog"><img src="assets/icons/furniture.svg" alt=""><span>Furniture</span></button>
       <button type="button" id="openMarketButton" data-open="market" aria-haspopup="dialog" title="Market"><img src="assets/icons/market.svg" alt=""><span>Market</span></button>
-      <button type="button" data-open="leaderboard" aria-haspopup="dialog" title="Leaderboard"><img src="assets/icons/leaderboard.svg" alt=""><span>Leaderboard</span></button>
+      <button type="button" data-open="friends" aria-haspopup="dialog"><img src="assets/icons/friends.svg" alt=""><span>Friends</span></button>
       <button type="button" id="openAchievementsButton" data-open="achievements" aria-haspopup="dialog" title="Achievements"><img src="assets/icons/achievements.svg" alt=""><span>Achievements</span></button>
       <button type="button" data-open="tasks" aria-haspopup="dialog" title="Daily Tasks"><img src="assets/icons/daily-tasks.svg" alt=""><span>Daily Tasks</span></button>
       <button type="button" data-open="online" aria-haspopup="dialog" title="Online / Ghost"><img src="assets/icons/online-ghost.svg" alt=""><span>Online / Ghost</span></button>
@@ -207,6 +218,8 @@
             <label class="field">Player name <input id="playerNameInput" maxlength="14" placeholder="Player" autocomplete="off"></label>
           </section>
           <section data-pane="bag" class="loadout" hidden>
+            <button type="button" id="openHuntingBagButton" data-open="hunting-bag" aria-haspopup="dialog" title="Hunting Bag"><img src="assets/icons/hunting-bag.svg" alt=""><span>Hunting Bag</span></button>
+            <button type="button" data-open="leaderboard" aria-haspopup="dialog" title="Leaderboard"><img src="assets/icons/leaderboard.svg" alt=""><span>Leaderboard</span></button>
             <strong id="selectedWeaponName"></strong>
             <span id="appearanceSummary"></span>
             <button type="button" data-open="appearance" id="openAppearanceButton">Appearance</button>
@@ -375,26 +388,28 @@
   <template id="pkLibrary"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
           integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
           crossorigin="anonymous"></script></template>
-  <script src="js/config.js?v=2.4.0-farm1"></script>
-  <script src="js/challenge.js?v=2.4.0-farm1"></script>
-  <script src="js/storage.js?v=2.4.0-farm1"></script>
-  <script src="js/audio.js?v=2.4.0-farm1"></script>
-  <script src="js/state.js?v=2.4.0-farm1"></script>
-  <script src="js/art-sprites.js?v=2.4.0-farm1"></script>
-  <script src="js/art-scene.js?v=2.4.0-farm1"></script>
-  <script src="js/art-catalog.js?v=2.4.0-farm1"></script>
-  <script src="js/renderer.js?v=2.4.0-farm1"></script>
-  <script src="js/modes/hunting.js?v=2.4.0-farm1"></script>
-  <script src="js/modes/farm.js?v=2.4.0-farm1"></script>
-  <script src="js/modes/pk.js?v=2.4.0-farm1"></script>
-  <script src="js/ui-hud.js?v=2.4.0-farm1"></script>
-  <script src="js/ui-flow.js?v=2.4.0-farm1"></script>
-  <script src="js/ui-progress.js?v=2.4.0-farm1"></script>
-  <script src="js/ui-menus.js?v=2.4.0-farm1"></script>
-  <script src="js/ui-input.js?v=2.4.0-farm1"></script>
-  <script src="js/ui-challenge.js?v=2.4.0-farm1"></script>
-  <script src="js/ui.js?v=2.4.0-farm1"></script>
-  <script src="js/account.js?v=2.4.0-farm1"></script>
-  <script src="js/main.js?v=2.4.0-farm1"></script>
+  <script src="js/config.js?v=3.0.0-local1"></script>
+  <script src="js/challenge.js?v=3.0.0-local1"></script>
+  <script src="js/storage.js?v=3.0.0-local1"></script>
+  <script src="js/audio.js?v=3.0.0-local1"></script>
+  <script src="js/state.js?v=3.0.0-local1"></script>
+  <script src="js/art-sprites.js?v=3.0.0-local1"></script>
+  <script src="js/art-scene.js?v=3.0.0-local1"></script>
+  <script src="js/art-catalog.js?v=3.0.0-local1"></script>
+  <script src="js/art-cottage.js?v=3.0.0-local1"></script>
+  <script src="js/renderer.js?v=3.0.0-local1"></script>
+  <script src="js/modes/hunting.js?v=3.0.0-local1"></script>
+  <script src="js/modes/farm.js?v=3.0.0-local1"></script>
+  <script src="js/modes/pk.js?v=3.0.0-local1"></script>
+  <script src="js/ui-hud.js?v=3.0.0-local1"></script>
+  <script src="js/ui-flow.js?v=3.0.0-local1"></script>
+  <script src="js/ui-progress.js?v=3.0.0-local1"></script>
+  <script src="js/ui-menus.js?v=3.0.0-local1"></script>
+  <script src="js/ui-input.js?v=3.0.0-local1"></script>
+  <script src="js/ui-challenge.js?v=3.0.0-local1"></script>
+  <script src="js/ui.js?v=3.0.0-local1"></script>
+  <script src="js/cottage.js?v=3.0.0-local1"></script>
+  <script src="js/account.js?v=3.0.0-local1"></script>
+  <script src="js/main.js?v=3.0.0-local1"></script>
 </body>
 </html>

@@ -20,3 +20,16 @@ test("cloud envelopes validate before import and only empty accounts can adopt g
   store.selectPlayer(""); assert.equal(store.getCoins(), 21);
   store.selectPlayer("player-a"); assert.equal(store.getCoins(), 29);
 });
+
+test("furniture respects the wall, fixed architecture, other pieces, ownership and save transfers", () => {
+  const config = require("../js/config");
+  const rug = config.furniture.find(f=>f.id==="hearth-rug"), fern=config.furniture.find(f=>f.id==="fern");
+  const placed=[{id:rug.id,x:4,y:6}];
+  assert.ok(config.fitsFurniture(rug,4,6,[]));
+  for(const [x,y] of [[1,0],[9,6],[0,8],[-1,5],[8,4]])assert.equal(config.fitsFurniture(rug,x,y,[]),false);
+  assert.equal(config.fitsFurniture(fern,5,6,placed),false);
+  const store=createStorageAdapter();store.saveCoins(8);
+  assert.ok(store.buyFurniture(rug.id));assert.equal(store.getCoins(),3);assert.equal(store.buyFurniture(rug.id),false);
+  assert.equal(store.saveLayout([{id:fern.id,x:5,y:6}]),false);assert.ok(store.saveLayout(placed));
+  const other=createStorageAdapter();assert.ok(other.importSave(store.exportSave()).ok);assert.deepEqual(other.cottage(),store.cottage());
+});

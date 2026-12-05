@@ -1,7 +1,7 @@
 (function (root) {
   function createFlow(context, ui) {
     const { config, stateApi, storage, modes, els, modeButtons, game, pk } = context;
-    const DEFAULT_TITLE = "Bird Rush";
+    const DEFAULT_TITLE = "Outings";
 
     // ---------- Overlay / mode flow ----------
     function updateStartButtonLabel() {
@@ -99,6 +99,7 @@
     }
 
     function enterPlayView() {
+      modes.cottage.playing();
       delete els.overlay.dataset.result;
       ui.closeMenu();
       ui.beginChallengeRun();
@@ -121,6 +122,7 @@
       ui.renderPanelsForView();
       ui.updateHud({ refreshTasks: true, refreshLoadout: true });
       ui.renderOpponent();
+      modes.cottage.home();
       ui.draw();
     }
 

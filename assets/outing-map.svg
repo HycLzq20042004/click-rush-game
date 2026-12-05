@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">
+<defs><pattern id="paper" width="17" height="11" patternUnits="userSpaceOnUse"><path d="M1 3l3-.7m8 5 2-.3" stroke="#aa9272" opacity=".22"/></pattern><g id="pine" fill="#91a68b" stroke="#566e59" stroke-linejoin="round"><path d="M0 0l-6 13h3l-6 11h7v5h3v-5h8l-6-11h3z"/></g></defs>
+<rect width="600" height="200" rx="12" fill="#e6dcba"/><path d="M0 104Q90 36 168 66T330 75Q390 115 600 9v191H0" fill="#bdd0ac"/><path d="M0 165Q94 103 176 138T375 130Q484 77 600 84v116H0" fill="#a5ba98"/>
+<g fill="#b6b8a2" stroke="#757d70"><path d="m156 78 58-62 20 24 21-29 62 72z"/><path d="m321 70 36-42 20 21 27-18 40 45z"/></g>
+<path d="m203 28 11-12 20 24-14-8-5 4-5-10m33-1 12-14 20 24-16-8-4 4-7-7" fill="#f6edcf"/>
+<path d="M408-5c-64 28 68 53-15 86s-58 45-14 63-57 47-66 61" fill="none" stroke="#83a7a7" stroke-width="12"/><path d="M408-5c-64 28 68 53-15 86s-58 45-14 63-57 47-66 61" fill="none" stroke="#bed2c7" stroke-width="5"/>
+<g><use href="#pine" x="39" y="44"/><use href="#pine" x="56" y="35"/><use href="#pine" x="74" y="48"/><use href="#pine" x="85" y="27"/><use href="#pine" x="106" y="36"/><use href="#pine" x="132" y="35"/><use href="#pine" x="160" y="51"/><use href="#pine" x="31" y="76"/><use href="#pine" x="56" y="67"/><use href="#pine" x="451" y="40"/></g>
+<g stroke="#795e4c" fill="#cba779"><path d="M256 94l29-18 26 18v22h-55z"/><path d="m250 95 35-25 34 25-9 1-25-16-26 16z" fill="#ae7355"/><path d="M485 81l18-14 21 14v16h-39z"/><path d="m479 83 24-22 27 21-6 2-21-14-17 15z" fill="#b67c5d"/></g>
+<g fill="none" stroke="#947d56" stroke-width="2"><path d="m482 107 31 11 24-17-31-10z m6 1 23-15m-15 19 22-16m-15 19 21-15"/></g>
+<path d="M89 104c70 51 108 27 177 14s125 47 233-15" stroke="#866f50" stroke-width="3" stroke-dasharray="4 6" fill="none"/><rect width="600" height="200" fill="url(#paper)"/></svg>
